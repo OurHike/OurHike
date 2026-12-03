@@ -299,7 +299,40 @@ def hydrography_watch_marker(registry_path: Path) -> str | None:
     return None if marker is None else str(marker)
 
 
-SOURCES = ("atc", "opentrail", "topo_quads", "elevation", "atc_trail_updates", HYDROGRAPHY_WATCH_KEY)
+#: The seventh source: the CSI layer the shelter and campsite water distances
+#: are read from (#2046). Spelled once, because check_freshness.py reads the
+#: same file for the URL to ask.
+CSI_WATER_KEY = "csi_water_distance"
+
+
+def csi_water_marker(reference_path: Path) -> str | None:
+    """Which edit of ATC's CSI layer `reference/water_distance.json` was built from.
+
+    The seventh source, and the third whose recorded side is in git - for
+    `atc_updates_marker`'s reason. The distances are a reviewed reference
+    file, not a fetch artifact: no build refetches them, so STALE here means
+    "re-run build_water_distance.py and review the diff", never "refetch".
+    build_water_distance.py writes the layer's `editingInfo.dataLastEditDate`
+    into the file's `source.data_last_edit_date` when it reads the rows.
+
+    Before this, an ATC edit that moved no distance left no trace anywhere,
+    and nothing said which edit of the layer a hiker's water figure came from.
+
+    A file that cannot be read, or records no date (every file built before
+    #2046), answers None, which reads STALE on the machine that captured it
+    and is dropped from a published state, then UNKNOWN. Never FRESH.
+    """
+    if not Path(reference_path).exists():
+        return None
+    try:
+        document = json.loads(Path(reference_path).read_text())
+        marker = (document.get("source") or {}).get("data_last_edit_date")
+    except (ValueError, AttributeError):
+        return None
+    return None if marker is None else str(marker)
+
+
+SOURCES = ("atc", "opentrail", "topo_quads", "elevation", "atc_trail_updates", HYDROGRAPHY_WATCH_KEY, CSI_WATER_KEY)
 
 
 def capture_state(
@@ -310,18 +343,19 @@ def capture_state(
     elevation_index: Path,
     atc_updates_file: Path | None = None,
     registry_file: Path | None = None,
+    water_distance_file: Path | None = None,
     captured_at: str | None = None,
 ) -> dict:
     """Every upstream freshness marker this checkout currently records.
 
-    All six sources are always present as keys. On a machine that has done
+    All seven sources are always present as keys. On a machine that has done
     the fetching, an empty/None value means "never fetched", which is a real
     answer the checking side needs - a source that silently vanished from the
     dict would instead read as one nobody has to worry about.
 
-    `atc_updates_file` and `registry_file` are optional where the other four
-    are not, because neither is a fetch artifact: one is the reviewed file a
-    human edits, the other is the registry. A caller with no opinion about
+    `atc_updates_file`, `registry_file` and `water_distance_file` are
+    optional where the other four are not, because none is a fetch artifact:
+    two are reviewed files in git, the other is the registry. A caller with no opinion about
     either (every caller that predates them) gets the key present and None,
     which `drop_unrecorded` then removes from a published state and
     `compare_state` reads as unchecked.
@@ -335,6 +369,7 @@ def capture_state(
         "elevation": elevation_marker(elevation_index),
         "atc_trail_updates": atc_updates_marker(atc_updates_file) if atc_updates_file else None,
         HYDROGRAPHY_WATCH_KEY: hydrography_watch_marker(registry_file) if registry_file else None,
+        CSI_WATER_KEY: csi_water_marker(water_distance_file) if water_distance_file else None,
     }
 
 
@@ -565,6 +600,25 @@ def compare_state(recorded: dict, upstream: dict, withdrawn: dict[str, str] | No
                 "source": HYDROGRAPHY_WATCH_KEY,
                 "freshness": compare_marker(recorded.get(HYDROGRAPHY_WATCH_KEY), upstream.get(HYDROGRAPHY_WATCH_KEY)),
                 "detail": "3DHP's own work unit for the corridor - stale means USGS resurveyed it, not that anything needs refetching",
+            }
+        )
+
+    # The seventh is the fifth's kind again: a reviewed file in git that no
+    # build regenerates. STALE says ATC has edited the CSI layer since
+    # reference/water_distance.json was built, so a person re-runs
+    # build_water_distance.py and reviews the diff - which may well be one
+    # line, the date, when the edit moved no distance (#2046).
+    if CSI_WATER_KEY not in recorded:
+        reports.append(absent(CSI_WATER_KEY))
+    else:
+        reports.append(
+            {
+                "source": CSI_WATER_KEY,
+                "freshness": compare_marker(recorded.get(CSI_WATER_KEY), upstream.get(CSI_WATER_KEY)),
+                "detail": (
+                    "the CSI layer's edit date, against the one reference/water_distance.json was built from"
+                    " - stale means re-run build_water_distance.py and review the diff, not refetch"
+                ),
             }
         )
 

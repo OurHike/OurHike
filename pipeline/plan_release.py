@@ -14,7 +14,7 @@ WHAT IT DECIDES, and what it deliberately does not. Two answers:
 It does NOT decide which artifacts to rebuild, and that gap is the honest
 part of this file rather than an omission. `check_freshness.py` answers
 freshness per SOURCE - atc, opentrail, topo_quads, elevation,
-atc_trail_updates, usgs_3dhp - and nothing anywhere maps a source to the
+atc_trail_updates, usgs_3dhp, csi_water_distance - and nothing anywhere maps a source to the
 artifacts derived from it. Inventing that map here would mean asserting, with
 nothing behind it, that (say) an opentrail edit cannot move `trails.geojson`.
 

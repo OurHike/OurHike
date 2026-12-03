@@ -421,6 +421,7 @@ def test_every_source_gets_a_verdict_even_when_none_can_be_checked():
         "elevation",
         "atc_trail_updates",
         "usgs_3dhp",
+        "csi_water_distance",
     ]
     assert set(freshness_state.SOURCES) == {r["source"] for r in reports}
 
@@ -514,3 +515,71 @@ def test_an_unreachable_3dhp_is_unknown_not_fresh():
     reports = compare_state({"usgs_3dhp": "NHD"}, {"usgs_3dhp": None})
 
     assert next(r for r in reports if r["source"] == "usgs_3dhp")["freshness"] is Freshness.UNKNOWN
+
+
+# --- The CSI water-distance watch (#2046) ----------------------------------
+#
+# The seventh source. Its recorded side is reference/water_distance.json's own
+# `source.data_last_edit_date`, written by build_water_distance.py, so STALE
+# means "re-run that script and review the diff" rather than "refetch".
+
+
+def _water_distance(tmp_path, edit_date=1787239681299):
+    path = tmp_path / "water_distance.json"
+    source = {"url": "https://services9.arcgis.com/x/FeatureServer/1"}
+    if edit_date is not None:
+        source["data_last_edit_date"] = edit_date
+    path.write_text(json.dumps({"source": source, "sites": []}))
+    return path
+
+
+def test_the_csi_marker_is_the_edit_date_the_water_distances_were_built_from(tmp_path):
+    assert freshness_state.csi_water_marker(_water_distance(tmp_path)) == "1787239681299"
+
+
+def test_a_water_distance_file_built_before_2046_records_no_csi_edit_date(tmp_path):
+    """Every file written before the date was recorded. Not knowing which edit
+    the figures came from is None, never a match."""
+    assert freshness_state.csi_water_marker(_water_distance(tmp_path, edit_date=None)) is None
+
+
+def test_a_missing_or_unparseable_water_distance_file_is_none_rather_than_a_crash(tmp_path):
+    assert freshness_state.csi_water_marker(tmp_path / "absent.json") is None
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    assert freshness_state.csi_water_marker(broken) is None
+    not_an_object = tmp_path / "list.json"
+    not_an_object.write_text("[]")
+    assert freshness_state.csi_water_marker(not_an_object) is None
+
+
+def test_capture_carries_the_csi_marker_only_when_the_file_is_offered(tmp_path):
+    absent = tmp_path / "absent.json"
+    common = {"atc_manifest": absent, "opentrail_state": absent, "topo_manifest": absent, "elevation_index": absent}
+
+    offered = capture_state(**common, water_distance_file=_water_distance(tmp_path))
+    not_offered = capture_state(**common)
+
+    assert offered["csi_water_distance"] == "1787239681299"
+    assert not_offered["csi_water_distance"] is None
+    assert "csi_water_distance" not in freshness_state.drop_unrecorded(not_offered)
+
+
+def test_an_edited_csi_layer_reads_stale_and_says_to_rebuild_rather_than_refetch():
+    reports = compare_state({"csi_water_distance": "1787239681299"}, {"csi_water_distance": "1790000000000"})
+
+    report = next(r for r in reports if r["source"] == "csi_water_distance")
+    assert report["freshness"] is Freshness.STALE
+    assert "re-run build_water_distance.py" in report["detail"]
+
+
+def test_an_unchanged_csi_layer_is_fresh_across_a_json_round_trip():
+    reports = compare_state({"csi_water_distance": "1787239681299"}, {"csi_water_distance": 1787239681299})
+
+    assert next(r for r in reports if r["source"] == "csi_water_distance")["freshness"] is Freshness.FRESH
+
+
+def test_an_unreachable_csi_layer_is_unknown_not_fresh():
+    reports = compare_state({"csi_water_distance": "1787239681299"}, {"csi_water_distance": None})
+
+    assert next(r for r in reports if r["source"] == "csi_water_distance")["freshness"] is Freshness.UNKNOWN

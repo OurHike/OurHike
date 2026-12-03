@@ -31,11 +31,17 @@
     "where water is matters more than most numbers here, so a blank beats an",
     "invention. Every shelter and campsite is listed either way, so a match",
     "lost on a later run shows up as a changed line rather than a vanished",
-    "one."
+    "one.",
+    "",
+    "`source.data_last_edit_date` is the CSI layer's own edit date (epoch ms)",
+    "when these rows were read. check_freshness.py compares it with the layer",
+    "every day; a STALE there means ATC has edited the layer since, so re-run",
+    "this script and review the diff (#2046)."
   ],
   "source": {
     "title": "Campsite Sustainability Index - Overnight Site (official sites only)",
     "url": "https://services9.arcgis.com/Nb3RpWJ36xRlYQj2/arcgis/rest/services/Campsite_Sustainability_Index/FeatureServer/1",
+    "data_last_edit_date": 1787239681299,
     "provider": "Appalachian Trail Conservancy",
     "licence": "ATC's formal org terms remain unstated (SOURCE_SURVEY.md \u00a79); reuse rides sources.json's atc_licence block - maintainer authorisation on the basis of ATC affiliation, 2026-08-13, FarOut-measured rows included on the maintainer's specific direction (#688). ATC's own written answer stays the ideal; a club inheriting this project should re-confirm all of it in its own name.",
     "note": "Only Site_Type in ('Shelter', 'A.T. Club or Agency Created Campsite') is ever requested; the layer's 2,333 user-created campsites never reach this build. Distances attach to features already published from ATC's facility layers."

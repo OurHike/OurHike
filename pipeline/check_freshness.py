@@ -27,8 +27,15 @@ Each upstream exposes a different freshness marker, so this normalises them:
                   trail, against what sources.json records. `NHD` means the
                   successor is still republishing the retired dataset the
                   water derivation already reads (WATER_SOURCES.md §5)
+    CSI water     ArcGIS `editingInfo.dataLastEditDate` on ATC's CSI layer,
+                  against the date reference/water_distance.json records
+                  for the edit its distances were read from (#2046)
 
-The last two are the odd ones and worth reading the difference off: the first
+The CSI row is the ATC-updates row's kind: its recorded side is a reviewed
+file in git, so STALE there means re-run build_water_distance.py and review
+the diff, and no build clears it.
+
+The two before it are the odd ones and worth reading the difference off: the first
 four say *the pipeline should refetch*, and these say *a person should go and
 look*. Nothing fetches ATC's Trail Updates on a schedule - they are prose on
 a website, reviewed into a file in git and released by a merged pull request
@@ -115,6 +122,9 @@ ELEVATION_INDEX = ROOT / "data" / "raw" / "elevation" / "tile_index.json"
 # against, so it is a recorded side and not only a lookup.
 ATC_UPDATES_FILE = ROOT / "reference" / "atc_updates.json"
 SOURCES_PATH = ROOT / "sources.json"
+# The third checked-in recorded side (#2046): the CSI layer's edit date the
+# water distances were read from, and the layer's URL, both in one file.
+WATER_DISTANCE_FILE = ROOT / "reference" / "water_distance.json"
 
 OPENTRAIL_URL = "https://opentrail.org/api/getData?trail=AT"
 HTTP_TIMEOUT = 30
@@ -180,6 +190,7 @@ def recorded_state() -> dict:
         elevation_index=ELEVATION_INDEX,
         atc_updates_file=ATC_UPDATES_FILE,
         registry_file=SOURCES_PATH,
+        water_distance_file=WATER_DISTANCE_FILE,
     )
 
 
@@ -210,6 +221,10 @@ def recorded_atc_updates_marker() -> str | None:
 
 def recorded_hydrography_marker() -> str | None:
     return freshness_state.hydrography_watch_marker(SOURCES_PATH)
+
+
+def recorded_csi_water_marker() -> str | None:
+    return freshness_state.csi_water_marker(WATER_DISTANCE_FILE)
 
 
 # --- Upstream markers ------------------------------------------------------
@@ -398,6 +413,34 @@ def upstream_hydrography_marker(url: str | None = None) -> str | None:
         units |= found
 
     return "|".join(sorted(units))
+
+
+def csi_layer_url() -> str | None:
+    """Where to ask about the CSI layer: the URL reference/water_distance.json was built from.
+
+    Read from the file rather than imported from build_water_distance.py, so
+    the layer asked about is the one the recorded date belongs to - the file
+    and its date move together on a rebuild, and a URL edited in the script
+    but not yet rebuilt would otherwise compare one layer's date against
+    another's. Held to `_is_atc_service_url` like every ATC URL here, though
+    this one comes from git and not from a fetched state (#173).
+
+    None, so UNKNOWN, when the file is missing or unreadable or names no URL.
+    """
+    try:
+        document = json.loads(WATER_DISTANCE_FILE.read_text(encoding="utf-8"))
+        url = (document.get("source") or {}).get("url")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(url, str) or not _is_atc_service_url(url):
+        return None
+    return url
+
+
+def upstream_csi_water_marker(url: str | None = None) -> str | None:
+    """The CSI layer's edit date now - `upstream_atc_marker`'s one request."""
+    url = url or csi_layer_url()
+    return upstream_atc_marker(url) if url else None
 
 
 def topo_quad_state(url: str) -> str:
@@ -595,6 +638,9 @@ def gather_upstream(state: dict, *, local: bool = True) -> dict:
 
     if freshness_state.HYDROGRAPHY_WATCH_KEY in state:
         upstream[freshness_state.HYDROGRAPHY_WATCH_KEY] = upstream_hydrography_marker()
+
+    if freshness_state.CSI_WATER_KEY in state:
+        upstream[freshness_state.CSI_WATER_KEY] = upstream_csi_water_marker()
 
     return upstream
 

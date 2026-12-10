@@ -1166,11 +1166,18 @@ def step4():
     up = st.file_uploader('Upload saved labels', type=['csv'],
                          help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
     if up is not None and ss.get('_last_upload') != (up.name, up.size):
-        new, unmatched = A.labels_from_upload(up, c)
-        ss.labels = A.merge_labels(ss.labels, new)
-        ss._last_upload = (up.name, up.size)
-        A.save_labels(ss.labels)
-        st.success(f'Added {len(new):,} labels' + (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
+        try:
+            new, unmatched = A.labels_from_upload(up, c)
+        except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
+            st.error(f'Could not read labels from {up.name}: {e}')
+        else:
+            ss.labels = A.merge_labels(ss.labels, new)
+            ss._last_upload = (up.name, up.size)
+            A.save_labels(ss.labels)
+            ss.saved = True  # save_labels wrote this session's corrections too
+            ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
+            st.success(f'Added {len(new):,} labels' +
+                       (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
 
 
 def what_rules_did(r):

@@ -288,6 +288,30 @@ def test_a_rerun_with_the_same_upload_keeps_the_mapping(world):
     assert 'mapping' in at.session_state
 
 
+def labels_uploader(at):
+    return next(u for u in at.get('file_uploader') if u.label == 'Upload saved labels')
+
+
+def test_a_labels_file_step_4_cannot_read_is_reported_not_raised(world):
+    """quality-app-9: a labels CSV with no column read_labels knows raised a traceback on step 4."""
+    at = app(4, FILE).run()
+    labels_uploader(at).set_value(('bad.csv', b'comment_id,stealth_flag\nc001,1\n', 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert any(e.value.startswith('Could not read labels from bad.csv') for e in at.error)
+
+
+def test_an_uploaded_labels_file_is_saved_and_retires_the_downloaded_hide_list(world):
+    """quality-app-9: save_labels also writes this session's corrections, and the new labels change step 3's hide
+    list, but step 4 left 'Save N corrections' showing and step 3 saying the old hide list was done."""
+    at = app(4, FILE, saved=False, packed=('invented.csv', 15)).run()
+    labels_uploader(at).set_value(('labels.csv', b'comment_id,label\nc001,0\nc002,0\n', 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert any(s.value.startswith('Added 2 labels') for s in at.success)
+    assert at.session_state['saved'] is True
+    assert at.session_state['packed'] is None
+    assert set(pd.read_csv(world / 'state' / 'labels.csv', dtype=str).comment_id) == {'c001', 'c002'}
+
+
 def classified(world):
     """Step 3's classified comments, worked out here the way app.run_pipeline does, for the counts tests compare."""
     raw = pd.read_csv(io.BytesIO(FILE[0]))

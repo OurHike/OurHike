@@ -26,14 +26,16 @@ updates in seconds and work offline on the saved copies.
 
 ## What it downloads, and when it updates
 
-Into `cache/` beside `app.py` (or `$SCREENER_CACHE`). The sidebar's **DATA** block shows each one: green is up
-to date, amber is a saved copy, red is not loaded.
+Into `cache/` beside `app.py` (or `$SCREENER_CACHE`). The sidebar's **DATA** block shows each one, with a word
+beside its dot: green is up to date; amber is working from less than a fresh check (a saved copy, ATC's rules page
+unreachable, or that page changed since the rules were placed); red is not loaded, not placed or failed; grey is
+waiting for the trail data or still working (`data_cache.py` sets each).
 
 | Sidebar row | From | Downloaded again when |
 |---|---|---|
 | OurHike trail data | data.ourhike.org, UA: trail, miles, shelters, campsites, clubs, elevation | a file's SHA-256 in `latest.json` changes |
 | ATC land managers | ATC's `AT_Lands` layer (`ADMIN`), and Census TIGERweb state outlines | ATC's layer reports a new edit date; placed again from the saved parcels, with no download, when OurHike publishes a new release |
-| ATC camping rules | ATC's camping-regulations page, checked against `research/atc_camping_rules.json` | every start: a row whose Camping words or Area changed reads "Rule not confirmed" until the rules file is updated |
+| ATC camping rules | ATC's camping-regulations page, checked against `research/atc_camping_rules.json` | every start: a row whose Camping words or Area changed reads "Rule not confirmed" until the rules file is updated. Rows are matched by their position in ATC's table (`atc_rules.row_key`), so a row ATC adds or removes turns every later row of that table to "Rule not confirmed" as well |
 | ATC campsite index | ATC's Campsite Sustainability Index | ATC's layer reports a new edit date, or OurHike publishes a new release |
 
 Only allowlisted fields are requested from ATC's layers; fields that can name a person are never asked for
@@ -88,7 +90,7 @@ each rerun's time by section.
 | `run_classifier.py`, `evaluate.py` | The same pipeline from the command line, and scoring it against a labels file |
 | `review_table/`, `rules_table/` | The two HTML table components; all outside text is written as text, never HTML |
 | `research/atc_camping_rules.json` | Where each of ATC's rows applies and what its words decide: judgement only, no ATC prose |
-| `tests/` | `python -m pytest tests`, on invented data; CI runs them (`.github/workflows/club-tools-tests.yml`), as does `scripts/test.sh` |
+| `tests/` | `pip install -r requirements-dev.txt` (pytest and ruff are only there), then `python -m pytest tests`, on invented data; CI runs them (`.github/workflows/club-tools-tests.yml`), as does `scripts/test.sh` |
 | `perf/e2e_timings.py`, `perf/make_synthetic_export.py` | The end-to-end timing run above, and an invented export to run it on |
 | `how_it_works/` | The "How it works" page: the classifier's checks in order with their trigger words, where a spot is placed, how the data comes together |
 | `.claude/skills/screener-look/` | The look's design notes and `shoot.py`, which photographs each step |

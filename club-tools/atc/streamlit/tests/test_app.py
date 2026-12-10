@@ -5,7 +5,7 @@ OurHike miles 1300-1320, three shelters, one campsite, two clubs and 29 comments
 data_cache is stubbed so nothing is downloaded, and app_support's label and mapping files point into the test's own
 temporary folder, so the reviewer's state/ folder is never read or written.
 
-Skipped where Streamlit is not installed: CI installs requirements-dev.txt, which leaves Streamlit out.
+Skipped where Streamlit is not installed. CI installs requirements-dev.txt, which pins Streamlit for this file.
 """
 import io
 import json

@@ -7,7 +7,8 @@
 # 1.68.0 has been run (@unvalidated for any later release): check the sidebar's step list after upgrading.
 streamlit>=1.68
 pydeck>=0.9
-pandas>=2.2
+# pandas' floor is the first tested major: only 3.0.5 and 3.1.2 have been run, and pandas 2.x never has
+pandas>=3.0
 numpy>=1.26
 shapely>=2.0
 pyproj>=3.6

@@ -110,6 +110,17 @@ def test_a_ruleset_row_with_no_recorded_hash_counts_as_changed_rather_than_crash
     assert p.changed == {'North Carolina#1'}
 
 
+def test_a_row_atc_inserts_at_the_top_of_a_table_turns_every_later_row_of_that_table_to_unknown():
+    # rows are keyed by their position in the table (row_key), so each recorded Georgia key now reads the row above
+    # the one it was placed from; the README's "ATC camping rules" row says so, and this holds it to that
+    page = [page_row('Georgia', 1, 'new words', area='A new invented area'), page_row('Georgia', 2, area='Georgia 1'),
+            page_row('Georgia', 3, area='Georgia 2'), page_row('North Carolina', 1)]
+    p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT, SPAN, NPS], page_rows=page)
+    assert p.changed == {'Georgia#1', 'Georgia#2'}            # North Carolina's table is untouched
+    assert [r['row'] for r in p.missing] == [3]
+    assert (at(p, 0.5), at(p, 1.5), at(p, 5.5)) == ('unknown', 'unknown', 'prohibited')
+
+
 def test_whitespace_and_case_do_not_count_as_a_change():
     assert R.camping_hash('No  camping\n above treeline.') != R.camping_hash('No camping below treeline.')
     assert R.camping_hash('No  camping   above Treeline.') == R.camping_hash('no camping above treeline.')

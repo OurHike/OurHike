@@ -259,6 +259,26 @@ def set_label(rows, value):
     ss.packed = None  # the hide list already downloaded no longer matches
 
 
+KEPT = 'kept in the hide list'  # the source of a label made by downloading the hide list (#2097)
+
+
+def keep_as_labels(rows):
+    """Label 1 for each flagged comment the reviewer left ticked in the hide list they download (#2097, the
+    maintainer's choice 2026-12-10). What they kept is what they agreed with; without it step 4 measured only the
+    corrections, every one a case where they disagreed, and read 0% both ways. A comment already labeled keeps its
+    label, as the reviewer's own answer always wins. Returns the IDs labeled, which count as this run's."""
+    have = set(ss.labels.comment_id)
+    rows = rows[~rows.comment_id.isin(have)]
+    if not len(rows):
+        return []
+    new = pd.DataFrame({'comment_id': rows.comment_id, 'label': '1', 'source': KEPT,
+                        'labeled_on': dt.date.today().isoformat(), 'waypoint': rows.waypoint, 'text': rows.text,
+                        'note': ''})
+    ss.labels = A.merge_labels(ss.labels, new)
+    ss.session_ids = list(dict.fromkeys(ss.session_ids + new.comment_id.tolist()))
+    return new.comment_id.tolist()
+
+
 def decisions(c):
     """rule_says: the rules' answer. stealth: the answer that goes in the hide list (a label wins)."""
     out = c.copy()
@@ -701,9 +721,11 @@ def step3():
 
     def packed_out(n, which, tag):
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
-        # run then reproduces the same list instead of losing the corrections when the browser tab closes.
-        if not ss.saved:
-            save_corrections()
+        # run then reproduces the same list instead of losing the corrections when the browser tab closes. The flags
+        # the reviewer kept are labeled too (keep_as_labels), which is what step 4 measures agreement on.
+        kept = keep_as_labels(hide[hide.rule_says])
+        if kept or not ss.saved:
+            save_corrections(kept)
         ss.packed = {**(ss.get('packed') or {}), (ss.file[1], which): (n, tag)}
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
@@ -1289,8 +1311,9 @@ def step4():
     c, _, _ = pipeline()
     st.markdown(look.step_label(4, ss.file[1]), unsafe_allow_html=True)
     st.header('🪓 Improve the classifier')
-    st.write("Every correction you make is kept as a label. Labeled comments keep your answer from then on, and "
-             "they're the test set the accuracy below is measured on.")
+    st.write("Every correction you make is kept as a label, and so is every flagged comment you leave ticked in a "
+             "hide list you download. Labeled comments keep your answer from then on, and they're the test set the "
+             "accuracy below is measured on.")
 
     def label_set(include_session=True):
         lab = ss.labels if include_session else ss.labels[~ss.labels.comment_id.isin(ss.session_ids)]
@@ -1300,20 +1323,26 @@ def step4():
     now, before = label_set(True), label_set(False)
     s_now = evaluate.score(evaluate.attach(c, now)[0])
     s_before = evaluate.score(evaluate.attach(c, before)[0])
-    pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.0%}'
+    # one decimal: on a few hundred labels one untick is 0.2 points, and 99.8% shown as 100% would claim none
+    pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.1%}'
     delta = lambda a, b: None if any(isinstance(v, float) and np.isnan(v) for v in (a, b)) or a == b \
-        else f'{(a - b) * 100:+.0f} pts'
+        else f'{(a - b) * 100:+.1f} pts'
     m = [c.container(border=True, key=f'card_s4_{i}') for i, c in enumerate(st.columns(3))]
-    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']))
-    m[0].caption(f'Precision · was {pct(s_before["precision"])} before this run · '
-                 f'{s_now["tp"]} of {s_now["tp"] + s_now["fp"]} flagged labels')
-    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']))
-    new_miss = s_now['fn'] - s_before['fn']
-    m[1].caption(f'Recall · {new_miss} new misses this run' if new_miss else
-                 f'Recall · {s_now["tp"]} of {s_now["tp"] + s_now["fn"]} stealth labels')
-    by_src = now.src.value_counts()
+    tp, fp, fn = s_now['tp'], s_now['fp'], s_now['fn']
+    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']),
+                help='Of the flagged comments with a label, the share labeled stealth: kept in a hide list you '
+                     'downloaded, or marked so in a labels file.')
+    m[0].caption(f'Precision · {tp:,} of {tp + fp:,} flags you reviewed were stealth · {fp:,} marked not stealth')
+    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']),
+                help='Of the comments labeled stealth, the share the rules flagged. Only the misses you found count: '
+                     'a stealth comment nobody looked at is not in the sum, so the true share can be lower.')
+    new_miss = fn - s_before['fn']
+    m[1].caption(f'Recall · {tp:,} of {tp + fn:,} stealth comments you found were flagged · {fn:,} it missed' +
+                 (f', {new_miss} new this run' if new_miss > 0 else ''))
+    by_src = now.src.fillna('other labels').replace(
+        {'reviewer (this session)': 'corrections', KEPT: 'kept in the hide list you downloaded'}).value_counts()
     m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{len(ss.session_ids)} this run' if ss.session_ids else None)
-    m[2].caption(' · '.join(f'{v} {k}' for k, v in by_src.items()))
+    m[2].caption(' · '.join(f'{v:,} {k}' for k, v in by_src.items()))
     if ss.labels.empty:
         st.info('No labels yet, so there is nothing to measure against. Correct a few flags on step 3, or upload a '
                 'labels file below (any CSV with a comment ID and a 0/1 label).')
@@ -1353,23 +1382,35 @@ def step4():
                 '(`out/evaluation.md`).')
     b.download_button('Download labels', data=lambda labels=ss.labels: labels.to_csv(index=False).encode(), width='stretch',
                       file_name=f'stealth_labels_{dt.date.today()}.csv', icon='🏷️', type='primary')
-    up = st.file_uploader('Upload saved labels', type=['csv'],
-                         help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
-    if up is not None and ss.get('_last_upload') != (up.name, up.size):
-        try:
-            new, unmatched = A.labels_from_upload(up, c)
-        except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
-            st.error(f'Could not read labels from {up.name}: {e}')
-        else:
-            # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload),
-            # so an older file uploaded again does not undo a later correction
-            ss.labels, kept_out = A.merge_upload(ss.labels, new)
-            ss._last_upload = (up.name, up.size)
-            save_corrections(new.comment_id.tolist())  # this session's corrections are written too
-            ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
-            st.success(f'Added {len(new) - kept_out:,} labels' +
-                       (f'; {kept_out} kept the later label already stored' if kept_out else '') +
-                       (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
+    # read in a callback, before the script runs: read below the cards, an upload reached them only on the next click
+    st.file_uploader('Upload saved labels', type=['csv'], key='labels_upload', on_change=labels_uploaded,
+                     help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
+    kind, text = ss.pop('labels_note', (None, None))
+    if kind == 'error':
+        st.error(text)
+    elif kind == 'success':
+        st.success(text)
+
+
+def labels_uploaded():
+    """Step 4's labels upload, read as it arrives, so the cards above it count the new labels on this very run."""
+    up = ss.get('labels_upload')
+    if up is None or ss.get('_last_upload') == (up.name, up.size):
+        return
+    try:
+        new, unmatched = A.labels_from_upload(up, pipeline()[0])
+    except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
+        ss.labels_note = ('error', f'Could not read labels from {up.name}: {e}')
+        return
+    # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload), so an older
+    # file uploaded again does not undo a later correction
+    ss.labels, kept_out = A.merge_upload(ss.labels, new)
+    ss._last_upload = (up.name, up.size)
+    save_corrections(new.comment_id.tolist())  # this session's corrections are written too
+    ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
+    ss.labels_note = ('success', f'Added {len(new) - kept_out:,} labels' +
+                      (f'; {kept_out} kept the later label already stored' if kept_out else '') +
+                      (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
 
 
 def what_rules_did(r):

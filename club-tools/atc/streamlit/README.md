@@ -49,7 +49,8 @@ Only allowlisted fields are requested from ATC's layers; fields that can name a 
 2. **Data checks**: what will be skipped and why, and the mile scale fitted for this export (below).
 3. **Review flags**: the flagged comments with the camping rule, land manager, club and nearest CSI site at each
    one, filters, a map and a mile strip. Ticks and unticks are the reviewer's corrections.
-4. **Improve classifier**: how the rules score against the labels.
+4. **Improve classifier**: how the rules score against the labels: the reviewer's corrections, plus every flag kept
+   in a hide list they downloaded (#2097), since corrections alone are only the disagreements and score 0%.
 
 **How it works** (the last item) explains the classifier's checks, with diagrams.
 

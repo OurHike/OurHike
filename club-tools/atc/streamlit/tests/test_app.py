@@ -1045,3 +1045,46 @@ def test_the_file_name_tag_is_the_same_whichever_order_the_picks_were_made_in(wo
     first = made['Download hide list'][1]
     at.multiselect(key='f_source_file').set_value(['north.csv', 'south.csv']).run()
     assert made['Download hide list'][1] == first and first.endswith('_file-north-csv-south-csv.csv')
+
+
+def cards(at):
+    """Step 4's three cards: [(value, caption)]."""
+    caps = [c.value for c in at.caption]
+    return [(m.value, next((c for c in caps if c.startswith(('Precision', 'Recall'))) if i < 2 else None))
+            for i, m in enumerate(at.metric)][:3]
+
+
+def test_downloading_the_hide_list_labels_what_the_reviewer_kept_and_step_4_measures_it(world, monkeypatch):
+    """#2097: step 4 read 0% precision and 0% recall, because the only labels were corrections, each one a case where
+    the reviewer disagreed. Downloading the hide list now labels the flags kept in it; a label already given (here an
+    uploaded one on c002) is left as it was. The invented world flags 15: the reviewer unticks c001 and ticks c004."""
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'labels.csv').write_text('comment_id,label,source\nc001,0,reviewer (this session)\n'
+                                                 'c004,1,reviewer (this session)\nc002,1,reviewer (uploaded)\n')
+    before = app(4, FILE).run()
+    assert [m.value for m in before.metric][:2] == ['50.0%', '50.0%']  # only c002's label agrees with a flag yet
+    at = app(3, FILE).run()
+    next(b for b in at.get('download_button') if b.label == 'Download hide list').click().run()
+    assert not at.exception, at.exception
+    lab = at.session_state['labels'].set_index('comment_id')
+    kept = lab[lab.source.eq('kept in the hide list')]
+    assert len(kept) == 13 and set(kept.label) == {'1'} and 'c002' not in kept.index
+    assert lab.loc['c001', 'label'] == '0' and lab.loc['c002', 'source'] == 'reviewer (uploaded)'
+    saved = pd.read_csv(world / 'state' / 'labels.csv', dtype=str)
+    assert saved.source.eq('kept in the hide list').sum() == 13
+    visit(at, 4)
+    assert not at.exception, at.exception
+    assert [m.value for m in at.metric][:2] == ['93.3%', '93.3%']
+    caps = [c.value for c in at.caption]
+    assert 'Precision · 14 of 15 flags you reviewed were stealth · 1 marked not stealth' in caps
+    assert any(c.startswith('Recall · 14 of 15 stealth comments you found were flagged · 1 it missed') for c in caps)
+
+
+def test_an_uploaded_labels_file_reaches_step_4_s_cards_at_once(world):
+    """The upload was read below the cards, so the cards counted the new labels only on the next click."""
+    at = app(4, FILE).run()
+    assert [m.value for m in at.metric][:2] == ['–', '–']
+    at.file_uploader(key='labels_upload').set_value(('l.csv', b'comment_id,label\nc001,1\nc004,0\n', 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert [m.value for m in at.metric][:2] == ['100.0%', '100.0%']
+    assert any(s.value.startswith('Added 2 labels') for s in at.success)

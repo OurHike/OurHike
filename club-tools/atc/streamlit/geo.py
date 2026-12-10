@@ -20,7 +20,8 @@ MI = 1609.344
 
 
 class Route:
-    """The whole A.T. as OurHike draws it, measured in OurHike's trail miles (or the part inside `bbox`).
+    """The whole A.T. as OurHike draws it, measured in OurHike's trail miles (or the part inside `bbox`; data_cache
+    and app build it on the whole trail).
 
     Built from OurHike's own published files (data_cache.ourhike): trails.geojson's `centerline:chain:N`
     lines and trail_miles.json, which gives every vertex of every chain its mile on OurHike's calibrated
@@ -29,10 +30,11 @@ class Route:
     between two vertices takes the mile linearly interpolated between theirs.
 
     Chains come in either direction; each is turned to run south to north (by its own miles) and they
-    are laid end to end in mile order. A chain wholly inside the miles already covered (in the NJ-MA stretch
-    of 79 chains, 9 of them; the longest 0.06 mi) is dropped, and where two chains overlap, the later one's
-    vertices at or below the covered mile are dropped. Measured 2026-12-10 on UA release 2026-11-04-2:
-    the largest gap left between chains is 0.45 mi at OurHike mile 1404.0, which a straight line bridges.
+    are laid end to end in mile order. A chain wholly inside the miles already covered is dropped, and where two
+    chains overlap, the later one's vertices at or below the covered mile are dropped. Measured 2026-12-10 on UA
+    release 2026-11-04-2, whole trail: 465 centerline chains, 59 of them dropped (the longest 0.39 mi); the largest
+    gap left between chains is 0.80 mi after OurHike mile 545.1, and 42 gaps are over 0.1 mi, each bridged by a
+    straight line.
     """
 
     PART = 256  # vertices per piece of locate()'s index; any size a few hundred long gives the same answers
@@ -78,8 +80,8 @@ class Route:
                 continue
             xs.append(xy[keep]); ms.append(mi[keep]); end = mi[keep][-1]
         xy, mi = np.vstack(xs), np.concatenate(ms)
-        # two vertices a chain draws out of order (two in the box, the larger 0.17 mi back) are held
-        # level, so a mile names one place
+        # a vertex whose mile is below one already passed is held level, so a mile names one place: 181 vertices
+        # in 21 places on the whole trail, the largest 0.68 mi back (release 2026-11-04-2, measured 2026-12-10)
         mi = np.maximum.accumulate(mi)
         return cls(xy, mi)
 

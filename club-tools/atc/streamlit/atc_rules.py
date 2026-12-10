@@ -194,8 +194,8 @@ def sections(miles, keep, step=0.1):
 
 MOVED_M = 400  # @unvalidated: an anchor this far from the current trail means the trail was relocated there, so the
                # span's end needs a person to look. 400 m is about twice the drawing gap between OurHike's chains and
-               # ATC's half-mile points (geo.Route: the largest gap bridged is 0.45 mi = 724 m, the typical one far
-               # smaller); what would settle it is a real relocation compared before and after.
+               # ATC's half-mile points (geo.Route: the largest gap bridged on the whole trail is 0.80 mi, about 1,290 m,
+               # the typical one far smaller); what would settle it is a real relocation compared before and after.
 
 
 def resolve(entries, route):

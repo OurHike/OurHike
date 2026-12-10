@@ -13,6 +13,17 @@
 # never about Supabase. settings-configured.yml is the closest relative: both ask a
 # question a checkout cannot answer about itself.
 #
+# PRODUCTION ALSO READS THE USAGE ROLLUP'S HEARTBEAT (#2024). analytics-rollup.yml
+# reports its own runs, so a rollup that stops being scheduled reports nothing,
+# and `analytics_rollup_stale_days` later POST /usage-events pauses collection
+# with nobody told. This job already reads production's database every day, so
+# the question rides here instead of handing the secret to a new workflow
+# (#2027). backend/scripts/check_rollup_heartbeat.py applies the intake's own
+# rule, and one tracking issue stays open while the answer is not `fresh`.
+# Runs from main only update that issue: a branch's run is not news about
+# production. UA is not asked: its rollup secret may be unset by design, and an
+# issue that is open for that reason forever stops anyone reading it.
+#
 # NOT GATED ON AN ENVIRONMENT, deliberately, where migrate.yml's production job
 # is. A scheduled run that waits for a reviewer waits forever, and there is
 # nothing here to approve: this reads `alembic_version` and reflects the
@@ -98,10 +109,18 @@ jobs:
     name: Production
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Unused here - see migrate.yml's UA job.
+    # For the rollup heartbeat's tracking issue, and only this job's.
+    permissions:
+      contents: read
+      issues: write
+    # SUPABASE_* are unused here - see migrate.yml's UA job. ISSUE_* name the
+    # heartbeat's tracking issue: the rollup's own label, under a title of its
+    # own, so tracking-issue.js never confuses it with "Usage numbers look wrong".
     env:
       SUPABASE_URL: "https://migrations-never-call-this.invalid"
       SUPABASE_ANON_KEY: "unused-by-migrations"
+      ISSUE_TITLE: "Usage collection paused"
+      ISSUE_LABEL: usage-data-health
     defaults:
       run:
         working-directory: backend
@@ -135,6 +154,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Install dependencies
+        id: install
         if: steps.can.outputs.go == 'true'
         run: pip install -r requirements.txt
 
@@ -143,3 +163,49 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
         run: python check_schema_drift.py --label production
+
+      # Asked even when the drift check above went red: the two findings are
+      # independent, and a drifted schema is no reason to stop noticing that
+      # collection has paused. The script exits 0 on every answer.
+      - name: Read the usage rollup's heartbeat
+        id: heartbeat
+        if: always() && steps.install.outcome == 'success'
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
+        run: python scripts/check_rollup_heartbeat.py --github-output "$GITHUB_OUTPUT"
+
+      - name: Open, update, or close the heartbeat's tracking issue
+        if: always() && github.ref == 'refs/heads/main' && steps.heartbeat.outcome == 'success'
+        uses: actions/github-script@v9
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATE: ${{ steps.heartbeat.outputs.state }}
+          RAN_AT: ${{ steps.heartbeat.outputs.ran_at }}
+        with:
+          script: |
+            const trackingIssue = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/tracking-issue.js`)
+            const env = process.env
+            const checkedAt = new Date().toISOString().slice(0, 10)
+            const meanings = {
+              stale: `The rollup last ran at ${env.RAN_AT} UTC, past analytics_rollup_stale_days, so POST /usage-events answers every batch \`paused\` and the paid support count stops. Look at analytics-rollup.yml's runs: GitHub turns a schedule off after 60 days with no repository activity.`,
+              never: 'No month has ever been rolled up, so POST /usage-events has never collected anything. One run of analytics-rollup.yml from main writes the first heartbeat (#2024).',
+              unreadable: 'The heartbeat could not be read. No analytics_months table means production is behind the migration that made it (#2022); the step log names the error class.',
+            }
+            const keys = env.STATE === 'fresh' ? [] : [env.STATE || 'unreadable']
+            await trackingIssue({github, context, core}, {
+              label: env.ISSUE_LABEL,
+              title: env.ISSUE_TITLE,
+              checkedAt,
+              keys,
+              healthy: env.STATE === 'fresh',
+              allClear: `The usage rollup ran at ${env.RAN_AT} UTC, inside the limit, so collection is on again. Closing.`,
+              render: (firstSeen, cell) => [
+                "**Production's usage collection is paused, or cannot be shown to be running.**",
+                '',
+                '| state | first seen | what it means |',
+                '|---|---|---|',
+                ...keys.map((key) => `| ${cell(key)} | ${firstSeen[key]} | ${cell(meanings[key] || meanings.unreadable)} |`),
+                '',
+                `[The run](${env.RUN_URL}). features/EVENTING.md §0 has the rule; schema-drift.yml's header says why this runs there.`,
+              ].join('\n'),
+            })

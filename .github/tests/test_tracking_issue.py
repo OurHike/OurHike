@@ -380,6 +380,7 @@ def test_every_monitor_uses_the_shared_module():
             "route-disputes.yml",
             "analytics-rollup.yml",
             "backup-database.yml",
+            "schema-drift.yml",
         )
         if "scripts/tracking-issue.js" not in (workflows / name).read_text(encoding="utf-8")
     ]

@@ -54,6 +54,20 @@ def rule(label):
     return f'{RULE_ICON.get(label, "❔")} {label}' if label else ''
 
 
+# every character Markdown, inline HTML, KaTeX ($) or Streamlit's :directive[] syntax can act on
+_MD_LITERAL = {c: f'&#{ord(c)};' for c in '\\`*_{}[]()#+-.!|~$:<>&"\'='}
+
+
+def md_literal(s):
+    """Text for st.markdown, st.caption or st.info that is shown exactly as written, whoever wrote it.
+
+    Each character above becomes a numeric character reference, which CommonMark renders as that character and
+    reads as no syntax (spec 0.31, "Entity and numeric character references"): a hiker's comment cannot become an
+    image the reviewer's browser fetches from another host, a link, a heading or math. It also covers what
+    html.escape does, so it is safe inside an unsafe_allow_html span."""
+    return ''.join(_MD_LITERAL.get(c, c) for c in str(s))
+
+
 # ------------------------------------------------------------------ the wireframes' look
 
 # The colours of the wireframes (which the maintainer holds; see .claude/skills/screener-look/SKILL.md). The theme in

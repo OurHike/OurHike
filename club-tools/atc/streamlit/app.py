@@ -417,7 +417,7 @@ def step1():
                      'Chosen': ':blue-badge[Chosen]', 'Missing': ':red-badge[Missing]'}[match]
             r[3].markdown(badge)
             first = raw[pick].dropna().iloc[0] if pick and raw[pick].notna().any() else ''
-            r[4].markdown(f'<span style="color:#666;font-size:0.85rem">{html.escape(str(first)[:60])}</span>',
+            r[4].markdown(f'<span style="color:#666;font-size:0.85rem">{look.md_literal(str(first)[:60])}</span>',
                           unsafe_allow_html=True)
             chosen[f] = (pick, match)
         matched = counts['Exact'] + counts.get('Saved', 0) + counts.get('Chosen', 0)
@@ -574,7 +574,7 @@ def step3():
         # bin's mile range would also take in comments with no map position, and its rounded ends can cut some off.
         rows = rows[rows.lon.notna() & (rows.est_mile // CLUSTER_MI).eq(bin_)]
         x, y = st.columns([6, 1])
-        x.info(f'Showing the {len(rows)} comment{"s" if len(rows) != 1 else ""} near **{wp}** '
+        x.info(f'Showing the {len(rows)} comment{"s" if len(rows) != 1 else ""} near **{look.md_literal(wp)}** '
                f'(mile {a_}–{b_}) from the map.')
         y.button('Show all', on_click=lambda: ss.update(focus=None))
 
@@ -949,9 +949,11 @@ def draw_map(rows, d, tab):
         if picked:
             p = picked[0]
             with st.container(border=True):
-                st.markdown(f'**{look.TAB_ICON.get(tab, "")} {p["n"]} {tab.lower()} near {p["waypoint"]}**')
-                st.caption(f'mile {p["a"]}–{p["b"]} · “{p["text"]}”')
-                st.markdown(f'**{look.rule(p["rule_label"])}**  \n{p["unit"]}  \n🥾 {p["club"]} · mile {p["mile"]}')
+                # what a comment or export says goes through md_literal: shown as written, never read as Markdown
+                st.markdown(f'**{look.TAB_ICON.get(tab, "")} {p["n"]} {tab.lower()} near {look.md_literal(p["waypoint"])}**')
+                st.caption(f'mile {p["a"]}–{p["b"]} · “{look.md_literal(p["text"])}”')
+                st.markdown(f'**{look.rule(p["rule_label"])}**  \n{look.md_literal(p["unit"])}  \n'
+                            f'🥾 {look.md_literal(p["club"])} · mile {p["mile"]}')
                 st.button(f'Review these {p["n"]} in the table →', on_click=lambda q=p: ss.update(
                     focus=(q['a'], q['b'], q['waypoint'], int(q['bin']), tab, ss.file[1]), view='Table'))
         else:

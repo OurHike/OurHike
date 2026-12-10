@@ -372,6 +372,30 @@ def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
     assert tips and all(t == f'“{said}”' for t in tips)
 
 
+IMAGE = '![w](http://127.0.0.1:8659/w.png) $x$ and $y$'  # image syntax and math a stranger could write
+
+
+def test_step_1_shows_a_first_value_as_written_not_as_markdown(world):
+    """quality-presentation-3: the First value column html.escape'd a comment, which left its Markdown live: image
+    syntax inside the span made the reviewer's browser fetch the image."""
+    frame = export_frame()
+    frame.loc[0, 'Text'] = IMAGE
+    at = app(1, (as_csv(frame), 'image.csv'), mapping=None).run()
+    assert not at.exception, at.exception
+    spans = [m.value for m in at.markdown if m.value.startswith('<span')]
+    assert any('&#33;&#91;w&#93;' in v for v in spans)  # ![w] as references
+    assert not any('![' in v or '$x$' in v for v in spans)
+
+
+def test_the_map_focus_line_shows_a_waypoint_as_written(world):
+    """quality-presentation-3: the waypoint went into the focus line's bold Markdown as written."""
+    at = app(3, FILE, tab='Flagged', focus=(1308.0, 1311.3, IMAGE, 327, 'Flagged', 'invented.csv')).run()
+    assert not at.exception, at.exception
+    line = focus_info(at)[0]
+    assert '![' not in line and '$x$' not in line
+    assert '**&#33;&#91;w&#93;' in line
+
+
 @pytest.mark.parametrize('tab, name', [('Flagged', 'invented.csv'), ('Not flagged', 'other.csv')])
 def test_a_map_cluster_is_let_go_on_another_tab_or_file(world, tab, name):
     """quality-app-5: the focus outlived a tab switch and a new file; a cluster belongs to one tab of one file."""

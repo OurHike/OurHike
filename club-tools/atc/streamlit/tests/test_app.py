@@ -792,3 +792,101 @@ def test_a_label_store_that_cannot_be_written_is_said_and_left_unsaved(world, mo
     assert not at.exception, at.exception
     assert any('could not be written' in e.value for e in at.error)
     assert at.session_state['saved'] is False
+
+
+def downloads_spy(monkeypatch):
+    """Every download button drawn from here on, by label: (its data callable, its file name, its on_click args)."""
+    from streamlit.delta_generator import DeltaGenerator
+    made, real = {}, DeltaGenerator.download_button
+
+    def spy(self, label, data, *a, **k):
+        made[label] = (data, k.get('file_name'), k.get('args'))
+        return real(self, label, data, *a, **k)
+    monkeypatch.setattr(DeltaGenerator, 'download_button', spy)
+    return made
+
+
+def hide_ids(made, label='Download hide list'):
+    return pd.read_csv(io.BytesIO(made[label][0]()), dtype=str).comment_id.tolist()
+
+
+def pack_line(at):
+    """Step 3's bar: its headline and the caption under it."""
+    return (next(m.value for m in at.markdown if 'comments to pack out' in m.value),
+            next(c.value for c in at.caption if ' flagged − ' in c.value))
+
+
+def pick_confidence(at, value):
+    next(b for b in at.get('button_group') if b.key == 'f_confidence').set_value(value).run()
+
+
+def label_two(world):
+    """A reviewer's saved labels: c001, which the rules flag, unticked; c004, a water comment, ticked."""
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'labels.csv').write_text('comment_id,label\nc001,0\nc004,1\n')
+
+
+def test_the_hide_list_is_the_checked_comments_the_filter_box_lets_through(world, monkeypatch):
+    """#2094: Download hide list wrote every checked comment in the export whatever the filter box said, so a reviewer
+    who narrowed step 3 to one club or state downloaded every other one's too. In the invented world the rules flag
+    15 comments, all at High confidence; the reviewer unticks one and ticks a water comment, which has none."""
+    label_two(world)
+    made = downloads_spy(monkeypatch)
+    at = app(3, FILE).run()
+    assert not at.exception, at.exception
+    whole = hide_ids(made)
+    assert len(whole) == 15 and 'c004' in whole and 'c001' not in whole
+    assert pack_line(at) == ('#### 🧹 15 comments to pack out', '15 flagged − 1 you unticked + 1 you added')
+    assert not made['Download hide list'][1].endswith('_filtered.csv')
+
+    pick_confidence(at, ['High'])
+    assert not at.exception, at.exception
+    narrowed = hide_ids(made)
+    assert set(narrowed) == set(whole) - {'c004'}  # the ticked water comment has no confidence, so High leaves it out
+    assert pack_line(at) == ('#### 🧹 14 comments to pack out',
+                             '15 flagged − 1 you unticked + 0 you added · your filters leave out 1 more')
+    assert made['Download hide list'][1].endswith('_filtered.csv')
+
+
+def test_a_filter_that_leaves_every_checked_comment_in_says_so(world, monkeypatch):
+    made = downloads_spy(monkeypatch)
+    at = app(3, FILE).run()
+    pick_confidence(at, ['High'])  # every comment the rules flag is High, and no label adds another
+    assert not at.exception, at.exception
+    assert len(hide_ids(made)) == 15
+    assert pack_line(at)[1] == '15 flagged − 0 you unticked + 0 you added · your filters leave none out'
+
+
+def test_search_and_the_tab_do_not_narrow_the_hide_list(world, monkeypatch):
+    """The maintainer's choice, 2026-12-10 (#2094): the filter box narrows the hide list; the search box and the tab
+    only change what is shown, since search is for finding one comment and would quietly shrink the list."""
+    label_two(world)
+    made = downloads_spy(monkeypatch)
+    at = app(3, FILE).run()
+    whole = hide_ids(made)
+    at.text_input[0].input('owl').run()
+    at.session_state['tab'] = 'Not flagged'
+    at.run()
+    assert not at.exception, at.exception
+    assert hide_ids(made) == whole
+    assert pack_line(at)[1] == '15 flagged − 1 you unticked + 1 you added'
+
+
+def test_a_hide_list_downloaded_before_a_filter_changed_is_offered_again(world, monkeypatch):
+    """"Downloaded" means this very list was: after a filter makes another list, the button offers that one again
+    instead of reading "Download it again" over a list that was never downloaded."""
+    label_two(world)
+    made = downloads_spy(monkeypatch)
+    at = app(3, FILE).run()
+    ids = hide_ids(made)
+    # what a click records: packed_out(n, which) stores (file, n, which), and the button hands it these two
+    assert made['Download hide list'][2] == (len(ids), hash(tuple(ids)))
+    at.session_state['packed'] = ('invented.csv', len(ids), hash(tuple(ids)))
+    made.clear()
+    at.run()
+    assert 'Download it again' in made and any(s.value.startswith('Hide list downloaded: 15') for s in at.success)  # its 🧹 is the icon
+    made.clear()
+    pick_confidence(at, ['High'])
+    assert not at.exception, at.exception
+    assert 'Download hide list' in made and 'Download it again' not in made
+    assert not any(s.value.startswith('Hide list downloaded') for s in at.success)

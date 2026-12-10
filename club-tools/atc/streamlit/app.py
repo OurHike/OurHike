@@ -596,7 +596,7 @@ def step3():
     m[3].metric('✏️ Your corrections', len(corrections))
     m[3].caption('Not saved yet' if not ss.saved else 'Saved')
 
-    # filters narrow the tabs, the table and the map; the metrics above and the hide list below stay whole
+    # the filters narrow the tabs, the table, the map and the hide list below; the metrics above stay whole
     with timed('filters'):
         keep, filtered = draw_filters(d)
         shown = keep(d)
@@ -637,15 +637,22 @@ def step3():
             draw_table(rows, tab, search, n_tab, filtered or bool(search) or bool(ss.focus))
 
     _bar_t = time.perf_counter()
-    unticked = int((vis.rule_says & ~vis.stealth).sum())
-    added = int((~vis.rule_says & vis.stealth).sum())
-    hide = vis[vis.stealth]
+    # The hide list is the checked comments that pass the filter box (the maintainer, 2026-12-10, #2094), so a
+    # reviewer who narrows step 3 to one club or one state downloads what they reviewed there. The tab, the search
+    # and a map cluster only change what is shown (the maintainer's choice, the same day): search is for finding
+    # one comment, and would quietly shrink the list. With no filter set, `shown` is the whole export.
+    fvis = shown[shown.hidden.eq(0)]
+    unticked = int((fvis.rule_says & ~fvis.stealth).sum())
+    added = int((~fvis.rule_says & fvis.stealth).sum())
+    hide = fvis[fvis.stealth]
+    left_out = int(vis.stealth.sum()) - len(hide)  # checked comments the filters leave out of the list
     bar = st.container(key='bar')
     a, btns = bar.columns([1.1, 2], vertical_alignment='center')
     x = y = z = btns.container(horizontal=True, horizontal_alignment='right', gap='small')  # one row, three buttons
     a.markdown(f'#### 🧹 {len(hide):,} comments to pack out')
-    a.caption(f'{n_flag} flagged − {unticked} you unticked + {added} you added' +
-              (' · filters do not narrow this list' if filtered else ''))
+    a.caption(f'{int(fvis.rule_says.sum()):,} flagged − {unticked} you unticked + {added} you added' +
+              ((f' · your filters leave out {left_out:,} more' if left_out else ' · your filters leave none out')
+               if filtered else ''))
     cols_out = ['comment_id', 'waypoint', 'mile', 'est_mile', 'category', 'date', 'score', 'text', 'group',
                 'classification', 'why', 'confidence', 'matched_terms', 'camping_rule', 'land_unit', 'land_manager',
                 'club', 'rule_says', 'stealth', 'hidden']
@@ -657,24 +664,27 @@ def step3():
     def save():
         save_corrections()
 
-    def packed_out(n):
+    def packed_out(n, which):
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
         # run then reproduces the same list instead of losing the corrections when the browser tab closes.
         if not ss.saved:
             save_corrections()
-        ss.packed = (ss.file[1], n)
+        ss.packed = (ss.file[1], n, which)
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
-    done = ss.get('packed') is not None and ss.packed[0] == ss.file[1]
+    # "downloaded" means this very list was: a filter changed since then makes another list, which is offered again
+    which = hash(tuple(hide.comment_id.astype(str)))
+    p = ss.get('packed')
+    done = p is not None and p[0] == ss.file[1] and tuple(p[2:3]) == (which,)
     n_c = len(corrections)
     y.button('Corrections saved' if ss.saved and n_c else f'Save {n_c} correction{"" if n_c == 1 else "s"}',
              icon='💾', on_click=save, width='content', disabled=ss.saved)
     z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
-                      args=(len(hide),),
+                      args=(len(hide), which),
                       data=lambda hide=hide: hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
                                                    'camping_rule', 'land_unit']].to_csv(index=False).encode(),
                       type='secondary' if done else 'primary', width='content',
-                      file_name=f'hide_list_{dt.date.today()}.csv')
+                      file_name=f'hide_list_{dt.date.today()}{"_filtered" if filtered else ""}.csv')
 
     if done:
         st.success(f'🧹 Hide list downloaded: {ss.packed[1]:,} comments, and your corrections are saved. Next, see '

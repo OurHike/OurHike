@@ -1,7 +1,7 @@
 """app.py driven through Streamlit's AppTest, on an invented world.
 
 The trail, its shelters and campsites, its clubs and the export are all made up here: a straight 20-mile trail at
-OurHike miles 1300-1320, three shelters, one campsite, two clubs and 24 comments whose text is written for the test.
+OurHike miles 1300-1320, three shelters, one campsite, two clubs and 29 comments whose text is written for the test.
 data_cache is stubbed so nothing is downloaded, and app_support's label and mapping files point into the test's own
 temporary folder, so the reviewer's state/ folder is never read or written.
 
@@ -77,7 +77,7 @@ def export_frame():
             }[kind]
             rows.append((f'c{n:03d}', text, wp, mile, f'2026-0{1 + n % 9}-1{n % 10}', cat, 0))
     # one comment that cites a trail mile instead of a distance: classify() needs at least one before it runs
-    # (the crash it otherwise hits is a separate finding, quality-app-1)
+    # (classifier.classify raises on an export where none does; that fix belongs to classifier.py)
     rows.append(('c900', 'Good tent site at mile 1305.5, flat and quiet.', 'XX Stream 02', 1304.0, '2026-05-05',
                  'Camping', 0))
     return pd.DataFrame(rows, columns=['Comment Id', 'Text', 'Waypoint ID', 'Trail Distance (miles)', 'Date Written',
@@ -171,7 +171,7 @@ def test_every_step_renders_on_the_invented_world(ruled, step):
 
 
 def test_the_camping_rules_component_is_registered_once_not_on_every_rerun(ruled, monkeypatch):
-    """quality-app-13: rules_table() said 'registered once per server' but had no cache, so every rerun of the
+    """rules_table() said 'registered once per server' but had no cache, so every rerun of the
     Camping rules page read both files and registered the component again."""
     import streamlit.components.v2 as v2
     made, real = [], v2.component
@@ -189,7 +189,7 @@ def test_the_map_view_renders(ruled):
 
 
 def test_step3_with_no_date_column_draws_no_date_filter(world):
-    """quality-app-2: with Comment date mapped to (none), every date is missing; the date filter used to be drawn
+    """With Comment date mapped to (none), every date is missing; the date filter used to be drawn
     with a missing range and raise inside st.date_input."""
     at = app(3, FILE, mapping=MAPPING | {'date': (None, 'Missing')}).run()
     assert not at.exception, at.exception
@@ -204,7 +204,7 @@ def saved_mapping(world, **fields):
 
 
 def test_a_field_saved_as_none_does_not_override_an_exact_header(world):
-    """quality-app-3: a mapping saved with Trail mile as (none) used to open the next file's Trail mile on (none),
+    """A mapping saved with Trail mile as (none) used to open the next file's Trail mile on (none),
     though the file has the exact header 'Trail Distance (miles)'."""
     saved_mapping(world, mile=None)
     at = app(1, FILE, mapping=None).run()
@@ -227,7 +227,7 @@ def run_button(at):
 
 
 def test_a_file_that_is_not_a_spreadsheet_is_reported_not_raised(world):
-    """quality-app-10: a corrupt .xlsx raised openpyxl's error as a traceback on step 1."""
+    """A corrupt .xlsx raised openpyxl's error as a traceback on step 1."""
     at = app(1, (b'this is not a zip file', 'broken.xlsx'), mapping=None).run()
     assert not at.exception, at.exception
     assert any('Could not read broken.xlsx' in e.value for e in at.error)
@@ -235,7 +235,7 @@ def test_a_file_that_is_not_a_spreadsheet_is_reported_not_raised(world):
 
 
 def test_a_header_only_file_is_stopped_on_step_1(world):
-    """quality-app-10: a file with column headers and no rows passed step 1 and then raised on step 2."""
+    """A file with column headers and no rows passed step 1 and then raised on step 2."""
     at = app(1, (as_csv(export_frame().iloc[:0]), 'empty.csv'), mapping=None).run()
     assert not at.exception, at.exception
     assert any('no rows' in e.value for e in at.error)
@@ -243,7 +243,7 @@ def test_a_header_only_file_is_stopped_on_step_1(world):
 
 
 def test_a_windows_encoded_csv_does_not_raise(world):
-    """quality-app-10: a CSV that Excel on Windows saved (cp1252, here with a curly apostrophe) raised
+    """A CSV that Excel on Windows saved (cp1252, here with a curly apostrophe) raised
     UnicodeDecodeError on step 1. Either it loads or step 1 says it could not be read; it never raises."""
     data = export_frame().assign(Text='It’s quiet here.').to_csv(index=False).encode('cp1252')
     at = app(1, (data, 'windows.csv'), mapping=None).run()
@@ -251,7 +251,7 @@ def test_a_windows_encoded_csv_does_not_raise(world):
 
 
 def test_a_second_upload_with_the_same_name_replaces_the_first(world):
-    """quality-app-8: step 1 recognised the loaded export by its name only, so a corrected file uploaded under the
+    """Step 1 recognised the loaded export by its name only, so a corrected file uploaded under the
     same name was ignored, and the first file's hide-list banner and column picks carried over to it."""
     first, second = as_csv(export_frame()), as_csv(export_frame().iloc[:10])
     at = app(1, mapping=None).run()
@@ -276,7 +276,7 @@ def load_sheet(at, monkeypatch, body):
 
 
 def test_a_loaded_sheet_is_not_replaced_by_the_file_still_in_the_uploader(world, monkeypatch):
-    """quality-app-8: with a file in the uploader, a loaded Google Sheet was swapped back for that file on the next
+    """With a file in the uploader, a loaded Google Sheet was swapped back for that file on the next
     rerun, because the sheet's name ('google-sheet.csv') differed from the upload's."""
     sheet = as_csv(export_frame().iloc[:12])
     at = app(1, mapping=None).run()
@@ -288,7 +288,7 @@ def test_a_loaded_sheet_is_not_replaced_by_the_file_still_in_the_uploader(world,
 
 
 def test_a_second_sheet_does_not_inherit_the_first_sheet_s_hide_list(world, monkeypatch):
-    """quality-app-8: every sheet is named 'google-sheet.csv', so step 3 called a new sheet's hide list downloaded."""
+    """Every sheet is named 'google-sheet.csv', so step 3 called a new sheet's hide list downloaded."""
     at = app(1, (FILE[0], 'google-sheet.csv'), packed=('google-sheet.csv', 999)).run()
     load_sheet(at, monkeypatch, as_csv(export_frame().iloc[:12]))
     assert not at.exception, at.exception
@@ -310,7 +310,7 @@ def labels_uploader(at):
 
 
 def test_a_labels_file_step_4_cannot_read_is_reported_not_raised(world):
-    """quality-app-9: a labels CSV with no column read_labels knows raised a traceback on step 4."""
+    """A labels CSV with no column read_labels knows raised a traceback on step 4."""
     at = app(4, FILE).run()
     labels_uploader(at).set_value(('bad.csv', b'comment_id,stealth_flag\nc001,1\n', 'text/csv')).run()
     assert not at.exception, at.exception
@@ -318,7 +318,7 @@ def test_a_labels_file_step_4_cannot_read_is_reported_not_raised(world):
 
 
 def test_an_uploaded_labels_file_is_saved_and_retires_the_downloaded_hide_list(world):
-    """quality-app-9: save_labels also writes this session's corrections, and the new labels change step 3's hide
+    """save_labels also writes this session's corrections, and the new labels change step 3's hide
     list, but step 4 left 'Save N corrections' showing and step 3 saying the old hide list was done."""
     at = app(4, FILE, saved=False, packed=('invented.csv', 15)).run()
     labels_uploader(at).set_value(('labels.csv', b'comment_id,label\nc001,0\nc002,0\n', 'text/csv')).run()
@@ -346,7 +346,7 @@ def remember_box(at):
 
 
 def test_going_back_to_step_1_shows_the_mapping_that_was_run(world):
-    """quality-app-7: leaving step 1 dropped its column picks and Remember, so Back to mapping showed the guessed
+    """Leaving step 1 dropped its column picks and Remember, so Back to mapping showed the guessed
     columns again and a second Run data checks quietly replaced the reviewer's mapping with the guess (and saved it)."""
     at = app(1, FILE, mapping=None).run()
     at.selectbox(key='map_category_invented.csv').set_value('(none)')
@@ -364,7 +364,7 @@ def test_going_back_to_step_1_shows_the_mapping_that_was_run(world):
 
 
 def test_step_3_s_filters_and_search_survive_a_visit_to_another_step(world):
-    """quality-app-7: leaving step 3 dropped every filter and the search."""
+    """Leaving step 3 dropped every filter and the search."""
     at = app(3, FILE).run()
     at.multiselect(key='f_state').set_value(['XX'])
     at.text_input[0].input('tent')
@@ -417,7 +417,7 @@ def focus_info(at):
 
 
 def test_a_map_cluster_opens_exactly_its_own_comments_in_the_table(world):
-    """quality-app-5: 'Review these N in the table' opened every comment of the tab between the cluster's lowest and
+    """'Review these N in the table' opened every comment of the tab between the cluster's lowest and
     highest mile, which also took in comments the map cannot place; it now opens the cluster's own N."""
     c = classified(world)
     tab = c[c.group.eq('Not flagged') & c.hidden.eq(0)]
@@ -449,7 +449,7 @@ def test_each_map_cluster_carries_the_bin_its_focus_opens(ruled):
 
 
 def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
-    """quality-presentation-2: Streamlit 1.68's deck tooltip HTML-escapes every {field} it fills in, so text
+    """Streamlit 1.68's deck tooltip HTML-escapes every {field} it fills in, so text
     escaped here as well showed '&#x27;' and '&quot;' on screen."""
     said = 'It\'s a "quiet" spot & <b>flat</b>.'
     frame = export_frame()
@@ -461,7 +461,7 @@ def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
 
 
 def test_neighbouring_club_bands_on_the_map_differ_in_colour(ruled):
-    """quality-app-14: the map's club bands had colours for four NJ-MA clubs only, and every other club fell back to
+    """The map's club bands had colours for four NJ-MA clubs only, and every other club fell back to
     one shared colour, so two clubs meeting anywhere else were drawn as one band."""
     at = app(3, FILE, view='Map').run()
     at.checkbox(key='layer_Club sections').check().run()
@@ -478,7 +478,7 @@ IMAGE = '![w](http://127.0.0.1:8659/w.png) $x$ and $y$'  # image syntax and math
 
 
 def test_step_1_shows_a_first_value_as_written_not_as_markdown(world):
-    """quality-presentation-3: the First value column html.escape'd a comment, which left its Markdown live: image
+    """The First value column html.escape'd a comment, which left its Markdown live: image
     syntax inside the span made the reviewer's browser fetch the image."""
     frame = export_frame()
     frame.loc[0, 'Text'] = IMAGE
@@ -490,7 +490,7 @@ def test_step_1_shows_a_first_value_as_written_not_as_markdown(world):
 
 
 def test_the_map_focus_line_shows_a_waypoint_as_written(world):
-    """quality-presentation-3: the waypoint went into the focus line's bold Markdown as written."""
+    """The waypoint went into the focus line's bold Markdown as written."""
     at = app(3, FILE, tab='Flagged', focus=(1308.0, 1311.3, IMAGE, 327, 'Flagged', 'invented.csv')).run()
     assert not at.exception, at.exception
     line = focus_info(at)[0]
@@ -500,7 +500,7 @@ def test_the_map_focus_line_shows_a_waypoint_as_written(world):
 
 @pytest.mark.parametrize('tab, name', [('Flagged', 'invented.csv'), ('Not flagged', 'other.csv')])
 def test_a_map_cluster_is_let_go_on_another_tab_or_file(world, tab, name):
-    """quality-app-5: the focus outlived a tab switch and a new file; a cluster belongs to one tab of one file."""
+    """The focus outlived a tab switch and a new file; a cluster belongs to one tab of one file."""
     at = app(3, FILE, tab='Not flagged', focus=(1308.0, 1311.0, 'XX Shelter 03', 327, tab, name)).run()
     assert not at.exception, at.exception
     assert not focus_info(at)

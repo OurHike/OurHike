@@ -32,13 +32,13 @@ def css_rules():
 
 
 def test_the_44px_buttons_leave_streamlit_s_header_and_toolbar_buttons_alone():
-    """quality-presentation-11: the touch-target rule matched every stBaseButton, Streamlit's own chrome too."""
+    """The touch-target rule matched every stBaseButton, Streamlit's own chrome too."""
     sel = [s for s, body in css_rules() if s.startswith('button[data-testid^="stBaseButton"]') and 'min-height:44px' in body]
     assert sel == ['button[data-testid^="stBaseButton"]:not([data-testid^="stBaseButton-header"])'
                    ':not([data-testid="stBaseButton-elementToolbar"])']
 
 
 def test_no_bar_rule_names_a_heading_the_bars_never_hold():
-    """quality-presentation-11: every action bar writes #### (h4); the h3 in the bar's colour rule never matched."""
+    """Every action bar writes #### (h4); the h3 in the bar's colour rule never matched."""
     assert '.st-key-bar h3' not in look.CSS
     assert '.st-key-bar h4' in look.CSS

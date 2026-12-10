@@ -1199,6 +1199,7 @@ def what_rules_did(r):
 
 # ------------------------------------------------------------------ camping rules (a reference page)
 
+@st.cache_resource
 def rules_table():
     """The Camping rules page's strip and table (rules_table/table.css and table.js), registered once per server."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules_table')

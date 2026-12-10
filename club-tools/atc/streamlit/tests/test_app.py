@@ -165,6 +165,18 @@ def test_every_step_renders_on_the_invented_world(ruled, step):
     assert at.header, 'no step heading drawn'
 
 
+def test_the_camping_rules_component_is_registered_once_not_on_every_rerun(ruled, monkeypatch):
+    """quality-app-13: rules_table() said 'registered once per server' but had no cache, so every rerun of the
+    Camping rules page read both files and registered the component again."""
+    import streamlit.components.v2 as v2
+    made, real = [], v2.component
+    monkeypatch.setattr(v2, 'component', lambda name, **kw: made.append(name) or real(name, **kw))
+    at = app(5, FILE).run()
+    at.run()
+    assert not at.exception, at.exception
+    assert made.count('stealth_rules_table') <= 1  # 0 when an earlier test already registered it in this process
+
+
 def test_the_map_view_renders(ruled):
     at = app(3, FILE, view='Map').run()
     assert not at.exception, at.exception

@@ -176,7 +176,14 @@ def text_features(t, rules, mile):
 FLAGGED = ('CANDIDATE unsanctioned site', 'tagged Stealth Camping')
 
 
-MILE_CITE = r'(?<![\d.])(1[2-6]\d\d\.\d)(?!\d)'
+# A trail mile quoted in a comment ('the tentsite at mile NNNN.N'): three or four digits and one decimal, so 100.0 and
+# up, anywhere on the trail. It read only 1200.0-1699.9, the sample export's states, until the screener took exports
+# from the whole trail. Reasoned: a figure under 100 ('0.3 mi', '2.5 liters') is left out because only in the trail's
+# first 100 miles could CITE_WINDOW_MI fail to reject it, and there it would be taken for a mile; the cost is that a
+# real cite in those miles is not placed. @unvalidated: how often another three- or four-digit decimal (an elevation,
+# a road number) lands inside the window and is read as a mile has not been counted outside the sample export's
+# stretch; settle it by reading the cites a whole-trail export places.
+MILE_CITE = r'(?<![\d.])(\d{3,4}\.\d)(?!\d)'
 CITE_WINDOW_MI = 3.0
 
 
@@ -233,9 +240,13 @@ def classify(d, sites, stealth_tag_rule=True):
     # placed there. The cited figure is read on the comment's own edition, so it moves to
     # the 2026 scale by the same shift as the comment's waypoint. Only figures within CITE_WINDOW_MI of the
     # waypoint count, so a mile quoted for a town or a resupply plan is ignored. @unvalidated: 3 mi is picked.
-    cited = out.text.astype(str).str.extract(MILE_CITE, expand=False).astype(float)
-    use = (out.camping_related & pd.to_numeric(out.offset_mi, errors='coerce').isna() & cited.notna()
-           & (cited - out.mile_raw).abs().le(CITE_WINDOW_MI) & (cited - out.mile_raw).abs().gt(0.05))
+    # Every figure in the text is tried and the first inside the window is used, so a town's mile quoted ahead of the
+    # tentsite's does not hide it. Worked by row position, so a frame whose index repeats still lines up.
+    cites = out.text.astype(str).reset_index(drop=True).str.extractall(MILE_CITE)[0].astype(float).droplevel(1)
+    gap = (cites - out.mile_raw.to_numpy(float, na_value=np.nan)[cites.index.to_numpy(int)]).abs()
+    first = cites[gap.le(CITE_WINDOW_MI) & gap.gt(0.05)].groupby(level=0).first()
+    cited = pd.Series(first.reindex(range(len(out))).to_numpy(float), index=out.index)
+    use = out.camping_related & pd.to_numeric(out.offset_mi, errors='coerce').isna() & cited.notna()
     out.loc[use, 'offset_mi'] = (cited - out.mile_raw)[use].round(2)
     # a list, not 'mile ' + a Series: when no comment cites a mile the Series is empty and float64, and adding a
     # string to it raises; an empty list assigns nothing

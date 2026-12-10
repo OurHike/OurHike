@@ -10,6 +10,7 @@ FarOut waypoint types. What the export has instead:
     mile with a 2026 shelter mile would be off by that much, so every comment is moved onto the
     newest edition's scale before any distance rule runs (normalize_miles).
 """
+import io
 import re
 
 import numpy as np
@@ -43,7 +44,15 @@ def read_any(file_or_path, name=None):
     name = (name or str(file_or_path)).lower()
     if name.endswith(('.xlsx', '.xls')):
         return pd.read_excel(file_or_path)
-    return pd.read_csv(file_or_path)
+    if hasattr(file_or_path, 'read'):
+        data = file_or_path.read()
+    else:
+        with open(file_or_path, 'rb') as fh:
+            data = fh.read()
+    try:
+        return pd.read_csv(io.BytesIO(data), encoding='utf-8-sig')  # -sig: a byte-order mark is not part of the header
+    except UnicodeDecodeError:  # Excel's 'CSV (Comma delimited)' on Windows writes cp1252, not UTF-8
+        return pd.read_csv(io.BytesIO(data), encoding='cp1252')
 
 
 def guess_mapping(columns):

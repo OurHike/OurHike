@@ -349,7 +349,14 @@ def step1():
         return
 
     data, name = ss.file
-    raw = read_file(data, name)
+    try:
+        raw = read_file(data, name)
+    except Exception as e:  # any reader's error, not only ValueError: openpyxl raises BadZipFile; shown as is
+        st.error(f'Could not read {name} as a CSV or Excel file ({e}).')
+        return
+    if raw.empty:  # step 2's checks need at least one row
+        st.error(f'{name} has column headers but no rows, so there are no comments to check.')
+        return
     guess = atc_export.guess_mapping(list(raw.columns))
     saved = A.load_mapping()
     use_saved = bool(saved) and all(c is None or c in raw.columns for c in saved.values())

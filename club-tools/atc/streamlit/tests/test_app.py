@@ -200,3 +200,31 @@ def test_a_saved_column_still_wins_over_an_exact_header(world):
     saved_mapping(world, mile='Trail Mile')
     at = app(1, (as_csv(frame), 'invented.csv'), mapping=None).run()
     assert at.selectbox(key='map_mile_invented.csv').value == 'Trail Mile'
+
+
+def run_button(at):
+    return [b for b in at.button if b.label == 'Run data checks']
+
+
+def test_a_file_that_is_not_a_spreadsheet_is_reported_not_raised(world):
+    """quality-app-10: a corrupt .xlsx raised openpyxl's error as a traceback on step 1."""
+    at = app(1, (b'this is not a zip file', 'broken.xlsx'), mapping=None).run()
+    assert not at.exception, at.exception
+    assert any('Could not read broken.xlsx' in e.value for e in at.error)
+    assert not run_button(at)
+
+
+def test_a_header_only_file_is_stopped_on_step_1(world):
+    """quality-app-10: a file with column headers and no rows passed step 1 and then raised on step 2."""
+    at = app(1, (as_csv(export_frame().iloc[:0]), 'empty.csv'), mapping=None).run()
+    assert not at.exception, at.exception
+    assert any('no rows' in e.value for e in at.error)
+    assert not run_button(at)
+
+
+def test_a_windows_encoded_csv_does_not_raise(world):
+    """quality-app-10: a CSV that Excel on Windows saved (cp1252, here with a curly apostrophe) raised
+    UnicodeDecodeError on step 1. Either it loads or step 1 says it could not be read; it never raises."""
+    data = export_frame().assign(Text='It’s quiet here.').to_csv(index=False).encode('cp1252')
+    at = app(1, (data, 'windows.csv'), mapping=None).run()
+    assert not at.exception, at.exception

@@ -83,6 +83,8 @@ def fetch(route, progress=None):
     def outlines(batch):
         d = _request('/query', {'objectIds': ','.join(map(str, batch)), 'outFields': FIELDS, 'returnGeometry': 'true',
                                 'outSR': 4326, 'maxAllowableOffset': 0.0002, 'geometryPrecision': 6})
+        if d.get('exceededTransferLimit'):  # ArcGIS's flag for an answer it cut short: refuse it rather than save
+            raise RuntimeError(f'ATC returned part of a batch of {len(batch)} parcels')  # part of the trail as no manager
         return [{'type': 'Feature', 'properties': f['attributes'], 'geometry': _polygon(f['geometry']['rings'])}
                 for f in d.get('features', []) if (f.get('geometry') or {}).get('rings')]
 

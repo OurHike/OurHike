@@ -181,6 +181,23 @@ def ourhike(progress: Progress | None = None, cache: Path = CACHE, base: str = O
 
 # ------------------------------------------------------------------ ATC land managers
 
+MAX_UNPLACED = 0.01  # @unvalidated: the share of tenth-miles allowed to find no land manager before a placed table is
+                     # refused as a short answer from ATC's server. 13 of 21,979 (0.06%) found none on 2026-12-10
+                     # (cache/atlands/per_mile.json); a short answer was never observed, so how many it would leave is
+                     # not known. A tenth-mile with no manager is not the cautious case: no manager row matches it, so
+                     # a state's own row can decide it, and Maine's and Georgia's read 'allowed with conditions'.
+
+
+def _per_mile(layer, route, fc, states):
+    """layer.per_mile, refused when more than MAX_UNPLACED of the trail found no manager, so a short answer is
+    never saved as a complete table (and then trusted until ATC next edits the layer)."""
+    rows = layer.per_mile(route, fc, states)
+    unplaced = sum(r.get('admin') is None for r in rows)
+    if not rows or unplaced > MAX_UNPLACED * len(rows):
+        raise ValueError(f'{unplaced:,} of {len(rows):,} tenth-miles found no land manager')
+    return rows
+
+
 def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path | None = None, layer=None) -> Status:
     """Make sure cache/atlands holds ATC's AT_Lands polygons on the trail and their manager at every 0.1 mi.
 
@@ -222,7 +239,7 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
             tell(Status(name, 'busy', 'Downloading', 'state outlines (Census TIGERweb)', fraction=1.0))
             states = layer.fetch_states()
             tell(Status(name, 'busy', 'Placing', 'a manager and a state on every 0.1 mi of the trail', fraction=1.0))
-            rows = layer.per_mile(route, fc, states)
+            rows = _per_mile(layer, route, fc, states)
             folder.mkdir(parents=True, exist_ok=True)
             _write_json(folder / 'parcels.geojson', fc)
             _write_json(folder / 'per_mile.json', rows)
@@ -240,7 +257,7 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
             import geo
             tell(Status(name, 'busy', 'Placing', f'the saved parcels on OurHike release {release}', fraction=1.0))
             route = geo.Route.from_ourhike(str(ourhike_dir))
-            rows = layer.per_mile(route, _read_json(folder / 'parcels.geojson'), _read_json(folder / 'states.geojson'))
+            rows = _per_mile(layer, route, _read_json(folder / 'parcels.geojson'), _read_json(folder / 'states.geojson'))
             _write_json(folder / 'per_mile.json', rows)
             _write_json(folder / 'saved.json', {**saved, 'release': release})
         except Exception as e:  # noqa: BLE001 - a failed placing leaves the saved copy as it was

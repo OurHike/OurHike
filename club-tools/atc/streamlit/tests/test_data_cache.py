@@ -217,6 +217,29 @@ def test_atlands_offline_with_nothing_saved_is_red_and_says_flags_still_work(tra
     assert "'Rule not confirmed'" in s.detail and 'flags still work' in s.detail
 
 
+class ShortAnswer(FakeLayer):
+    """A layer whose download places a manager on only 1 tenth-mile in 50: what a short answer would leave."""
+
+    def per_mile(self, route, fc, states):
+        self.placings += 1
+        return [{'mile': i / 10, 'admin': 'INVENTED MANAGER' if i % 50 == 0 else None, 'state': 'GA'} for i in range(500)]
+
+
+def test_atlands_refuses_a_table_where_most_of_the_trail_found_no_manager(trail, tmp_path):
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=ShortAnswer())
+    assert (s.state, s.word, s.usable) == ('bad', 'Not loaded', False)
+    assert not (tmp_path / 'atlands' / 'per_mile.json').exists()
+
+
+def test_atlands_keeps_the_saved_table_when_a_new_download_comes_back_short(trail, tmp_path):
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=FakeLayer())
+    before = (tmp_path / 'atlands' / 'per_mile.json').read_bytes()
+    short = ShortAnswer(edited=FakeLayer().edited + 1)
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=short)
+    assert (s.state, s.word, s.usable) == ('warn', 'Saved copy', True)
+    assert (tmp_path / 'atlands' / 'per_mile.json').read_bytes() == before
+
+
 def test_atlands_a_failed_update_keeps_the_saved_copy(trail, tmp_path):
     layer = FakeLayer()
     dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)

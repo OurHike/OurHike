@@ -4,8 +4,10 @@ Every waypoint ID, comment ID, mile and comment text here is made up; only the c
 """
 import datetime as dt
 import io
+import zipfile
 
 import pandas as pd
+import pytest
 
 import atc_export
 
@@ -240,3 +242,73 @@ def test_a_year_sharing_too_few_waypoints_is_reported_as_kept_on_its_own_edition
     w, m = TEN[0]
     _, report = atc_export.normalize_miles(_two_editions([(w, '2027-01-05', m + 1.5)]))
     assert report[2027] == {'waypoints_in_both': 1, 'skipped': True}  # step 2 says so, and reads no median_shift
+
+
+def _xlsx(frame):
+    buf = io.BytesIO()
+    frame.to_excel(buf, index=False)
+    return buf.getvalue()
+
+
+def _two_files():
+    a = pd.DataFrame({'Comment Id': ['a1', 'a2'], 'Text': ['one', 'two'], 'Waypoint ID': ['NJ Shelter 91', 'NJ Road 92'],
+                      'Trail Distance (miles)': [1300.0, 1301.5], 'Date Written': ['2026-05-01', '2026-06-02']})
+    b = pd.DataFrame({'Comment Id': ['b1'], 'Text': ['three'], 'Waypoint ID': ['NY Spring 93'],
+                      'Trail Distance (miles)': [1400.2], 'Date Written': ['2025-07-03'], 'Category': ['Water']})
+    return a, b
+
+
+def test_a_bundle_is_the_same_bytes_whatever_order_its_files_come_in():
+    files = [('b.csv', b'Text\nx\n'), ('a.csv', b'Text\ny\n')]
+    assert atc_export.bundle(files) == atc_export.bundle(files[::-1])
+
+
+def test_a_bundle_reads_back_as_one_export_with_each_row_s_file():
+    a, b = _two_files()
+    raw = atc_export.read_any(io.BytesIO(atc_export.bundle([('nj.xlsx', _xlsx(a)), ('ny.csv', b.to_csv(index=False).encode())])),
+                              name='2 files.zip')
+    assert raw['Comment Id'].tolist() == ['a1', 'a2', 'b1']
+    assert raw[atc_export.SOURCE_COL].tolist() == ['nj.xlsx', 'nj.xlsx', 'ny.csv']
+    assert raw.Category.isna().tolist() == [True, True, False]  # a column one file lacks is blank on its rows
+    assert raw.attrs['columns_by_file']['nj.xlsx'] == list(a.columns)
+
+
+def test_a_zip_of_exports_leaves_out_folders_mac_copies_and_other_files(tmp_path):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('exports/', b'')
+        z.writestr('exports/nj.csv', b'Comment Id,Text\nc1,hello\n')
+        z.writestr('__MACOSX/exports/._nj.csv', b'\x00\x05')
+        z.writestr('exports/._ny.csv', b'\x00\x05')
+        z.writestr('readme.txt', b'not an export')
+    p = tmp_path / 'farout.zip'
+    p.write_bytes(buf.getvalue())
+    raw = atc_export.read_any(str(p))
+    assert raw['Comment Id'].tolist() == ['c1'] and raw[atc_export.SOURCE_COL].tolist() == ['nj.csv']
+
+
+def test_a_zip_with_no_export_in_it_is_an_error_not_an_empty_table():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('readme.txt', b'nothing here')
+    with pytest.raises(ValueError, match='no CSV or Excel file'):
+        atc_export.read_any(io.BytesIO(buf.getvalue()), name='farout.zip')
+
+
+def test_each_comment_keeps_its_file_and_a_single_file_gains_no_column():
+    a, b = _two_files()
+    raw = atc_export.read_bundle(atc_export.bundle([('nj.xlsx', _xlsx(a)), ('ny.xlsx', _xlsx(b))]))
+    d = atc_export.apply_mapping(raw, atc_export.guess_mapping([c for c in raw.columns if c != atc_export.SOURCE_COL]))
+    assert d.source_file.tolist() == ['nj.xlsx', 'nj.xlsx', 'ny.xlsx']
+    one = atc_export.apply_mapping(a, atc_export.guess_mapping(a.columns))
+    assert 'source_file' not in one.columns
+
+
+def test_the_bundle_summary_gives_each_file_s_comments_states_miles_dates_and_missing_columns():
+    a, b = _two_files()
+    raw = atc_export.read_bundle(atc_export.bundle([('nj.xlsx', _xlsx(a)), ('ny.xlsx', _xlsx(b))]))
+    s = atc_export.bundle_summary(raw, atc_export.guess_mapping([c for c in raw.columns if c != atc_export.SOURCE_COL]))
+    assert s.loc['nj.xlsx'].to_dict() == {'Comments': 2, 'States': 'NJ', 'FarOut miles': '1,300.0 – 1,301.5',
+                                          'Written': 'May 2026 – Jun 2026', 'Missing columns': 'Category'}
+    assert s.loc['ny.xlsx'].to_dict() == {'Comments': 1, 'States': 'NY', 'FarOut miles': '1,400.2 – 1,400.2',
+                                          'Written': 'Jul 2025 – Jul 2025', 'Missing columns': ''}

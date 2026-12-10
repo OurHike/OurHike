@@ -1,6 +1,7 @@
 """Classify an ATC export from the command line (the app does the same steps).
 
 usage:  python run_classifier.py --export <export.xlsx> [--ourhike cache/ourhike] [--out out]
+        --export takes a .zip of several exports too (atc_export.read_bundle): one run over all of them
 writes  out/classified.csv (every row, hidden ones included), out/flagged.csv
 
 --ourhike is OurHike's download as the app keeps it (data_cache.ourhike): its shelters and campsites are the official

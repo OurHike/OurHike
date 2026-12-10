@@ -890,3 +890,61 @@ def test_a_hide_list_downloaded_before_a_filter_changed_is_offered_again(world, 
     assert not at.exception, at.exception
     assert 'Download hide list' in made and 'Download it again' not in made
     assert not any(s.value.startswith('Hide list downloaded') for s in at.success)
+
+
+def two_files(drop_category=False):
+    """The invented export cut in two at its fourth waypoint, as FarOut's separate files would cut the trail, with
+    c001 in both files (its second copy dated later, as a re-exported comment would be)."""
+    f = export_frame()
+    south = f[f['Waypoint ID'].isin([w for w, _ in WAYPOINTS[:3]])]
+    north = pd.concat([f[~f.index.isin(south.index)], f[f['Comment Id'].eq('c001')].assign(**{'Date Written': '2026-11-30'})])
+    if drop_category:
+        north = north.drop(columns='Category')
+    return [('south.csv', as_csv(south), 'text/csv'), ('north.csv', as_csv(north), 'text/csv')]
+
+
+def upload(at, files):
+    at.file_uploader[0].set_value(files).run()
+    at.session_state['mapping'] = MAPPING
+    return at
+
+
+def test_several_files_are_one_review_with_a_summary_of_each(world):
+    """#2095: step 1 took one file. Two files dropped at once are one export, named for how many there are, and step 1
+    lists each with its comments, states and miles."""
+    at = app(1).run()
+    upload(at, two_files())
+    assert not at.exception, at.exception
+    assert at.session_state['file'][1] == '2 files.zip'
+    per_file = at.dataframe[0].value
+    assert list(per_file.index) == ['north.csv', 'south.csv'] and per_file.Comments.sum() == 30
+    assert any(c.value.startswith('2 files, reviewed together') for c in at.caption)
+    assert not at.warning
+
+
+def test_a_file_that_lacks_a_column_the_others_have_is_named(world):
+    at = upload(app(1).run(), two_files(drop_category=True))
+    assert not at.exception, at.exception
+    assert any('north.csv has no Category' in w.value for w in at.warning)
+
+
+def test_the_file_filter_narrows_the_hide_list_and_each_row_says_its_file(world, monkeypatch):
+    """With several files, step 3's File filter picks one, and the hide list (one CSV, the maintainer's choice) carries
+    a source_file column. c001, in both files, is one comment: the later copy, from north.csv."""
+    made = downloads_spy(monkeypatch)
+    single = app(3, FILE).run()
+    whole = set(hide_ids(made))
+    assert 'source_file' not in pd.read_csv(io.BytesIO(made['Download hide list'][0]()), dtype=str).columns
+    at = upload(app(1).run(), two_files())
+    visit(at, 3)
+    assert not at.exception, at.exception
+    assert not single.exception
+    hide = pd.read_csv(io.BytesIO(made['Download hide list'][0]()), dtype=str)
+    assert set(hide.comment_id) == whole and hide.comment_id.is_unique
+    assert hide.set_index('comment_id').source_file['c001'] == 'north.csv'
+    assert at.multiselect(key='f_source_file').options == ['north.csv', 'south.csv']
+    at.multiselect(key='f_source_file').set_value(['south.csv']).run()
+    assert not at.exception, at.exception
+    south = pd.read_csv(io.BytesIO(made['Download hide list'][0]()), dtype=str)
+    assert len(south) and set(south.source_file) == {'south.csv'} and set(south.comment_id) < whole
+    assert 'c001' not in set(south.comment_id)  # its kept copy is north.csv's

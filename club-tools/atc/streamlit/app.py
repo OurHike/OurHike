@@ -375,14 +375,21 @@ def new_file(data, name):
 def step1():
     st.markdown(look.step_label(1), unsafe_allow_html=True)
     st.header('🎒 Upload a comment export')
-    st.write("Drop in a FarOut comment export from ATC. We'll match its columns, check the data, then flag "
-             'comments that point hikers to stealth sites.')
-    up = st.file_uploader('Drag a CSV or Excel file here', type=['csv', 'xlsx'])
+    st.write("Drop in ATC's FarOut comment exports, one file or several. We'll match their columns, check the data, "
+             'then flag comments that point hikers to stealth sites.')
+    ups = st.file_uploader('Drag one or more CSV or Excel files here, or a zip of them', type=['csv', 'xlsx', 'zip'],
+                           accept_multiple_files=True)
     # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
-    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun
-    if up is not None and ss.get('upload_id') != up.file_id:
-        ss.upload_id = up.file_id
-        new_file(up.getvalue(), up.name)
+    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun.
+    # Several files are one review (the maintainer's choice, 2026-12-10, #2095): they go into one zip, which
+    # atc_export.read_bundle reads back as one export with a Source file column.
+    ids = tuple(u.file_id for u in ups or [])
+    if ids and ss.get('upload_id') != ids:
+        ss.upload_id = ids
+        if len(ups) == 1:
+            new_file(ups[0].getvalue(), ups[0].name)
+        else:
+            new_file(atc_export.bundle([(u.name, u.getvalue()) for u in ups]), f'{len(ups)} files.zip')
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
     link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
     if c2.button('Load', width='stretch') and link:
@@ -418,22 +425,33 @@ def step1():
     if raw.empty:  # step 2's checks need at least one row
         st.error(f'{name} has column headers but no rows, so there are no comments to check.')
         return
-    guess = atc_export.guess_mapping(list(raw.columns))
+    columns = [c for c in raw.columns if c != atc_export.SOURCE_COL]  # the bundle's own column is not the export's
+    guess = atc_export.guess_mapping(columns)
     saved = A.load_mapping()
-    use_saved = bool(saved) and all(c is None or c in raw.columns for c in saved.values())
+    use_saved = bool(saved) and all(c is None or c in columns for c in saved.values())
     dates = pd.to_datetime(raw[guess['date'][0]], errors='coerce') if guess['date'][0] else pd.Series(dtype='datetime64[ns]')
     span = f' · {dates.min():%b %Y} – {dates.max():%b %Y}' if dates.notna().any() else ''
     with st.container(border=True, key='loaded'):
         a, b = st.columns([4, 1])
-        a.markdown(f'**{name}**  \n{len(raw):,} comments · {raw.shape[1]} columns{span}')
+        a.markdown(f'**{name}**  \n{len(raw):,} comments · {len(columns)} columns{span}')
         b.markdown(':gray-badge[ATC export]' if guess['comment_id'][1] == 'Exact' else ':gray-badge[spreadsheet]')
         if use_saved:
             st.caption('✓ Saved mapping from your last run applied')
+        if atc_export.SOURCE_COL in raw.columns:
+            per_file = atc_export.bundle_summary(raw, {f: (saved.get(f), '') for f in atc_export.FIELDS}
+                                                 if use_saved else guess)
+            st.dataframe(per_file, width='stretch')
+            st.caption(f'{len(per_file)} files, reviewed together. Each comment keeps its file: step 3 can filter by '
+                       'it, and the hide list says which file each comment came from.')
+            short = per_file[per_file['Missing columns'].ne('')]
+            if len(short):
+                st.warning('Some files lack columns the others have, so their comments go without them: ' +
+                           '; '.join(f'{f} has no {m}' for f, m in short['Missing columns'].items()) + '.')
 
     with st.container(border=True, key='card_map'):
         st.subheader('Match your columns')
         st.caption('If ATC renames a column, just pick the new name here.')
-        cols = ['(none)'] + list(raw.columns)
+        cols = ['(none)'] + columns
         h = st.columns([1.3, 1.7, 1.9, 0.8, 2])
         for col, t in zip(h, ['Field', 'Used for', 'Column in your file', 'Match', 'First value']):
             col.caption(t.upper())
@@ -653,9 +671,11 @@ def step3():
     a.caption(f'{int(fvis.rule_says.sum()):,} flagged − {unticked} you unticked + {added} you added' +
               ((f' · your filters leave out {left_out:,} more' if left_out else ' · your filters leave none out')
                if filtered else ''))
+    # with several files loaded, each row says which one it came from (#2095); one file's CSVs are as they were
+    by_file = ['source_file'] if 'source_file' in d.columns else []
     cols_out = ['comment_id', 'waypoint', 'mile', 'est_mile', 'category', 'date', 'score', 'text', 'group',
                 'classification', 'why', 'confidence', 'matched_terms', 'camping_rule', 'land_unit', 'land_manager',
-                'club', 'rule_says', 'stealth', 'hidden']
+                'club', 'rule_says', 'stealth', 'hidden'] + by_file
     # each download's CSV is written when its button is clicked (a callable `data`), not on every rerun: encoding
     # them took 0.07 s of each 0.13-0.18 s step-3 rerun (measured 2026-12-10)
     x.download_button('Download all results', data=lambda d=d: d[cols_out].to_csv(index=False).encode(), width='content',
@@ -682,7 +702,7 @@ def step3():
     z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
                       args=(len(hide), which),
                       data=lambda hide=hide: hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
-                                                   'camping_rule', 'land_unit']].to_csv(index=False).encode(),
+                                                   'camping_rule', 'land_unit'] + by_file].to_csv(index=False).encode(),
                       type='secondary' if done else 'primary', width='content',
                       file_name=f'hide_list_{dt.date.today()}{"_filtered" if filtered else ""}.csv')
 
@@ -701,7 +721,8 @@ def step3():
 
 
 FILTERS = [('Confidence', 'confidence'), ('State', 'state'), ('Camping rule', 'camping_rule'), ('Club', 'club'),
-           ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band')]
+           ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band'),
+           ('File', 'source_file')]  # only with several files loaded (#2095): one export has no source_file
 PILLS = {'confidence', 'camping_rule', 'csi_band'}  # few options each, so they show as buttons; the rest dropdowns
 CSI_PILL = {'poor': f'🟥 Poor (CSI ≤ {csi.POOR_MAX})', 'middle': f'Middle ({csi.POOR_MAX + 1}–{csi.GOOD_MIN - 1})',
             'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No user-created site within {csi.WINDOW_MI} mi'}
@@ -760,7 +781,8 @@ def draw_filters(d):
     # request, 2026-12-10); a value the export has outside these lists (and "(none)") follows them
     whole = {'state': AT_STATES, 'club': list(clubs)}
     show = SHOW | {'club': lambda v: f'{v} · {clubs[v]}' if v in clubs else v}
-    for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0]]):
+    r5 = box.columns([2.2, 4.75], vertical_alignment='bottom') if 'source_file' in d.columns else [None]
+    for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0], r5[0]]):
         if k not in d.columns:
             continue
         opts = sorted(as_option(d[k]).unique(), key=lambda v: (v == NONE, ORDER.get(v, 9), v))

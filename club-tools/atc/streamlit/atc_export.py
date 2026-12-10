@@ -14,7 +14,9 @@ FarOut waypoint types. What the export has instead:
 import datetime as dt
 import hashlib
 import io
+import os
 import re
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -55,8 +57,62 @@ SITE_TYPES = {'Shelter', 'Campsite'}
 REF_SHARE = 0.5
 
 
+SOURCE_COL = 'Source file'  # the column a bundle of several exports gains: which file each row came from
+EXPORT_TYPES = ('.csv', '.xlsx', '.xls')
+
+
+def bundle(files):
+    """Several exports [(name, bytes)] as one zip, in name order with fixed timestamps: the same files make the same
+    bytes whatever order they were dropped in, and the app caches on those bytes."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for name, data in sorted(files):
+            z.writestr(zipfile.ZipInfo(os.path.basename(name), date_time=(1980, 1, 1, 0, 0, 0)), data)
+    return buf.getvalue()
+
+
+def read_bundle(data):
+    """A zip of exports as one table: each file read as read_any reads it alone, SOURCE_COL naming it, the rows in
+    file-name order. Files whose headers differ give the union of their columns, blank where a file has none; each
+    file's own columns are kept in attrs['columns_by_file'] so bundle_summary can say which are missing.
+    Folders, macOS's __MACOSX copies and anything not CSV or Excel are left out."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = sorted(n for n in z.namelist() if n.lower().endswith(EXPORT_TYPES) and not n.endswith('/')
+                       and not n.startswith('__MACOSX/') and not os.path.basename(n).startswith('._'))
+        if not names:
+            raise ValueError('the zip holds no CSV or Excel file')
+        frames = [read_any(io.BytesIO(z.read(n)), name=n) for n in names]
+    files = [os.path.basename(n) for n in names]
+    out = pd.concat([f.assign(**{SOURCE_COL: name}) for f, name in zip(frames, files)], ignore_index=True, sort=False)
+    out.attrs['columns_by_file'] = {name: [str(c) for c in f.columns] for f, name in zip(frames, files)}
+    return out
+
+
+def bundle_summary(raw, mapping):
+    """One row per file of a bundle, for step 1: its comments, the A.T. states its waypoints carry (south to north),
+    its FarOut miles, when its comments were written, and the mapped columns the file itself lacks."""
+    col = {f: c for f, (c, _) in mapping.items() if c is not None}
+    have = raw.attrs.get('columns_by_file', {})
+    rows = []
+    for name, g in raw.groupby(SOURCE_COL, sort=False):
+        states = {parse_waypoint(w)[0] for w in g[col['waypoint']]} if 'waypoint' in col else set()
+        miles = pd.to_numeric(g[col['mile']], errors='coerce').dropna() if 'mile' in col else pd.Series(dtype=float)
+        when = _read_dates(g[col['date']])[0].dropna() if 'date' in col else pd.Series(dtype='datetime64[ns]')
+        rows.append({'File': name, 'Comments': len(g),
+                     'States': ', '.join(s for s in AT_STATES if s in states),
+                     'FarOut miles': f'{miles.min():,.1f} – {miles.max():,.1f}' if len(miles) else '',
+                     'Written': f'{when.min():%b %Y} – {when.max():%b %Y}' if len(when) else '',
+                     'Missing columns': ', '.join(c for c in col.values() if name in have and c not in have[name])})
+    return pd.DataFrame(rows).set_index('File')
+
+
 def read_any(file_or_path, name=None):
     name = (name or str(file_or_path)).lower()
+    if name.endswith('.zip'):
+        if hasattr(file_or_path, 'read'):
+            return read_bundle(file_or_path.read())
+        with open(file_or_path, 'rb') as fh:
+            return read_bundle(fh.read())
     if name.endswith(('.xlsx', '.xls')):
         return pd.read_excel(file_or_path)
     if hasattr(file_or_path, 'read'):
@@ -155,6 +211,8 @@ def apply_mapping(raw, mapping):
     d['wtype'] = [p[1] for p in parsed]
     d['temporary_wp'] = np.array([p[3] for p in parsed], dtype=bool)  # bool even with no rows, so it can index
     d['row'] = np.arange(len(d))
+    if SOURCE_COL in raw.columns:  # a bundle of several files: each comment keeps the file it came from
+        d['source_file'] = raw[SOURCE_COL].astype(str).to_numpy()
     return d.drop(columns='mile')
 
 

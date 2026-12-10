@@ -11,7 +11,6 @@ import os
 import numpy as np
 import pandas as pd
 import atc_rules
-import classifier
 import csi
 import evaluate
 import geo
@@ -22,7 +21,7 @@ MAPPING_PATH = f'{STATE_DIR}/mapping.json'
 METRICS_PATH = f'{STATE_DIR}/last_metrics.json'
 LABEL_COLS = ['comment_id', 'label', 'source', 'labeled_on', 'waypoint', 'text', 'note']
 
-def ourhike_clubs(folder=geo.OURHIKE):
+def ourhike_clubs(folder):
     """(start_mile, end_mile, acronym, name) per stretch of OurHike's club_sections.json, OurHike miles."""
     doc = json.load(open(f'{folder}/club_sections.json'))
     return sorted((s['start_mile'], s['end_mile'], c['acronym'], c['name']) for c in doc['clubs'] for s in c['stretches'])
@@ -35,35 +34,114 @@ RULE_LABEL = {'prohibited': 'No dispersed camping', 'allowed with conditions': '
 RULE_COLOR = {'prohibited': [180, 71, 28], 'allowed with conditions': [47, 125, 87], 'unknown': [140, 149, 143]}
 
 
-class Reference:
-    def __init__(self, ref='reference', layers='data/layers'):
-        self.sites = classifier.load_sites(ref)
-        self.stretches = pd.read_csv(f'{ref}/camping_stretches.csv').sort_values('mile_start').reset_index(drop=True)
-        self.stretch_geo = json.load(open(f'{ref}/camping_stretches.geojson'))
-        self.scale = geo.MileScale.from_json(json.load(open(f'{ref}/mile_scale.json')))
-        self.route = geo.load_route()
-        self.states = json.load(open(f'{layers}/states.geojson'))
-        self.ourhike_release = json.load(open(f'{geo.OURHIKE}/manifest.json')).get('release')
-        self.club_geo = self._club_paths()
-        self.atc_hidden = evaluate.read_labels(f'{ref}/labels_atc_hidden.csv')
-        self.claude = evaluate.read_labels(f'{ref}/labels_claude_reading.csv')
-        # sites that only have a FarOut mile get a position from the route
-        miss = self.sites.lon.isna() & self.sites.mile.notna()
-        if miss.any():
-            lon, lat = self.position(self.sites.loc[miss, 'mile'])
-            self.sites.loc[miss, 'lon'], self.sites.loc[miss, 'lat'] = lon, lat
+SITE_KINDS = {'Shelter': 'shelter', 'Campsite': 'campsite'}  # export waypoint type -> OurHike POI kind
+MATCH_MI = 1.0    # first pass: how far an export site waypoint may sit from an OurHike site of its kind to pair with it
+REMATCH_MI = 0.5  # later passes, once the offset curve says where each site should be
+STRAY_MI = 0.6    # an anchor whose offset strays this far from its neighbours' median is taken for a wrong pairing and
+                  # dropped. Not lower: on the sample export (NJ-MA, measured 2026-12-10) three real anchors sit 0.36-0.50
+                  # mi off their neighbours, and scored against the 197 CSI sites whose names carry a FarOut mile, a
+                  # 0.3 cut that dropped them raised the 90th-percentile error from 0.39 to 0.53 mi. At 0.6 the fit keeps
+                  # all 38 anchors of the hand-checked scale it replaces and scores the same. @unvalidated as a guard:
+                  # no wrong pairing has been seen yet for it to catch.
+SPAN_MI = 15      # the neighbours an anchor is compared with, either side
 
-    def rule_at(self, miles):
-        """Camping rule, land unit and club at FarOut 2026 miles. NaN miles get blanks."""
-        m = pd.to_numeric(pd.Series(miles), errors='coerce').to_numpy()
-        s = self.stretches
-        i = np.searchsorted(s.mile_start.to_numpy(), m, side='right') - 1
-        ok = ~np.isnan(m) & (i >= 0) & (m <= s.mile_end.max())
-        i = np.where(ok, i, 0)
-        pick = lambda col: np.where(ok, s[col].to_numpy()[i], None)
-        return pd.DataFrame({'rule': pick('dispersed_camping'), 'land_unit': pick('land_unit'),
-                             'land_manager': pick('land_manager'), 'club': pick('club_acronym'),
-                             'rule_source': pick('source_url'), 'stretch_id': pick('stretch_id')})
+
+def ourhike_sites(folder):
+    """OurHike's shelters and campsites (poi_shelter.geojson, poi_campsite.geojson): name, kind, lon, lat and raw_mile,
+    the OurHike trail mile OurHike gives each site, sorted by mile."""
+    rows = []
+    for kind, f in (('shelter', 'poi_shelter.geojson'), ('campsite', 'poi_campsite.geojson')):
+        path = os.path.join(folder, f)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding='utf-8') as fh:
+            for x in json.load(fh)['features']:
+                p = x['properties']
+                rows.append({'name': p.get('name'), 'kind': kind, 'lon': p.get('lon'), 'lat': p.get('lat'),
+                             'raw_mile': p.get('mile')})
+    out = pd.DataFrame(rows, columns=['name', 'kind', 'lon', 'lat', 'raw_mile'])
+    return out.dropna(subset=['raw_mile', 'name']).sort_values('raw_mile').reset_index(drop=True)
+
+
+def export_sites(d):
+    """The export's own Shelter and Campsite waypoints with a trail mile: waypoint, kind and mile (each waypoint's most
+    common mile on the newest edition, atc_export.normalize_miles). Temporary IDs are left out."""
+    s = d[d.wtype.isin(list(SITE_KINDS)) & d.mile.notna() & ~d.temporary_wp.astype(bool)]
+    if s.empty:
+        return pd.DataFrame(columns=['waypoint', 'kind', 'mile'])
+    g = s.groupby('waypoint').agg(kind=('wtype', 'first'), mile=('mile', lambda m: m.mode().iloc[0]))
+    g['kind'] = g.kind.map(SITE_KINDS)
+    return g.reset_index().sort_values('mile').reset_index(drop=True)
+
+
+def fit_mile_scale(ex, oh, rounds=3):
+    """The FarOut-to-OurHike MileScale for one export, and the anchors it rests on.
+
+    Each export Shelter/Campsite waypoint is paired with the nearest OurHike site of the same kind (one to one,
+    closest pairs first), first within MATCH_MI of its own mile, then within REMATCH_MI of where the offset curve
+    of the previous pass puts it. An anchor whose offset strays more than STRAY_MI from the median of its neighbours
+    within SPAN_MI is dropped. On the sample export (NJ-MA, measured 2026-12-10) this finds the same 38 anchors as the
+    hand-checked scale it replaces (reference/mile_scale.json, built with names read in comments), so every
+    comment's trail mile, camping rule, club and CSI match is unchanged.
+
+    Returns (scale, anchors). With fewer than two anchors the scale is the identity, FarOut mile = OurHike mile:
+    the two agree within 0.50 mi wherever the sample export could compare them."""
+    cols = ['waypoint', 'name', 'kind', 'farout_mile', 'raw_mile', 'offset_mi']
+    off_at = lambda m: np.zeros(len(np.atleast_1d(m)))  # noqa: E731 - the curve before any anchor
+    window, kept = MATCH_MI, pd.DataFrame(columns=cols)
+    for _ in range(rounds):
+        pairs = []
+        for kind in SITE_KINDS.values():
+            e, o = ex[ex.kind.eq(kind)], oh[oh.kind.eq(kind)]
+            if e.empty or o.empty:
+                continue
+            om = o.raw_mile.to_numpy(float)
+            want = e.mile.to_numpy(float) - off_at(e.mile.to_numpy(float))
+            j = np.clip(np.searchsorted(om, want), 1, max(len(om) - 1, 1)) if len(om) > 1 else np.zeros(len(want), int)
+            if len(om) > 1:
+                j = np.where(np.abs(om[j - 1] - want) <= np.abs(om[j] - want), j - 1, j)
+            dist = np.abs(om[j] - want)
+            pairs += [(wi, oi, dd) for wi, oi, dd in zip(e.index, o.index[j], dist) if dd <= window]
+        used_e, used_o, keep = set(), set(), []
+        for wi, oi, _ in sorted(pairs, key=lambda x: x[2]):
+            if wi not in used_e and oi not in used_o:
+                used_e.add(wi)
+                used_o.add(oi)
+                keep.append((wi, oi))
+        m = pd.DataFrame({'waypoint': ex.loc[[k[0] for k in keep], 'waypoint'].to_numpy(),
+                          'name': oh.loc[[k[1] for k in keep], 'name'].to_numpy(),
+                          'kind': oh.loc[[k[1] for k in keep], 'kind'].to_numpy(),
+                          'farout_mile': ex.loc[[k[0] for k in keep], 'mile'].to_numpy(float),
+                          'raw_mile': oh.loc[[k[1] for k in keep], 'raw_mile'].to_numpy(float)}, columns=cols[:-1])
+        m = m.sort_values('raw_mile').reset_index(drop=True)
+        m['offset_mi'] = m.farout_mile - m.raw_mile
+        if len(m):
+            near = [np.median(m.offset_mi[(m.raw_mile - r).abs() <= SPAN_MI]) for r in m.raw_mile]
+            m = m[(m.offset_mi - near).abs() <= STRAY_MI].reset_index(drop=True)
+        kept = m
+        if len(kept) >= 2:
+            at, oo = (kept.raw_mile + kept.offset_mi).to_numpy(float), kept.offset_mi.to_numpy(float)
+            off_at = lambda x, at=at, oo=oo: np.interp(np.atleast_1d(np.asarray(x, float)), at, oo)  # noqa: E731
+        window = REMATCH_MI
+    if len(kept) < 2:
+        return geo.MileScale([0.0, 1.0], [0.0, 1.0]), kept
+    return geo.MileScale(kept.raw_mile.to_numpy(float), kept.farout_mile.to_numpy(float)), kept
+
+
+class Reference:
+    """What one export is read against: OurHike's official shelters and campsites on the export's own FarOut miles,
+    the mile scale between the two, and OurHike's whole trail line for map positions. Built at run time from the
+    export and the OurHike download (data_cache.ourhike), so nothing is read from a folder kept by hand."""
+
+    def __init__(self, sites, scale, route, anchors):
+        self.scale, self.route, self.anchors = scale, route, anchors
+        self.sites = sites.assign(mile=np.round(np.asarray(scale.to_farout(sites.raw_mile.to_numpy(float)), float), 2))
+
+    @classmethod
+    def build(cls, d, ourhike_dir, route):
+        oh = ourhike_sites(ourhike_dir)
+        scale, anchors = fit_mile_scale(export_sites(d), oh)
+        return cls(oh, scale, route, anchors)
 
     def position(self, miles):
         """lon, lat on the route for FarOut 2026 miles (NaN stays NaN)."""
@@ -71,19 +149,6 @@ class Reference:
         lon, lat = self.route.points(self.scale.to_raw(np.nan_to_num(m, nan=0.0)))
         lon[np.isnan(m)], lat[np.isnan(m)] = np.nan, np.nan
         return lon, lat
-
-    def _club_paths(self):
-        """OurHike's club sections (club_sections.json, OurHike miles) as paths along the route, for the map."""
-        lo, hi = (float(x) for x in self.scale.to_raw([self.stretches.mile_start.min(), self.stretches.mile_end.max()]))
-        out = []
-        for a, b, acr, name in ourhike_clubs():
-            a, b = max(a, lo), min(b, hi)
-            if b <= a:
-                continue
-            fa, fb = (float(x) for x in self.scale.to_farout([a, b]))
-            out.append({'path': self.route.substring_ll(a, b), 'club': acr, 'label': name,
-                        'line2': 'Maintaining club (OurHike club sections)', 'line3': f'mile {fa:.1f}–{fb:.1f}'})
-        return out
 
 
 ACRONYMS = {'APPA', 'GRSM', 'SHEN', 'BLRI', 'HAFE', 'CHOH', 'DEWA', 'ANJO', 'ANTI', 'CATO', 'KAWO', 'MABI', 'DEP', 'DEM',
@@ -194,11 +259,12 @@ def is_missing(v):
 
 
 def enrich(c, ref):
-    """Add the camping rule and a map position to classified comments (positions use est_mile)."""
+    """Add a map position to classified comments (from est_mile), and the rule columns as "not confirmed" until
+    ATC's land managers are loaded and with_trail_rules fills them."""
     out = c.copy()
-    r = ref.rule_at(out.est_mile)
-    r.index = out.index
-    out = pd.concat([out, r], axis=1)
+    out['rule'] = np.where(out.est_mile.notna(), 'unknown', None)
+    for col in ('land_unit', 'land_manager', 'club', 'rule_source', 'stretch_id'):
+        out[col] = None
     out['camping_rule'] = lookup(out.rule, RULE_LABEL, 'No trail mile')
     out['lon'], out['lat'] = np.nan, np.nan
     need = out.camping_related.astype(bool) & out.est_mile.notna()  # only these can reach the map

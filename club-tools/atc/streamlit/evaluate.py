@@ -1,25 +1,20 @@
-"""Precision and recall of the classifier against whatever labels exist.
+"""Precision and recall of the classifier against labels a reviewer supplies.
 
-usage:  python evaluate.py --export inputs/AT07NJNYCT.xlsx [--labels hand_labels.csv ...]
+usage:  python evaluate.py --export <export.xlsx> --labels <labels.csv> [<more.csv> ...] [--out out]
 writes  out/evaluation.md
 
-Three label sets, kept apart because they are not the same kind of evidence:
+Each labels file is scored on its own, with the Stealth Camping tag rule on and off, because label sets are not the
+same kind of evidence: a reviewer's hand labels, the app's step-4 download, or a reading of ATC's hidden rows. Any
+CSV with a comment ID (or text) column and a 0/1 label column works; matched by comment ID, or by normalized text
+when the file has no ID column. A label of "?" is left out of every count and reported separately.
 
-1. ATC's hidden rows (reference/labels_atc_hidden.csv). ATC hid 77 comments (after de-duplication);
-   26 of them read as stealth sites (17 tagged "Stealth Camping", 9 more by their text) and 51 were
-   hidden for language, spam or business reasons. Which of the 77 are "stealth" is Claude's reading,
-   2026-12-10, not ATC's: ATC records only that a row was hidden, not why.
-2. Claude's reading (reference/labels_claude_reading.csv): every flagged comment plus a random sample
-   of 60 not-flagged camping-related ones (seed 7), read once by Claude, 2026-12-10. Precision from it
-   is a census of the flagged set; recall from it rests on a 60-row sample and carries a wide interval.
-   It is not a reviewer label and should be replaced by one.
-3. Hand labels passed with --labels: the October set of 80 (not attached to this session, so not
-   scored here yet), or anything a reviewer downloads from the app's step 4. Matched by comment ID, or
-   by normalized text when the file has no ID column.
-
-A label of "?" is left out of every count and reported separately.
+Labels name comments that point to stealth sites, so a labels file is evidence about hikers' comments and stays on
+this machine (state/ or anywhere gitignored), never in the repository.
 """
-import argparse, math, os, re
+import argparse
+import math
+import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -90,21 +85,6 @@ def score(joined, positive_groups=POSITIVE_GROUPS):
                 precision_ci=wilson(tp, tp + fp), recall_ci=wilson(tp, tp + fn))
 
 
-def sampled_recall(classified, joined):
-    """Recall from Claude's reading: flagged positives are a census; misses are scaled up from the
-    not-flagged sample to the whole not-flagged camping-related pool."""
-    vis = classified[classified.hidden.eq(0)]
-    pool = vis[vis.camping_related & ~vis.group.isin(POSITIVE_GROUPS)]
-    s = joined[joined.comment_id.isin(pool.comment_id) & joined.label.isin(['0', '1'])]
-    k, n = int(s.label.eq('1').sum()), len(s)
-    flagged_tp = int((joined.group.isin(POSITIVE_GROUPS) & joined.label.eq('1')).sum())
-    lo, hi = wilson(k, n)
-    est = lambda r: flagged_tp / (flagged_tp + r * len(pool))
-    return dict(pool=len(pool), sample=n, sample_pos=k, flagged_tp=flagged_tp,
-                misses_est=round(k / n * len(pool)) if n else np.nan,
-                recall=est(k / n) if n else np.nan, recall_lo=est(hi) if n else np.nan, recall_hi=est(lo) if n else np.nan)
-
-
 def pct(x):
     return '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.1%}'
 
@@ -118,38 +98,21 @@ def line(name, s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--export', required=True)
-    ap.add_argument('--reference', default='reference')
-    ap.add_argument('--labels', nargs='*', default=[])
+    ap.add_argument('--ourhike', default=None, help='OurHike download folder (default: the app\'s cache/ourhike)')
+    ap.add_argument('--labels', nargs='+', required=True)
     ap.add_argument('--out', default='out')
     a = ap.parse_args()
-    with_tag, *_ = run_classifier.run(a.export, a.reference, stealth_tag_rule=True)
-    no_tag, *_ = run_classifier.run(a.export, a.reference, stealth_tag_rule=False)
+    with_tag, *_ = run_classifier.run(a.export, a.ourhike, stealth_tag_rule=True)
+    no_tag, *_ = run_classifier.run(a.export, a.ourhike, stealth_tag_rule=False)
 
     head = ('| Label set | n | TP | FP | FN | TN | Precision (95% CI) | Recall (95% CI) | "?" left out |\n'
             '|---|---|---|---|---|---|---|---|---|')
     rows, notes = [], []
-    hidden = read_labels(f'{a.reference}/labels_atc_hidden.csv')
-    for name, c in (('ATC hidden rows, with the Stealth Camping tag rule', with_tag),
-                    ('ATC hidden rows, text rules only (tag rule off)', no_tag)):
-        j, _ = attach(c, hidden)
-        rows.append(line(name, score(j)))
-        if 'text rules only' in name:
-            missed = j[j.label.eq('1') & ~j.group.isin(POSITIVE_GROUPS)]
-            notes += [f'- missed on ATC hidden rows, text rules only: {r.waypoint} ({r.comment_id}) - {r.classification}'
-                      for r in missed.itertuples()]
-
-    claude = read_labels(f'{a.reference}/labels_claude_reading.csv')
-    j, _ = attach(with_tag, claude)
-    flagged_only = j[j.group.isin(POSITIVE_GROUPS)]
-    census = score(flagged_only)
-    census.update(recall=np.nan, recall_ci=(np.nan, np.nan), fn=0)  # only flagged rows: recall is below
-    rows.append(line('Claude reading, all flagged (precision census)', census))
-    sr = sampled_recall(with_tag, j)
-
     for path in a.labels:
         lab = read_labels(path)
-        j, unmatched = attach(with_tag, lab)
-        rows.append(line(f'{os.path.basename(path)}', score(j)))
+        for rule, c in (('with the Stealth Camping tag rule', with_tag), ('text rules only (tag rule off)', no_tag)):
+            j, unmatched = attach(c, lab)
+            rows.append(line(f'{os.path.basename(path)}, {rule}', score(j)))
         if unmatched:
             notes.append(f'- {os.path.basename(path)}: {unmatched} label rows matched no comment in this export')
 
@@ -158,15 +121,10 @@ def main():
           f'Export: `{os.path.basename(a.export)}`; rule set `{__import__("classifier").RULESET}`. '
           f'{len(vis):,} visible comments; {int(vis.group.eq("Flagged").sum())} flagged, '
           f'{int(vis.group.eq("Needs a look").sum())} need a look.\n',
-          head, *rows, '',
-          '**Recall from Claude\'s reading** (sampled, so wide): '
-          f'{sr["flagged_tp"]} true positives among the flagged; {sr["sample_pos"]} of a {sr["sample"]}-row random sample of '
-          f'the {sr["pool"]} not-flagged camping-related comments were stealth sites, which scales to about '
-          f'{sr["misses_est"]} missed. Recall ≈ {pct(sr["recall"])} (95% range {pct(sr["recall_lo"])}–{pct(sr["recall_hi"])}).\n',
-          'October 80 hand labels: not attached to this session, so not scored. Pass them with `--labels`.\n',
-          *notes]
+          head, *rows, '', *notes]
     os.makedirs(a.out, exist_ok=True)
-    open(f'{a.out}/evaluation.md', 'w').write('\n'.join(md) + '\n')
+    with open(f'{a.out}/evaluation.md', 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(md) + '\n')
     print('\n'.join(md))
 
 

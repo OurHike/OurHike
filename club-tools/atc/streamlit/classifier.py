@@ -315,15 +315,3 @@ def highlight_spans(text, matched_terms='', offset_text=''):
         else:
             merged.append((a, b))
     return merged
-
-
-def load_sites(reference_dir='reference'):
-    """The official/legal site list the distance and name rules use: ATC's shelters and campsites
-    on the FarOut 2026 scale, plus export site waypoints that are not in ATC's layer but whose
-    comments show legal hiker camping (legal == 'yes')."""
-    atc = pd.read_csv(f'{reference_dir}/official_sites.csv')
-    wps = pd.read_csv(f'{reference_dir}/farout_site_waypoints.csv')
-    extra = wps[wps.atc_site.isna() & wps.legal.eq('yes') & wps.mile.notna()]
-    extra = pd.DataFrame(dict(name=extra.note.str.split(' \\(').str[0], kind=extra.wtype.str.lower(), state=extra.state,
-                              mile=extra.mile, waypoint=extra.waypoint, source='export waypoint, legal by its comments', legal='yes'))
-    return pd.concat([atc, extra], ignore_index=True)

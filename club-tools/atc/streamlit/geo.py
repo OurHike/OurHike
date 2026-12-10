@@ -14,15 +14,13 @@ from shapely.geometry import LineString, box
 
 TO_M = Transformer.from_crs(4326, 5070, always_xy=True).transform  # equal-area metres
 TO_LL = Transformer.from_crs(5070, 4326, always_xy=True).transform
-BBOX = box(-75.35, 40.85, -72.85, 42.85)
 MI = 1609.344
 
 
-OURHIKE = 'data/ourhike_ua'  # OurHike's UA build of main; data_cache.py downloads the same files into cache/ourhike
 
 
 class Route:
-    """The A.T. through the box, as OurHike draws it, measured in OurHike's trail miles.
+    """The whole A.T. as OurHike draws it, measured in OurHike's trail miles (or the part inside `bbox`).
 
     Built from OurHike's own published files (data_cache.ourhike): trails.geojson's `centerline:chain:N`
     lines and trail_miles.json, which gives every vertex of every chain its mile on OurHike's calibrated
@@ -31,8 +29,8 @@ class Route:
     between two vertices takes the mile linearly interpolated between theirs.
 
     Chains come in either direction; each is turned to run south to north (by its own miles) and they
-    are laid end to end in mile order. A chain wholly inside the miles already covered (79 chains in
-    the box, 9 of them; the longest 0.06 mi) is dropped, and where two chains overlap, the later one's
+    are laid end to end in mile order. A chain wholly inside the miles already covered (in the NJ-MA stretch
+    of 79 chains, 9 of them; the longest 0.06 mi) is dropped, and where two chains overlap, the later one's
     vertices at or below the covered mile are dropped. Measured 2026-12-10 on UA release 2026-11-04-2:
     the largest gap left between chains is 0.45 mi at OurHike mile 1404.0, which a straight line bridges.
     """
@@ -49,8 +47,8 @@ class Route:
         self._parts = None
 
     @classmethod
-    def from_ourhike(cls, folder=OURHIKE, bbox=None):
-        bbox = BBOX if bbox is None else bbox
+    def from_ourhike(cls, folder, bbox=None):
+        bbox = bbox if bbox is not None else box(-180, -90, 180, 90)
         trails = json.load(open(f'{folder}/trails.geojson'))
         axis = json.load(open(f'{folder}/trail_miles.json'))['miles']
         chains = []
@@ -154,10 +152,6 @@ class Route:
         x, y = np.asarray(seg.coords).T
         lon, lat = TO_LL(x, y)
         return np.column_stack([lon, lat]).tolist()
-
-
-def load_route(folder=OURHIKE):
-    return Route.from_ourhike(folder)
 
 
 class MileScale:

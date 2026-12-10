@@ -167,8 +167,8 @@ def data_checks(d):
     hid = d.hidden.eq(1) & ~dup
     hid_camp = hid & d.category.isin(['Camping', 'Stealth Camping'])
     checks.append(dict(name=f'{int(hid.sum()):,} comments already hidden', level='INFO',
-                       detail=f'{int(hid_camp.sum())} are tagged Camping or Stealth Camping. They are not flagged again. On step 4 they count as labels, stealth or not, '
-                              'as read in reference/labels_atc_hidden.csv.',
+                       detail=f'{int(hid_camp.sum())} are tagged Camping or Stealth Camping. They are not flagged again '
+                              'and stay out of the hide list; they are listed on step 3 under Already hidden.',
                        rows=d[hid]))
     types = d.wtype.value_counts()
     temp = d[d.temporary_wp].waypoint.nunique()

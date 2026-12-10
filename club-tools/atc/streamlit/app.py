@@ -51,9 +51,17 @@ LEVEL_ICON = {'PASS': '✓', 'WARNING': '!', 'INFO': 'i', 'BLOCKER': '✕'}
 
 # ------------------------------------------------------------------ state and cached work
 
-@st.cache_resource(show_spinner='🥾 Lacing up: loading the trail, official sites and camping rules…')
-def reference():
-    return A.Reference()
+def ourhike_key():
+    """OurHike's download folder and when it was last saved (data_cache writes saved.json last, on every update), or
+    None until it has arrived: the cache key of everything read from it, so a new release rebuilds them."""
+    t = (ss.get('data_status') or {}).get('ourhike')
+    f = os.path.join(t.path, 'saved.json') if t and t.usable else None
+    return (str(t.path), os.path.getmtime(f)) if f and os.path.exists(f) else None
+
+
+@st.cache_data(show_spinner=False)
+def site_count(folder, mtime):
+    return len(A.ourhike_sites(folder))
 
 
 @st.cache_data(show_spinner=False)
@@ -61,15 +69,44 @@ def read_file(data, name):
     return atc_export.read_any(io.BytesIO(data), name=name)
 
 
-@st.cache_data(show_spinner='🔦 Sweeping the comments for stealth sites…')
-def run_pipeline(data, name, mapping_items):
+@st.cache_data(show_spinner=False)
+def prepared(data, name, mapping_items):
+    """The export mapped, checked (step 2's checks) and moved onto its newest FarOut edition: (frame, checks,
+    edition). Needs no download, so step 2 works while they run."""
     raw = read_file(data, name)
     mapping = {k: (c, m) for k, c, m in mapping_items}
     d = atc_export.apply_mapping(raw, mapping)
     d, checks = atc_export.data_checks(d)
     d, edition = atc_export.normalize_miles(d)
-    c = classifier.classify(d, reference().sites, stealth_tag_rule=True)
-    return A.enrich(c, reference()), checks, edition
+    return d, checks, edition
+
+
+@st.cache_resource(show_spinner="🥾 Lacing up: fitting the export to OurHike's trail and official sites…", max_entries=4)
+def reference_for(data, name, mapping_items, okey):
+    """The export's Reference (app_support.Reference): OurHike's shelters and campsites on the export's own FarOut
+    miles, through a mile scale fitted on the export's Shelter and Campsite waypoints. Read-only once built."""
+    return A.Reference.build(prepared(data, name, mapping_items)[0], okey[0], trail_route(*okey))
+
+
+def reference():
+    """The loaded export's Reference, or None before an export is mapped or OurHike's trail has arrived."""
+    okey = ourhike_key()
+    if okey is None or 'file' not in ss or 'mapping' not in ss:
+        return None
+    return reference_for(*ss.file, mapping_items(), okey)
+
+
+@st.cache_data(show_spinner='🔦 Sweeping the comments for stealth sites…')
+def run_pipeline(data, name, mapping_items, okey):
+    d, checks, edition = prepared(data, name, mapping_items)
+    ref = reference_for(data, name, mapping_items, okey)
+    c = classifier.classify(d, ref.sites, stealth_tag_rule=True)
+    return A.enrich(c, ref), checks, edition
+
+
+def pipeline():
+    """run_pipeline for the loaded export: (classified frame, checks, edition)."""
+    return run_pipeline(*ss.file, mapping_items(), ourhike_key())
 
 
 def csi_key():
@@ -84,24 +121,22 @@ def rules_key():
     """The files the whole-trail rules are built from, with their modification times, or None while any of them is
     missing: part of the cache key of trail_rules and rules_for, so a new download rebuilds them."""
     data = ss.get('data_status') or {}
-    lands, regs_, trail = data.get('atlands'), data.get('regs'), data.get('ourhike')
-    if not (lands and lands.usable and trail and trail.usable and os.path.exists(atc_rules.RULESET)):
+    lands, regs_, okey = data.get('atlands'), data.get('regs'), ourhike_key()
+    if not (lands and lands.usable and okey and os.path.exists(atc_rules.RULESET)):
         return None
     grid_file = os.path.join(lands.path, 'per_mile.json')
     page_file = os.path.join(regs_.path, 'page.html') if regs_ and regs_.usable else None
-    trails_file = os.path.join(trail.path, 'trails.geojson')
-    if not (os.path.exists(grid_file) and os.path.exists(trails_file)):
+    if not os.path.exists(grid_file):
         return None
     return (grid_file, os.path.getmtime(grid_file), page_file, os.path.getmtime(page_file) if page_file else 0,
-            os.path.getmtime(atc_rules.RULESET), str(trail.path), os.path.getmtime(trails_file))
+            os.path.getmtime(atc_rules.RULESET), *okey)
 
 
 @st.cache_resource(show_spinner=False)
 def trail_route(trail_dir, trail_mtime):
-    """OurHike's whole trail line (geo.Route), read once per download and shared by placed_rules and trail_rules;
-    reading it takes about 0.5 s (measured 2026-12-10), and each used to read its own."""
-    from shapely.geometry import box
-    return geo.Route.from_ourhike(trail_dir, bbox=box(-180, -90, 180, 90))
+    """OurHike's whole trail line (geo.Route), read once per download (trail_mtime: ourhike_key's) and shared by the
+    reference, placed_rules and trail_rules; reading it takes about 0.25 s (measured 2026-12-10)."""
+    return geo.Route.from_ourhike(trail_dir)
 
 
 @st.cache_resource(show_spinner='Placing ATC\'s camping rules on the whole trail…')
@@ -115,20 +150,22 @@ RULE_COLS = ['rule', 'land_unit', 'land_manager', 'club', 'rule_source', 'stretc
 
 
 @st.cache_data(show_spinner='Placing each comment on ATC\'s camping rules…')
-def rules_for(data, name, mapping_items, key):
+def rules_for(data, name, mapping_items, okey, key):
     """The whole-trail rule columns for one export, cached with the export and the rule files."""
-    c = run_pipeline(data, name, mapping_items)[0]
-    return A.with_trail_rules(c, reference(), trail_rules(key))[RULE_COLS]
+    c = run_pipeline(data, name, mapping_items, okey)[0]
+    return A.with_trail_rules(c, reference_for(data, name, mapping_items, okey), trail_rules(key))[RULE_COLS]
 
 
 @st.cache_data(show_spinner='Finding the CSI sites near each comment…')
-def csi_for(data, name, mapping_items, key):
+def csi_for(data, name, mapping_items, okey, key):
     """The CSI columns for one export (app_support.csi_columns), cached with the export and the CSI table."""
     if key is None:
         sites = pd.DataFrame(columns=['trail_mile', 'name', 'kind', 'score'])
     else:
-        sites = pd.DataFrame(json.load(open(key[0]))).sort_values('trail_mile').reset_index(drop=True)
-    return A.csi_columns(run_pipeline(data, name, mapping_items)[0], reference(), sites)
+        with open(key[0], encoding='utf-8') as fh:
+            sites = pd.DataFrame(json.load(fh)).sort_values('trail_mile').reset_index(drop=True)
+    return A.csi_columns(run_pipeline(data, name, mapping_items, okey)[0], reference_for(data, name, mapping_items, okey),
+                         sites)
 
 
 ss = st.session_state
@@ -184,17 +221,15 @@ def set_label(rows, value):
 
 def decisions(c):
     """rule_says: the rules' answer. stealth: the answer that goes in the hide list (a label wins)."""
-    ref = reference()
     out = c.copy()
     out['rule_says'] = out.group.eq('Flagged')
-    # a reviewer's label wins; else an already-hidden row takes ATC's hidden-row reading; else the rules.
+    # a reviewer's label wins; else an already-hidden row is left out (ATC has hidden it); else the rules.
     # Plain Python, not Series.map(...).fillna(...): see app_support.lookup for the pandas 3.1 crash.
-    atc = dict(zip(ref.atc_hidden.comment_id, ref.atc_hidden.label))
     lab = {k: v for k, v in reviewer_label_map().items() if v in ('0', '1')}
     hidden = out.hidden.eq(1).to_numpy(bool)
     rule = out.rule_says.to_numpy(bool)
     ids = [None if A.is_missing(i) else str(i) for i in out.comment_id]
-    out['stealth'] = np.array([lab[i] == '1' if i in lab else (atc.get(i) == '1' if h else r)
+    out['stealth'] = np.array([lab[i] == '1' if i in lab else (False if h else r)
                                for i, h, r in zip(ids, hidden, rule)], dtype=bool)
     out['tab'] = np.where(out.hidden.eq(1), 'Already hidden', out.group)
     return out
@@ -253,8 +288,8 @@ with st.sidebar:
     st.markdown('<div class="ref-label">DATA</div>', unsafe_allow_html=True)
     data = data_block()
     ss.data_status = data
-    ref = reference()
-    rows = [('Official shelters & campsites', f'{len(ref.sites)}'),
+    okey = ourhike_key()
+    rows = [('Official shelters & campsites', f'{site_count(*okey):,}' if okey else '–'),
             ('Reviewer labels', f'{len(ss.labels):,}'),
             ('Rule set', classifier.RULESET)]
     st.markdown(''.join(f'<div class="ref-row"><span>{html.escape(k)}</span><b>{html.escape(str(v))}</b></div>'
@@ -262,6 +297,15 @@ with st.sidebar:
     st.divider()
     st.caption('🔒 Stealth points never leave this machine. Labels are saved in `state/` here; '
                'nothing is sent to OurHike.')
+
+
+def need_trail():
+    """Steps 3 and 4 read the export against OurHike's trail and official sites; until they arrive, say so and wait
+    (the sidebar reruns the page when the download finishes)."""
+    if ourhike_key() is None:
+        st.info("OurHike's trail data is still downloading (see DATA in the sidebar). This step needs it to place "
+                'each comment on the trail and to find the official shelters and campsites near it.')
+        st.stop()
 
 
 def need_file():
@@ -371,7 +415,8 @@ def step1():
 
 def step2():
     need_file()
-    c, checks, edition = run_pipeline(*ss.file, mapping_items())
+    c, checks, edition = prepared(*ss.file, mapping_items())
+    checks = checks + scale_check()
     data, name = ss.file
     n_file = len(read_file(data, name))
     ready = int(c.hidden.eq(0).sum())
@@ -406,6 +451,24 @@ def step2():
         b.button('Classify comments', icon='🔦', type='primary', on_click=go, args=(3,), width='stretch')
 
 
+def scale_check():
+    """Step 2's line on the mile scale, once OurHike's sites have arrived: how many of the export's Shelter and
+    Campsite waypoints anchor it (app_support.fit_mile_scale)."""
+    ref = reference()
+    if ref is None:
+        return []
+    a = ref.anchors
+    if len(a) < 2:
+        return [dict(name='Mile scale: no anchors', level='WARNING', rows=a,
+                     detail="Fewer than two of this export's Shelter or Campsite waypoints matched an OurHike site, so "
+                            'FarOut miles are read as OurHike miles as they are. Where the sample export could compare '
+                            'them the two agreed within 0.50 mi.')]
+    return [dict(name=f'Mile scale: {len(a)} anchors', level='PASS', rows=a,
+                 detail=f"Shelter and Campsite waypoints matched to OurHike's official sites, miles "
+                        f'{a.farout_mile.min():.1f}–{a.farout_mile.max():.1f}; FarOut sits '
+                        f'{a.offset_mi.min():+.2f} to {a.offset_mi.max():+.2f} mi from OurHike between them.')]
+
+
 # ------------------------------------------------------------------ step 3
 
 @st.cache_resource
@@ -422,17 +485,19 @@ def review_table():
 
 def step3():
     need_file()
+    need_trail()
     with timed('pipeline'):
-        c, checks, _ = run_pipeline(*ss.file, mapping_items())
+        c, checks, _ = pipeline()
     with timed('csi'):
-        c = c.join(csi_for(*ss.file, mapping_items(), csi_key()))
+        c = c.join(csi_for(*ss.file, mapping_items(), ourhike_key(), csi_key()))
     key = rules_key()
     if key is None and not data_cache.finished(list(DATA_SOURCES)):
         st.info("ATC's land managers and camping rules are still downloading (see DATA in the sidebar). The camping "
                 'rule, land manager and CSI columns fill in when they arrive.')
-    if key is not None:  # until ATC's land managers and rules are loaded, the comments keep the old NJ-MA table's
+    if key is not None:  # until ATC's land managers and rules are loaded, every rule reads "Rule not confirmed"
         with timed('rules'):
-            c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(rules_for(*ss.file, mapping_items(), key))
+            c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(
+                rules_for(*ss.file, mapping_items(), ourhike_key(), key))
     with timed('decisions'):
         d = decisions(c)
     vis = d[d.hidden.eq(0)]
@@ -804,7 +869,7 @@ def draw_map(rows, d, tab):
         layers.append(pdk.Layer('PathLayer', segs, id='rules', get_path='path', get_color='color',
                                 width_min_pixels=5, joint_rounded=True, cap_rounded=True, pickable=True))
     if 'Official shelters & campsites' in layers_on:
-        sites = ref.sites[ref.sites.lon.notna()].assign(
+        sites = ref.sites[ref.sites.lon.notna() & ref.sites.raw_mile.between(lo, hi)].assign(
             label=lambda s: s.name, line2=lambda s: np.where(s.kind.eq('shelter'), '🛖 Official shelter', '⛺ Official campsite'),
             line3=lambda s: 'mile ' + s.mile.round(1).astype(str), icon=lambda s: s.kind.map(look.marker))
         # sizeUnits is left at its default, pixels: pydeck turns a 'pixels' string into an expression
@@ -881,7 +946,7 @@ def map_range(rows, ref, pad=3.0):
     """The OurHike miles the map and strip cover: the comments' own stretch, with `pad` miles either side."""
     est = pd.to_numeric(rows.est_mile, errors='coerce').dropna()
     if est.empty:
-        est = pd.to_numeric(run_pipeline(*ss.file, mapping_items())[0].est_mile, errors='coerce').dropna()
+        est = pd.to_numeric(pipeline()[0].est_mile, errors='coerce').dropna()
     oh = ref.scale.to_raw(est.to_numpy(float))
     return float(np.min(oh)) - pad, float(np.max(oh)) + pad
 
@@ -892,7 +957,10 @@ def state_shapes(f, mtime):
     buffering the 14 outlines on every map draw took 0.38 s (measured 2026-12-10)."""
     import shapely
     from shapely.geometry import shape
-    fc = json.load(open(f)) if f else reference().states
+    if f is None:  # ATC's land managers not loaded yet: no outlines to draw
+        return []
+    with open(f, encoding='utf-8') as fh:
+        fc = json.load(fh)
     out = []
     for x in fc['features']:
         g = shape(x['geometry'])
@@ -964,22 +1032,16 @@ def strip(pts, tab, tr, lo_oh, hi_oh):
 
 def step4():
     need_file()
-    c, _, _ = run_pipeline(*ss.file, mapping_items())
-    ref = reference()
+    need_trail()
+    c, _, _ = pipeline()
     st.markdown(look.step_label(4, ss.file[1]), unsafe_allow_html=True)
     st.header('🪓 Improve the classifier')
     st.write("Every correction you make is kept as a label. Labeled comments keep your answer from then on, and "
              "they're the test set the accuracy below is measured on.")
-    use_claude = st.toggle(f"Also score against Claude's reading of {len(ref.claude)} comments (not a reviewer's)", value=False)
 
     def label_set(include_session=True):
         lab = ss.labels if include_session else ss.labels[~ss.labels.comment_id.isin(ss.session_ids)]
-        parts = [ref.atc_hidden.assign(src='ATC already hid')]
-        if use_claude:
-            parts.append(ref.claude.assign(src="Claude's reading"))
-        parts.append(pd.DataFrame({'comment_id': lab.comment_id, 'label': lab.label, 'text_key': None,
-                                   'src': lab.source}))
-        allp = pd.concat(parts, ignore_index=True)
+        allp = pd.DataFrame({'comment_id': lab.comment_id, 'label': lab.label, 'text_key': None, 'src': lab.source})
         return allp.drop_duplicates('comment_id', keep='last')
 
     now, before = label_set(True), label_set(False)
@@ -999,9 +1061,9 @@ def step4():
     by_src = now.src.value_counts()
     m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{len(ss.session_ids)} this run' if ss.session_ids else None)
     m[2].caption(' · '.join(f'{v} {k}' for k, v in by_src.items()))
-    if not (ss.labels.source.astype(str).str.contains('hand|uploaded', case=False)).any():
-        st.info('The October set of 80 hand-reviewed labels is not loaded, so the numbers above rest on the 77 rows '
-                "ATC already hid. Upload the hand labels below to score against them too.")
+    if ss.labels.empty:
+        st.info('No labels yet, so there is nothing to measure against. Correct a few flags on step 3, or upload a '
+                'labels file below (any CSV with a comment ID and a 0/1 label).')
 
     st.subheader("✏️ This run's corrections")
     st.caption('What the rules got wrong, and why.')

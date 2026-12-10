@@ -205,8 +205,7 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
     if not have or saved.get('edited') != edited:
         try:
             import geo
-            from shapely.geometry import box
-            route = geo.Route.from_ourhike(str(ourhike_dir), bbox=box(-180, -90, 180, 90))
+            route = geo.Route.from_ourhike(str(ourhike_dir))
             fc = layer.fetch(route, lambda f, what: tell(Status(name, 'busy', 'Downloading', what, fraction=f)))
             tell(Status(name, 'busy', 'Downloading', 'state outlines (Census TIGERweb)', fraction=1.0))
             states = layer.fetch_states()
@@ -256,9 +255,8 @@ def csi(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path
     if not have or saved.get('edited') != edited:
         try:
             import geo
-            from shapely.geometry import box
             rows = layer.fetch(lambda n: tell(Status(name, 'busy', 'Downloading', f'{n:,} sites')))
-            route = geo.Route.from_ourhike(str(ourhike_dir), bbox=box(-180, -90, 180, 90))
+            route = geo.Route.from_ourhike(str(ourhike_dir))
             placed = layer.place(route, rows)
             folder.mkdir(parents=True, exist_ok=True)
             _write_json(folder / 'sites.json', json.loads(placed.to_json(orient='records')))

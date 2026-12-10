@@ -147,7 +147,7 @@ def apply_mapping(raw, mapping):
     d['comment_id'] = pd.Series(ids, index=d.index, dtype='string')
     d['date'] = pd.to_datetime(d.date, errors='coerce')
     d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
-    d['hidden'] = pd.to_numeric(d.hidden, errors='coerce').fillna(0).astype(int).clip(0, 1)
+    d['hidden'] = _hidden_flags(d.hidden)
     d['score'] = pd.to_numeric(d.score, errors='coerce').fillna(0).astype(int)
     d['category'] = d.category.astype(object).where(d.category.notna(), None)
     parsed = d.waypoint.map(parse_waypoint)
@@ -156,6 +156,18 @@ def apply_mapping(raw, mapping):
     d['temporary_wp'] = np.array([p[3] for p in parsed], dtype=bool)  # bool even with no rows, so it can index
     d['row'] = np.arange(len(d))
     return d.drop(columns='mile')
+
+
+HIDDEN_WORDS = {'true', 'yes', 'y', 't', 'x', 'hidden'}  # read as 1 in a Hidden column; any other word as 0
+
+
+def _hidden_flags(col):
+    """A Hidden column as 0/1. FarOut's export writes 0 and 1; a sheet edited by hand may say TRUE, Yes or x, and
+    those mean hidden: read as numbers alone, they became 0 and the comment counted as not yet hidden. A blank or
+    any other word is 0, as before."""
+    num = pd.to_numeric(col, errors='coerce')
+    word = col.astype(str).str.strip().str.lower().isin(HIDDEN_WORDS).astype(int)
+    return num.where(num.notna(), word).fillna(0).astype(int).clip(0, 1)
 
 
 def _as_text(v):

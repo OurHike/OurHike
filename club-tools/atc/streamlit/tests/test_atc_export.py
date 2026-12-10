@@ -90,6 +90,16 @@ def _csv_frame(text):
     return atc_export.read_any(io.BytesIO(text.encode()), name='x.csv')
 
 
+def test_a_hidden_column_written_as_words_reads_true_and_yes_as_hidden():
+    raw = _csv_frame('Text,Hidden\na,1\nb,0\nc,TRUE\nd,Yes\ne,x\nf,no\ng,\nh,FALSE\n')
+    assert _mapped(raw, text='Text', hidden='Hidden').hidden.tolist() == [1, 0, 1, 1, 1, 0, 0, 0]
+
+
+def test_a_hidden_column_of_excel_booleans_reads_as_0_and_1():
+    raw = pd.DataFrame({'Text': ['a', 'b', 'c'], 'Hidden': [True, False, None]})
+    assert _mapped(raw, text='Text', hidden='Hidden').hidden.tolist() == [1, 0, 0]
+
+
 def test_a_header_only_file_passes_the_data_checks_with_no_rows():
     raw = _csv_frame('Comment Id,Text,Waypoint ID,Trail Distance (miles),Date Written\n')
     d = atc_export.apply_mapping(raw, atc_export.guess_mapping(raw.columns))

@@ -121,7 +121,9 @@ Usage:
     python build_water_distance.py [--check]
 
 `--check` re-derives the file and exits non-zero if it differs from what is
-on disk, without writing.
+on disk, without writing. It compares everything except
+`source.data_last_edit_date` (see `fetch_csi_edit_date`): a layer edit that
+moved no distance is a question for check_freshness.py, not a red `--check`.
 """
 
 import argparse
@@ -149,7 +151,17 @@ OUT_PATH = ROOT / "reference" / "water_distance.json"
 # the terms conversation happens. This script's docstring is where the layer's
 # provenance and licence position live, exactly as build_shelter_capacity.py
 # holds greenbelly's.
-CSI_LAYER_URL = "https://services9.arcgis.com/Nb3RpWJ36xRlYQj2/arcgis/rest/services/Campsite_Sustainability_Index/FeatureServer/0"
+#
+# LAYER 1, NOT 0, since #2045. By 2026-11-11 the service had dropped layer 0
+# and listed `Overnight_Site` as layer 1, with all seven fields read below.
+# Nobody has established why it was renumbered. Rebuilt from layer 1 on
+# 2026-11-14 against the file layer 0 wrote on 2026-10-20: 1,023 official
+# rows, every one of the 305 published distances unchanged in whole feet, and
+# 4 sites newly matched (Measured; the pull request for #2045 lists them).
+# So this is read as the same layer renumbered (Reasoned from that diff, not
+# confirmed by ATC). An index can move again, and `--check` is what notices:
+# PR #2047 proposes running it daily.
+CSI_LAYER_URL = "https://services9.arcgis.com/Nb3RpWJ36xRlYQj2/arcgis/rest/services/Campsite_Sustainability_Index/FeatureServer/1"
 
 # The two official site types, spelled exactly as the layer spells them. The
 # third value, "User Created Campsite", is never requested - see the module
@@ -320,6 +332,34 @@ def fetch_csi_sites() -> list[dict]:
     if not rows:
         raise ValueError("The CSI layer returned no official sites - the layer or its Site_Type values have changed")
     return rows
+
+
+def fetch_csi_edit_date() -> int | None:
+    """The CSI layer's own `editingInfo.dataLastEditDate`, in epoch ms, or None.
+
+    Written into the file as `source.data_last_edit_date` so the file says
+    which edit of the layer its distances were read from (#2046). That is the
+    recorded side of check_freshness.py's `csi_water_distance` row, which asks
+    the layer the same question every day and reads STALE once ATC has edited
+    it since: re-run this script and review the diff. Before #2046 the file
+    carried no date, so an edit that moved no distance left no trace anywhere
+    and nothing said how old the figures were.
+
+    The same field fetch_all.py and check_freshness.py compare for every ATC
+    layer, so this is one more reading of a marker already trusted, not a new
+    kind. None when the layer does not say, which the freshness row reads as
+    STALE rather than as current.
+
+    Measured 2026-12-03: layer 1 answers 1787239681299, 2026-08-20 15:28 UTC -
+    the value #2046 read on 2026-11-11, so the layer has not been edited since.
+    """
+    response = requests.get(CSI_LAYER_URL, params={"f": "json"}, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
+    response.raise_for_status()
+    payload = response.json()
+    if "error" in payload:
+        raise ValueError(f"The CSI layer's metadata answered with an error: {payload['error']}")
+    edit = (payload.get("editingInfo") or {}).get("dataLastEditDate")
+    return None if edit is None else int(edit)
 
 
 def layer_url(key: str) -> str:
@@ -517,11 +557,19 @@ README = [
     "invention. Every shelter and campsite is listed either way, so a match",
     "lost on a later run shows up as a changed line rather than a vanished",
     "one.",
+    "",
+    "`source.data_last_edit_date` is the CSI layer's own edit date (epoch ms)",
+    "when these rows were read. check_freshness.py compares it with the layer",
+    "every day; a STALE there means ATC has edited the layer since, so re-run",
+    "this script and review the diff (#2046).",
 ]
 
 
 def build(
-    csi_rows: list[dict], features_by_layer: dict[str, list[dict]], ledger_ids: dict[tuple[str, str], str] | None = None
+    csi_rows: list[dict],
+    features_by_layer: dict[str, list[dict]],
+    ledger_ids: dict[tuple[str, str], str] | None = None,
+    csi_edit_date: int | None = None,
 ) -> dict:
     records = []
     for layer in ATC_LAYERS:
@@ -539,6 +587,9 @@ def build(
         "source": {
             "title": "Campsite Sustainability Index - Overnight Site (official sites only)",
             "url": CSI_LAYER_URL,
+            # Which edit of the layer the distances below were read from -
+            # fetch_csi_edit_date, #2046. Epoch ms, as ArcGIS gives it.
+            "data_last_edit_date": csi_edit_date,
             "provider": "Appalachian Trail Conservancy",
             "licence": (
                 "ATC's formal org terms remain unstated (SOURCE_SURVEY.md §9); reuse rides "
@@ -562,6 +613,24 @@ def render(document: dict) -> str:
     return json.dumps(document, indent=2) + "\n"
 
 
+def differs_from(document: dict, current: str) -> bool:
+    """Whether `document` says something the checked-in text does not, apart from its edit date.
+
+    `--check`'s question, which is whether any distance, reason or count
+    moved. The layer's edit date is taken from the checked-in file before
+    comparing, because an edit that moved nothing is check_freshness.py's to
+    report (fetch_csi_edit_date) and a daily `--check` that went red on it
+    would say "review the diff" about a diff of one date. Still a comparison
+    of the rendered text, so a file somebody hand-edited reads as different.
+    """
+    try:
+        recorded = (json.loads(current).get("source") or {}).get("data_last_edit_date")
+    except (ValueError, AttributeError):
+        return True
+    comparable = {**document, "source": {**document["source"], "data_last_edit_date": recorded}}
+    return render(comparable) != current
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -574,6 +643,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Fetching official CSI sites from {CSI_LAYER_URL} ...")
     csi_rows = fetch_csi_sites()
     print(f"  {len(csi_rows)} official sites.")
+    csi_edit_date = fetch_csi_edit_date()
+    print(f"  The layer was last edited at {csi_edit_date} (epoch ms, editingInfo.dataLastEditDate).")
 
     features_by_layer = {}
     for layer in ATC_LAYERS:
@@ -581,7 +652,7 @@ def main(argv: list[str] | None = None) -> int:
         features_by_layer[layer] = fetch_atc_features(layer)
 
     ledger_ids = live_ledger_ids()
-    document = build(csi_rows, features_by_layer, ledger_ids)
+    document = build(csi_rows, features_by_layer, ledger_ids, csi_edit_date)
     counts = document["counts"]
     for layer in ATC_LAYERS:
         print(f"  {counts[f'{layer}_with_distance']}/{counts[layer]} {layer} resolved to a water distance.")
@@ -603,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
     rendered = render(document)
     if args.check:
         current = OUT_PATH.read_text(encoding="utf-8") if OUT_PATH.exists() else ""
-        if current == rendered:
+        if not differs_from(document, current):
             print(f"{OUT_PATH} is up to date.")
             return 0
         print(f"{OUT_PATH} differs from what the sources now say - re-run without --check and review the diff.")

@@ -392,6 +392,62 @@ def new_file(data, name):
         del ss[k]
 
 
+SHEET_FALLBACK = 'google-sheet.csv'  # a sheet's name when Google's answer carries none
+
+
+def sheet_name(disposition):
+    """The name Google gives a sheet's CSV export, '<spreadsheet> - <tab>.csv', from its Content-Disposition (measured
+    2026-12-10 on Google's public sample sheet: filename*=UTF-8''Example%20Spreadsheet%20-%20Class%20Data.csv)."""
+    m = re.search(r"filename\*=UTF-8''([^;]+)", disposition or '', re.I)
+    name = urllib.parse.unquote(m.group(1)).strip() if m else ''
+    if not name:
+        m = re.search(r'filename="([^"]+)"', disposition or '')
+        name = m.group(1).strip() if m else ''
+    name = os.path.basename(name)  # a name is never a path
+    # always .csv: a bundle reads only names it knows the type of (atc_export.EXPORT_TYPES), and the export is a CSV
+    return (name if name.lower().endswith('.csv') else f'{name}.csv') if name else SHEET_FALLBACK
+
+
+def load_sheet():
+    """Load's callback: fetch the sheet the link names and add it to ss.sheets, or say why not in ss.sheet_note. The
+    same link loaded again replaces its sheet. The answer is read before it is added: a web page (a sign-in or error
+    page) or anything that does not parse as a table goes to the note, with its sharing hint, and nothing changes."""
+    link = (ss.get('sheet_link') or '').strip()
+    if not link:
+        return
+    m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
+    gid = re.search(r'gid=(\d+)', link)
+    if not m:
+        ss.sheet_note = 'That does not look like a Google Sheets link.'
+        return
+    url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + (f'&gid={gid.group(1)}' if gid else '')
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            body, kind = r.read(), r.headers.get('Content-Type') or ''
+            name = sheet_name(r.headers.get('Content-Disposition'))
+        if kind.startswith('text/html'):
+            raise ValueError('Google answered with a web page, not a CSV')
+        rows = len(read_file(body, name))
+    except Exception as e:  # shown to the reviewer as is
+        ss.sheet_note = f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?'
+        return
+    key = f'{m.group(1)}-{gid.group(1) if gid else 0}'
+    ss.sheet_loads = ss.get('sheet_loads', 0) + 1
+    ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key] + [
+        {'key': key, 'name': name, 'data': body, 'rows': rows, 'loaded': ss.sheet_loads}]
+    ss.sheet_link = ''
+
+
+def remove_sheet(key):
+    """A sheet's ✕: the review is read again without it. Removing the last source empties step 1, as asked; an
+    uploader emptied by a visit to another step does not, since nobody asked for that."""
+    ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key]
+    if not ss.sheets and not ss.get('uploads'):
+        for k in ('file', 'mapping', 'source_key'):
+            ss.pop(k, None)
+        ss.packed = None
+
+
 def step1():
     st.markdown(look.step_label(1), unsafe_allow_html=True)
     st.header('🎒 Upload a comment export')
@@ -400,39 +456,33 @@ def step1():
     ups = st.file_uploader('Drag one or more CSV or Excel files here, or a zip of them', type=['csv', 'xlsx', 'zip'],
                            accept_multiple_files=True)
     # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
-    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun.
-    # Several files are one review (the maintainer's choice, 2026-12-10, #2095): they go into one zip, which
-    # atc_export.read_bundle reads back as one export with a Source file column.
+    # same name was ignored. The uploader comes back empty after a visit to another step, so an empty one changes
+    # nothing: the files last dropped stay, as the export did before several sources (#2095).
     ids = tuple(u.file_id for u in ups or [])
     if ids and ss.get('upload_id') != ids:
         ss.upload_id = ids
-        if len(ups) == 1:
-            new_file(ups[0].getvalue(), ups[0].name)
-        else:
-            new_file(atc_export.bundle([(u.name, u.getvalue()) for u in ups]), f'{len(ups)} files.zip')
+        ss.uploads = [(u.name, u.getvalue()) for u in ups]
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
-    link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
-    if c2.button('Load', width='stretch') and link:
-        m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
-        gid = re.search(r'gid=(\d+)', link)
-        if not m:
-            st.error('That does not look like a Google Sheets link.')
+    c1.text_input('Or add a Google Sheet by its link', placeholder='https://docs.google.com/spreadsheets/d/…',
+                  key='sheet_link')
+    c2.button('Load', width='stretch', on_click=load_sheet)
+    if ss.get('sheet_note'):
+        st.error(ss.pop('sheet_note'))
+    st.caption('Each sheet must be shared as "Anyone with the link can view". Sheets and files dropped above are read '
+               'together.')
+    for sh in ss.get('sheets', []):  # one at a time, each removable (the maintainer's choice, 2026-12-10, #2098)
+        a, b = st.columns([12, 1], vertical_alignment='center')
+        a.markdown(f'📄 **{look.md_literal(sh["name"])}** · {sh["rows"]:,} rows')
+        b.button('✕', key=f'rm_sheet_{sh["key"]}', on_click=remove_sheet, args=(sh['key'],), help='Remove this sheet')
+    # every file and sheet is one review (the maintainer's choice, #2098): read again whenever the set changes
+    sources = list(ss.get('uploads', [])) + [(sh['name'], sh['data']) for sh in ss.get('sheets', [])]
+    key = (ss.get('upload_id'), tuple((sh['key'], sh['loaded']) for sh in ss.get('sheets', [])))
+    if sources and ss.get('source_key') != key:
+        ss.source_key = key
+        if len(sources) == 1:
+            new_file(sources[0][1], sources[0][0])
         else:
-            url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + \
-                  (f'&gid={gid.group(1)}' if gid else '')
-            try:
-                with urllib.request.urlopen(url, timeout=30) as r:
-                    body, kind = r.read(), r.headers.get('Content-Type') or ''
-                # checked before it replaces the loaded export: an answer that is a web page (a sign-in or error page;
-                # what Google sends for a sheet that is not shared was not observed here) or does not parse as a table
-                # goes to the message below, with its sharing hint, and the export already loaded stays
-                if kind.startswith('text/html'):
-                    raise ValueError('Google answered with a web page, not a CSV')
-                read_file(body, 'google-sheet.csv')
-                new_file(body, 'google-sheet.csv')
-            except Exception as e:  # shown to the reviewer as is
-                st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
-    st.caption('The sheet must be shared as "Anyone with the link can view".')
+            new_file(atc_export.bundle(sources), f'{len(sources)} files.zip')
     if 'file' not in ss:
         return
 

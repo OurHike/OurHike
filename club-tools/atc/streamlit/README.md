@@ -45,7 +45,8 @@ Only allowlisted fields are requested from ATC's layers; fields that can name a 
 
 1. **Upload & map** an export (CSV, Excel, or a shared Google Sheet), or several at once: FarOut's files, or a zip of
    them, are read as one export (`atc_export.read_bundle`) with a per-file summary, each comment keeps its file, and
-   step 3 gains a File filter and the CSVs a `source_file` column (#2095).
+   step 3 gains a File filter and the CSVs a `source_file` column (#2095). Google Sheets are added one link at a
+   time, each named by its Google title and removable, and are read together with the files (#2098).
 2. **Data checks**: what will be skipped and why, and the mile scale fitted for this export (below).
 3. **Review flags**: the flagged comments with the camping rule, land manager, club and nearest CSI site at each
    one, filters, a map and a mile strip. Ticks and unticks are the reviewer's corrections.

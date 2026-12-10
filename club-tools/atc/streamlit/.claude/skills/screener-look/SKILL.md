@@ -141,7 +141,7 @@ component (the owner chose it by poll on 2026-12-10, from `table_mock_hover.png`
    maintainer.
 2. **Change** `config.toml`, `look.py` or a container key in `app.py`.
 3. **Restart** the app (`streamlit run app.py`), then run
-   `python .claude/skills/screener-look/shoot.py --url http://localhost:8501 --out out/look_shots`.
+   `python .claude/skills/screener-look/shoot.py --url http://localhost:8501 --upload <export.xlsx> --out out/look_shots`.
    It walks steps 1→4 and writes full-page PNGs. It exits 1 on any Streamlit exception, console error, request
    to a non-local host, missing font, or a computed style that no longer matches a token (`LOOK` at the top of
    the file; add a line when you add a styled element). A deliberately wrong stripe colour was run through it

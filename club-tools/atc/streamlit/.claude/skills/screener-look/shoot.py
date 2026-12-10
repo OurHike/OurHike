@@ -58,7 +58,7 @@ def main():
     ap.add_argument('--url', default='http://localhost:8501')
     ap.add_argument('--out', default='out/look_shots')
     ap.add_argument('--width', type=int, default=1280)
-    ap.add_argument('--upload', help='an export to upload, when inputs/ holds no sample')
+    ap.add_argument('--upload', required=True, help='the export to upload on step 1')
     a = ap.parse_args()
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -100,10 +100,7 @@ def main():
 
         page.goto(a.url, wait_until='networkidle')
         settle()
-        if a.upload:
-            page.locator('input[type="file"]').first.set_input_files(a.upload)
-        else:
-            page.get_by_role('button', name='Use the export already on this machine').click()
+        page.locator('input[type="file"]').first.set_input_files(a.upload)
         settle()
         report['fonts'] = {f: page.evaluate('f => [...document.fonts].some(x => x.family.replace(/"/g, "") === f '
                                            '&& x.status === "loaded")', f) for f in FONTS}

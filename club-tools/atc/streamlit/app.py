@@ -2,8 +2,8 @@
 
     cd club-tools/atc/streamlit && streamlit run app.py
 
-Runs on this machine only. Everything it reads or writes (the export in inputs/, labels in state/, the hide
-list, the downloads in cache/) is kept in this folder's gitignored folders (.gitignore) and goes nowhere else. The map draws no
+Runs on this machine only. The export is uploaded on step 1 and held in memory; what the app writes (labels in
+state/, the downloads in cache/) is kept in this folder's gitignored folders (.gitignore) and goes nowhere else. The map draws no
 third-party basemap unless the reviewer turns one on, so viewing a cluster does not ask a tile server for
 that area.
 """
@@ -44,7 +44,6 @@ st.html(look.CSS)  # the wireframes' cards and action bar; the theme is in .stre
 
 STEPS = {1: 'Upload & map', 2: 'Data checks', 3: 'Review flags', 4: 'Improve classifier', 5: 'Camping rules'}
 TABS = ['Flagged', 'Needs a look', 'Not flagged', 'Already hidden']
-SAMPLE = 'inputs/AT07NJNYCT.xlsx'
 LEVEL_BADGE = {'PASS': ':green-badge[PASS]', 'WARNING': ':orange-badge[WARNING]', 'INFO': ':blue-badge[INFO]',
                'BLOCKER': ':red-badge[BLOCKER]'}
 LEVEL_ICON = {'PASS': '✓', 'WARNING': '!', 'INFO': 'i', 'BLOCKER': '✕'}
@@ -300,9 +299,6 @@ def step1():
             except Exception as e:  # shown to the reviewer as is
                 st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
     st.caption('The sheet must be shared as "Anyone with the link can view".')
-    if 'file' not in ss and os.path.exists(SAMPLE):
-        st.button(f'Use the export already on this machine ({os.path.basename(SAMPLE)})',
-                  on_click=lambda: ss.update(file=(open(SAMPLE, 'rb').read(), os.path.basename(SAMPLE))))
     if 'file' not in ss:
         return
 
@@ -556,10 +552,27 @@ CSI_PILL = {'poor': f'🟥 Poor (CSI ≤ {csi.POOR_MAX})', 'middle': f'Middle ({
             'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No user-created site within {csi.WINDOW_MI} mi'}
 SHOW = {'camping_rule': look.rule, 'csi_band': CSI_PILL.get}  # a rule pill wears the table chip's icon
 NONE = '(none)'
-# pill order: confidence high to low; states south to north; camping rules strictest first
-ORDER = {'High': 0, 'Medium': 1, 'Low': 2, 'PA': 0, 'NJ': 1, 'NY': 2, 'CT': 3, 'MA': 4,
+# pill order: confidence high to low; camping rules strictest first
+ORDER = {'High': 0, 'Medium': 1, 'Low': 2,
          'No dispersed camping': 0, 'Allowed with conditions': 1, 'Rule not confirmed': 2, 'No trail mile': 3,
          'poor': 0, 'middle': 1, 'good': 2, 'none': 3}
+AT_STATES = ['GA', 'NC', 'TN', 'VA', 'WV', 'MD', 'PA', 'NJ', 'NY', 'CT', 'MA', 'VT', 'NH', 'ME']  # Springer to Katahdin
+
+
+@st.cache_data(show_spinner=False)
+def club_list(folder, mtime):
+    """Every club on the trail, south to north, as {acronym: name}: OurHike's club_sections.json, the file the
+    Club column comes from, so every option can match a comment."""
+    out = {}
+    for _, _, acr, name in A.ourhike_clubs(folder):  # sorted by start mile, so a club's first stretch places it
+        out.setdefault(acr, name)
+    return out
+
+
+def all_clubs():
+    trail = (ss.get('data_status') or {}).get('ourhike')
+    f = os.path.join(trail.path, 'club_sections.json') if trail and trail.usable else None
+    return club_list(str(trail.path), os.path.getmtime(f)) if f and os.path.exists(f) else {}
 
 
 def as_option(col):
@@ -585,16 +598,23 @@ def draw_filters(d):
     # 300px sidebar the panel holds 852px (measured 2026-12-10) and the four camping-rule pills need 708px of it.
     r1 = box.columns([1.8, 2.2, 2.75], vertical_alignment='bottom')
     r2 = box.columns([5.6, 1.0], vertical_alignment='bottom')
-    r3 = box.columns([1.4, 2.3, 1.8], vertical_alignment='bottom')
+    r3 = box.columns([2.2, 2.0, 1.8], vertical_alignment='bottom')  # Club wide enough for "GATC · Georgia Appalachian Trail Club"
     r4 = box.columns([5.6, 1.0], vertical_alignment='bottom')  # the CSI bands: four pills, about 560px
+    clubs = all_clubs()
+    # State and Club offer the whole trail, Springer to Katahdin, whatever stretch the export covers (the owner's
+    # request, 2026-12-10); a value the export has outside these lists (and "(none)") follows them
+    whole = {'state': AT_STATES, 'club': list(clubs)}
+    show = SHOW | {'club': lambda v: f'{v} · {clubs[v]}' if v in clubs else v}
     for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0]]):
         if k not in d.columns:
             continue
         opts = sorted(as_option(d[k]).unique(), key=lambda v: (v == NONE, ORDER.get(v, 9), v))
+        if whole.get(k):
+            opts = whole[k] + [v for v in opts if v not in whole[k]]
         if k in PILLS:
-            picked[k] = col.pills(label, opts, selection_mode='multi', key=f'f_{k}', format_func=SHOW.get(k, str)) or []
+            picked[k] = col.pills(label, opts, selection_mode='multi', key=f'f_{k}', format_func=show.get(k, str)) or []
         else:
-            picked[k] = col.multiselect(label, opts, key=f'f_{k}', placeholder='All')
+            picked[k] = col.multiselect(label, opts, key=f'f_{k}', placeholder='All', format_func=show.get(k, str))
 
     # trail mile: est_mile, the FarOut 2026 scale the table and the map show, over the whole trail, Springer to
     # Katahdin (the owner's request, 2026-12-10: "Allow the entire trail"), not just the export's own stretch. A

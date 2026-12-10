@@ -1,0 +1,103 @@
+# Keep the app on this computer: listen on localhost only, so nobody else on your network can open
+# it (it shows stealth-site locations), and send Streamlit no usage statistics.
+[server]
+address = "localhost"
+port = 8501
+# serves ./static at app/static/, for the two fonts below: they ship with the app, so the browser asks
+# no font service (Google Fonts included) for anything
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+# "viewer" drops Streamlit's Deploy button (and Rerun / Clear cache) from the top right: this app is never
+# deployed, and the wireframes have no such chrome.
+[client]
+toolbarMode = "viewer"
+
+# The look of the screener's wireframes:
+# forest-green sidebar and accent on a warm off-white page, Space Grotesk headings over Inter text.
+[theme]
+base = "light"
+primaryColor = "#2F5D46"
+backgroundColor = "#F4F3EE"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B2A22"
+linkColor = "#2F5D46"
+borderColor = "#D9D8CF"
+showWidgetBorder = true
+dataframeBorderColor = "#E2E1D9"
+# The grid paints its cells in the page colour, so the wireframe's #F7F7F3 header would sit lighter than the
+# rows. #ECEBE4 (the wireframes' row divider) keeps the header the darker band, as the wireframe reads.
+dataframeHeaderBackgroundColor = "#ECEBE4"
+baseRadius = "10px"
+font = "Inter, sans-serif"
+headingFont = "Space Grotesk, Inter, sans-serif"
+metricValueFontSize = "2rem"
+metricValueFontWeight = 700
+# h1-h4: the page title (st.header, h2) stays 36px; section and action-bar titles (h3, h4) are the
+# wireframes' 20px. The gap above the first element: Streamlit adds its 3.75rem header row to this.
+headingFontSizes = ["2.75rem", "2.25rem", "1.25rem", "1.25rem"]
+headingFontWeights = [700, 700, 700, 700]
+paddingTop = "0.5rem"
+# The wireframes' pill colours. Streamlit's badges, alerts (st.info, st.success) and metric deltas read these.
+greenBackgroundColor = "#E3F0E7"
+greenTextColor = "#1F5A3A"
+orangeBackgroundColor = "#FDF0DC"
+orangeTextColor = "#8A4B0F"
+blueBackgroundColor = "#E6EEF6"
+blueTextColor = "#2A5180"
+grayBackgroundColor = "#E7E6DF"
+grayTextColor = "#4A5751"
+
+[theme.sidebar]
+backgroundColor = "#1F3A2E"
+secondaryBackgroundColor = "#2F5D46"
+textColor = "#E8EFE9"
+primaryColor = "#9FD3B2"
+linkColor = "#9FD3B2"
+borderColor = "#36574A"
+codeBackgroundColor = "#2F5D46"
+paddingTop = "0.5rem"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-latin-wght-normal.woff2"
+weight = "100 900"
+style = "normal"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-latin-ext-wght-normal.woff2"
+weight = "100 900"
+style = "normal"
+unicodeRange = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-latin-wght-italic.woff2"
+weight = "100 900"
+style = "italic"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-latin-ext-wght-italic.woff2"
+weight = "100 900"
+style = "italic"
+unicodeRange = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"
+
+[[theme.fontFaces]]
+family = "Space Grotesk"
+url = "app/static/fonts/space-grotesk-latin-wght-normal.woff2"
+weight = "300 700"
+style = "normal"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+
+[[theme.fontFaces]]
+family = "Space Grotesk"
+url = "app/static/fonts/space-grotesk-latin-ext-wght-normal.woff2"
+weight = "300 700"
+style = "normal"
+unicodeRange = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"

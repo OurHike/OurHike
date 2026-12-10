@@ -1,0 +1,1122 @@
+"""Stealth Site Screener: FarOut comment review for ATC.
+
+    cd club-tools/atc/streamlit && streamlit run app.py
+
+Runs on this machine only. Everything it reads or writes (the export in inputs/, labels in state/, the hide
+list, the downloads in cache/) is kept in this folder's gitignored folders (.gitignore) and goes nowhere else. The map draws no
+third-party basemap unless the reviewer turns one on, so viewing a cluster does not ask a tile server for
+that area.
+"""
+import datetime as dt
+import html
+import io
+import os
+import re
+import json
+import urllib.parse
+import urllib.request
+
+import altair as alt
+import numpy as np
+import pandas as pd
+import pydeck as pdk
+import streamlit as st
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+import app_support as A  # noqa: E402
+import atc_export  # noqa: E402
+import classifier  # noqa: E402
+import csi  # noqa: E402
+import atc_rules  # noqa: E402
+import data_cache  # noqa: E402
+import geo  # noqa: E402
+import evaluate  # noqa: E402
+import look  # noqa: E402
+
+# 300px, not the wireframes' 240: at 17px the four steps fit one line only from 300 (measured 2026-12-10, 260-290 wrap
+# 'Improve classifier'); an int is a starting width, and the owner can still drag or collapse it
+st.set_page_config(page_title='Stealth Site Screener', page_icon='⛺', layout='wide', initial_sidebar_state=300)
+st.html(look.CSS)  # the wireframes' cards and action bar; the theme is in .streamlit/config.toml
+
+STEPS = {1: 'Upload & map', 2: 'Data checks', 3: 'Review flags', 4: 'Improve classifier', 5: 'Camping rules'}
+TABS = ['Flagged', 'Needs a look', 'Not flagged', 'Already hidden']
+SAMPLE = 'inputs/AT07NJNYCT.xlsx'
+LEVEL_BADGE = {'PASS': ':green-badge[PASS]', 'WARNING': ':orange-badge[WARNING]', 'INFO': ':blue-badge[INFO]',
+               'BLOCKER': ':red-badge[BLOCKER]'}
+LEVEL_ICON = {'PASS': '✓', 'WARNING': '!', 'INFO': 'i', 'BLOCKER': '✕'}
+
+
+# ------------------------------------------------------------------ state and cached work
+
+@st.cache_resource(show_spinner='🥾 Lacing up: loading the trail, official sites and camping rules…')
+def reference():
+    return A.Reference()
+
+
+@st.cache_data(show_spinner=False)
+def read_file(data, name):
+    return atc_export.read_any(io.BytesIO(data), name=name)
+
+
+@st.cache_data(show_spinner='🔦 Sweeping the comments for stealth sites…')
+def run_pipeline(data, name, mapping_items):
+    raw = read_file(data, name)
+    mapping = {k: (c, m) for k, c, m in mapping_items}
+    d = atc_export.apply_mapping(raw, mapping)
+    d, checks = atc_export.data_checks(d)
+    d, edition = atc_export.normalize_miles(d)
+    c = classifier.classify(d, reference().sites, stealth_tag_rule=True)
+    return A.enrich(c, reference()), checks, edition
+
+
+def csi_key():
+    """Where the CSI table is and when it was saved, or None: part of csi_for's cache key, so a new edit of the
+    index recomputes the matches."""
+    s = (ss.get('data_status') or {}).get('csi')
+    path = os.path.join(s.path, 'sites.json') if s and s.usable else None
+    return (path, os.path.getmtime(path)) if path and os.path.exists(path) else None
+
+
+def rules_key():
+    """The files the whole-trail rules are built from, with their modification times, or None while any of them is
+    missing: part of the cache key of trail_rules and rules_for, so a new download rebuilds them."""
+    data = ss.get('data_status') or {}
+    lands, regs_, trail = data.get('atlands'), data.get('regs'), data.get('ourhike')
+    if not (lands and lands.usable and trail and trail.usable and os.path.exists(atc_rules.RULESET)):
+        return None
+    grid_file = os.path.join(lands.path, 'per_mile.json')
+    page_file = os.path.join(regs_.path, 'page.html') if regs_ and regs_.usable else None
+    trails_file = os.path.join(trail.path, 'trails.geojson')
+    if not (os.path.exists(grid_file) and os.path.exists(trails_file)):
+        return None
+    return (grid_file, os.path.getmtime(grid_file), page_file, os.path.getmtime(page_file) if page_file else 0,
+            os.path.getmtime(atc_rules.RULESET), str(trail.path), os.path.getmtime(trails_file))
+
+
+@st.cache_resource(show_spinner='Placing ATC\'s camping rules on the whole trail…')
+def trail_rules(key):
+    """ATC's rules, ATC's land managers and OurHike's clubs on every tenth of a mile (app_support.TrailRules)."""
+    from shapely.geometry import box
+    placed, entries, _page, _states, _check = placed_rules(*key)
+    route = geo.Route.from_ourhike(key[5], bbox=box(-180, -90, 180, 90))
+    return A.TrailRules(json.load(open(key[0])), placed, entries, route, A.ourhike_clubs(key[5]))
+
+
+RULE_COLS = ['rule', 'land_unit', 'land_manager', 'club', 'rule_source', 'stretch_id', 'camping_rule']
+
+
+@st.cache_data(show_spinner='Placing each comment on ATC\'s camping rules…')
+def rules_for(data, name, mapping_items, key):
+    """The whole-trail rule columns for one export, cached with the export and the rule files."""
+    c = run_pipeline(data, name, mapping_items)[0]
+    return A.with_trail_rules(c, reference(), trail_rules(key))[RULE_COLS]
+
+
+@st.cache_data(show_spinner='Finding the CSI sites near each comment…')
+def csi_for(data, name, mapping_items, key):
+    """The CSI columns for one export (app_support.csi_columns), cached with the export and the CSI table."""
+    if key is None:
+        sites = pd.DataFrame(columns=['trail_mile', 'name', 'kind', 'score'])
+    else:
+        sites = pd.DataFrame(json.load(open(key[0]))).sort_values('trail_mile').reset_index(drop=True)
+    return A.csi_columns(run_pipeline(data, name, mapping_items)[0], reference(), sites)
+
+
+ss = st.session_state
+ss.setdefault('step', 1)
+ss.setdefault('labels', A.load_saved_labels())
+ss.setdefault('session_ids', [])
+ss.setdefault('saved', True)
+ss.setdefault('focus', None)
+ss.setdefault('view', 'Table')
+ss.setdefault('tab', 'Flagged')
+ss.setdefault('packed', None)
+
+
+def go(step):
+    ss.step = step
+
+
+def mapping_items():
+    return tuple((f, *ss.mapping[f]) for f in atc_export.FIELDS)
+
+
+def reviewer_label_map():
+    lab = ss.labels
+    return dict(zip(lab.comment_id, lab.label))
+
+
+def set_label(rows, value):
+    today = dt.date.today().isoformat()
+    new = pd.DataFrame({'comment_id': rows.comment_id, 'label': '1' if value else '0',
+                        'source': 'reviewer (this session)', 'labeled_on': today,
+                        'waypoint': rows.waypoint, 'text': rows.text, 'note': ''})
+    ss.labels = A.merge_labels(ss.labels, new)
+    ss.session_ids = list(dict.fromkeys(ss.session_ids + rows.comment_id.tolist()))
+    ss.saved = False
+    ss.packed = None  # the hide list already downloaded no longer matches
+
+
+def decisions(c):
+    """rule_says: the rules' answer. stealth: the answer that goes in the hide list (a label wins)."""
+    ref = reference()
+    out = c.copy()
+    out['rule_says'] = out.group.eq('Flagged')
+    # a reviewer's label wins; else an already-hidden row takes ATC's hidden-row reading; else the rules.
+    # Plain Python, not Series.map(...).fillna(...): see app_support.lookup for the pandas 3.1 crash.
+    atc = dict(zip(ref.atc_hidden.comment_id, ref.atc_hidden.label))
+    lab = {k: v for k, v in reviewer_label_map().items() if v in ('0', '1')}
+    hidden = out.hidden.eq(1).to_numpy(bool)
+    rule = out.rule_says.to_numpy(bool)
+    ids = [None if A.is_missing(i) else str(i) for i in out.comment_id]
+    out['stealth'] = np.array([lab[i] == '1' if i in lab else (atc.get(i) == '1' if h else r)
+                               for i, h, r in zip(ids, hidden, rule)], dtype=bool)
+    out['tab'] = np.where(out.hidden.eq(1), 'Already hidden', out.group)
+    return out
+
+
+# ------------------------------------------------------------------ sidebar
+
+DATA_SOURCES = {'ourhike': 'OurHike trail data', 'atlands': 'ATC land managers',
+                'regs': 'ATC camping rules', 'csi': 'ATC campsite index'}  # in order: atlands and csi need the trail
+
+
+def data_block():
+    """The DATA block's download rows (maintainer's choice, 2026-12-10: Option A of the sidebar mock).
+
+    data_cache checks each source once per server start, so on most reruns this draws straight from
+    its saved answer. On the first run it redraws the placeholder as each download reports progress.
+    """
+    slot = st.empty()
+    now = {k: data_cache.Status(name, 'wait', 'Waiting') for k, name in DATA_SOURCES.items()}
+
+    def tell(key):
+        def show(status):
+            now[key] = status
+            slot.markdown(''.join(look.data_row(s) for s in now.values()), unsafe_allow_html=True)
+        return show
+
+    for key in DATA_SOURCES:
+        now[key] = data_cache.ensure(key, tell(key))
+    with slot.container():
+        for key, s in now.items():
+            st.markdown(look.data_row(s), unsafe_allow_html=True)
+            if s.extra.get('retry'):
+                st.button('Try again', key=f'retry_{key}', on_click=data_cache.forget, args=(key,))
+    return now
+
+
+with st.sidebar:
+    st.markdown('### ⛺ Stealth Site Screener')
+    st.caption(look.TAGLINE)
+    st.radio('Steps', list(STEPS), format_func=lambda i: f'{look.STEP_ICON[i]}  ' + (f'{i} · ' if i < 5 else '') +
+             STEPS[i], key='step',
+             label_visibility='collapsed', width='stretch')  # 'content' (the default) left the pills short of the edge
+    st.divider()
+    st.markdown('<div class="ref-label">DATA</div>', unsafe_allow_html=True)
+    data = data_block()
+    ss.data_status = data
+    ref = reference()
+    rows = [('Official shelters & campsites', f'{len(ref.sites)}'),
+            ('Reviewer labels', f'{len(ss.labels):,}'),
+            ('Rule set', classifier.RULESET)]
+    st.markdown(''.join(f'<div class="ref-row"><span>{html.escape(k)}</span><b>{html.escape(str(v))}</b></div>'
+                        for k, v in rows), unsafe_allow_html=True)
+    st.divider()
+    st.caption('🔒 Stealth points never leave this machine. Labels are saved in `state/` here; '
+               'nothing is sent to OurHike.')
+
+
+def need_file():
+    if 'file' not in ss or 'mapping' not in ss:
+        st.info('Upload an export on step 1 first.')
+        st.button('Go to step 1', on_click=go, args=(1,))
+        st.stop()
+
+
+# ------------------------------------------------------------------ step 1
+
+def step1():
+    st.markdown(look.step_label(1), unsafe_allow_html=True)
+    st.header('🎒 Upload a comment export')
+    st.write("Drop in a FarOut comment export from ATC. We'll match its columns, check the data, then flag "
+             'comments that point hikers to stealth sites.')
+    up = st.file_uploader('Drag a CSV or Excel file here', type=['csv', 'xlsx'])
+    if up is not None and ss.get('file', (None, None))[1] != up.name:
+        ss.file = (up.getvalue(), up.name)
+        ss.pop('mapping', None)
+    c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
+    link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
+    if c2.button('Load', width='stretch') and link:
+        m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
+        gid = re.search(r'gid=(\d+)', link)
+        if not m:
+            st.error('That does not look like a Google Sheets link.')
+        else:
+            url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + \
+                  (f'&gid={gid.group(1)}' if gid else '')
+            try:
+                with urllib.request.urlopen(url, timeout=30) as r:
+                    ss.file = (r.read(), 'google-sheet.csv')
+                    ss.pop('mapping', None)
+            except Exception as e:  # shown to the reviewer as is
+                st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
+    st.caption('The sheet must be shared as "Anyone with the link can view".')
+    if 'file' not in ss and os.path.exists(SAMPLE):
+        st.button(f'Use the export already on this machine ({os.path.basename(SAMPLE)})',
+                  on_click=lambda: ss.update(file=(open(SAMPLE, 'rb').read(), os.path.basename(SAMPLE))))
+    if 'file' not in ss:
+        return
+
+    data, name = ss.file
+    raw = read_file(data, name)
+    guess = atc_export.guess_mapping(list(raw.columns))
+    saved = A.load_mapping()
+    use_saved = bool(saved) and all(c is None or c in raw.columns for c in saved.values())
+    dates = pd.to_datetime(raw[guess['date'][0]], errors='coerce') if guess['date'][0] else pd.Series(dtype='datetime64[ns]')
+    span = f' · {dates.min():%b %Y} – {dates.max():%b %Y}' if dates.notna().any() else ''
+    with st.container(border=True, key='loaded'):
+        a, b = st.columns([4, 1])
+        a.markdown(f'**{name}**  \n{len(raw):,} comments · {raw.shape[1]} columns{span}')
+        b.markdown(':gray-badge[ATC export]' if guess['comment_id'][1] == 'Exact' else ':gray-badge[spreadsheet]')
+        if use_saved:
+            st.caption('✓ Saved mapping from your last run applied')
+
+    with st.container(border=True, key='card_map'):
+        st.subheader('Match your columns')
+        st.caption('If ATC renames a column, just pick the new name here.')
+        cols = ['(none)'] + list(raw.columns)
+        h = st.columns([1.3, 1.7, 1.9, 0.8, 2])
+        for col, t in zip(h, ['Field', 'Used for', 'Column in your file', 'Match', 'First value']):
+            col.caption(t.upper())
+        chosen, counts = {}, {'Exact': 0, 'Guessed': 0, 'Saved': 0, 'Missing': 0}
+        labels = {'text': 'Comment text', 'comment_id': 'Comment ID', 'waypoint': 'Waypoint', 'mile': 'Trail mile',
+                  'date': 'Comment date', 'category': 'Category', 'hidden': 'Already hidden', 'score': 'Score'}
+        for f, (used_for, _) in atc_export.FIELDS.items():
+            g_col, g_match = guess[f]
+            start = saved.get(f) if use_saved else g_col
+            r = st.columns([1.3, 1.7, 1.9, 0.8, 2], vertical_alignment='center')
+            r[0].markdown(f'**{labels[f]}**' + (' :red[*]' if f == 'text' else ''))
+            r[1].caption(used_for + (' · type read from the ID' if f == 'waypoint' else ''))
+            pick = r[2].selectbox(labels[f], cols, index=cols.index(start) if start in cols else 0,
+                                  key=f'map_{f}_{name}', label_visibility='collapsed')
+            pick = None if pick == '(none)' else pick
+            if pick is None:
+                match = 'Missing'
+            elif use_saved and pick == saved.get(f):
+                match = 'Saved' if pick != g_col or g_match != 'Exact' else 'Exact'
+            elif pick == g_col:
+                match = g_match
+            else:
+                match = 'Chosen'
+            counts[match] = counts.get(match, 0) + 1
+            badge = {'Exact': ':green-badge[Exact]', 'Guessed': ':orange-badge[Guessed]', 'Saved': ':blue-badge[Saved]',
+                     'Chosen': ':blue-badge[Chosen]', 'Missing': ':red-badge[Missing]'}[match]
+            r[3].markdown(badge)
+            first = raw[pick].dropna().iloc[0] if pick and raw[pick].notna().any() else ''
+            r[4].markdown(f'<span style="color:#666;font-size:0.85rem">{html.escape(str(first)[:60])}</span>',
+                          unsafe_allow_html=True)
+            chosen[f] = (pick, match)
+        matched = counts['Exact'] + counts.get('Saved', 0) + counts.get('Chosen', 0)
+        st.caption(f'{matched} matched · {counts["Guessed"]} guessed · {counts["Missing"]} missing')
+    remember = st.checkbox('Remember this mapping for the next run', value=True)
+    ok = chosen['text'][0] is not None
+    if not ok:
+        st.error('Pick the column that holds the comment text: every rule reads it.')
+
+    def run():
+        ss.mapping = chosen
+        if remember:
+            A.save_mapping({f: c for f, (c, _) in chosen.items()})
+        ss.step = 2
+
+    st.button('Run data checks', icon='🧭', type='primary', disabled=not ok, on_click=run)
+
+
+# ------------------------------------------------------------------ step 2
+
+def step2():
+    need_file()
+    c, checks, edition = run_pipeline(*ss.file, mapping_items())
+    data, name = ss.file
+    n_file = len(read_file(data, name))
+    ready = int(c.hidden.eq(0).sum())
+    st.markdown(look.step_label(2, name), unsafe_allow_html=True)
+    st.header('🧭 Check the data before we classify')
+    st.write("Nothing here stops the run. Warnings tell you which rows get skipped or which rules can't run.")
+    m = st.columns(4)
+    m[0].container(border=True, key='card_rows').metric('Rows in file', f'{n_file:,}')
+    m[1].container(border=True, key='card_ready').metric('Ready to classify', f'{ready:,}')
+    m[2].container(border=True, key='card_warn').metric('Warnings', sum(ch['level'] == 'WARNING' for ch in checks))
+    m[3].container(border=True, key='card_block').metric('Blockers', sum(ch['level'] == 'BLOCKER' for ch in checks))
+    if edition and isinstance(edition, dict) and len(edition) > 1:
+        old = {k: v for k, v in edition.items() if k != 'reference_year'}
+        for yr, e in old.items():
+            st.caption(f'Trail miles from {yr} comments were moved onto the {edition["reference_year"]} FarOut scale '
+                       f'(median shift {e["median_shift"]} mi, at most {e["max_shift"]} mi, '
+                       f'{e["waypoints_in_both"]} waypoints seen in both editions).')
+    for i, ch in enumerate(checks):
+        with st.container(border=True, key=f'card_chk{"w" if ch["level"] == "WARNING" else ""}_{i}'):
+            a, b = st.columns([5, 1.3], vertical_alignment='center')
+            a.markdown(f'**{LEVEL_ICON[ch["level"]]}  {ch["name"]}** &nbsp; {LEVEL_BADGE[ch["level"]]}')
+            a.caption(ch['detail'])
+            rows = ch.get('rows')
+            if ch['level'] != 'PASS' and rows is not None and len(rows):
+                b.download_button('Download rows', rows.to_csv(index=False).encode(), key=f'dl_check_{i}',
+                                  file_name=f'check_{re.sub(r"[^a-z0-9]+", "_", ch["name"].lower())}.csv')
+    with st.container(key='bar'):
+        t, a, b = st.columns([3, 1.3, 1.6], vertical_alignment='center')
+        t.markdown(f'#### {ready:,} comments ready')
+        t.caption('After removing duplicates and comments already hidden.')
+        a.button('Back to mapping', on_click=go, args=(1,), width='stretch')
+        b.button('Classify comments', icon='🔦', type='primary', on_click=go, args=(3,), width='stretch')
+
+
+# ------------------------------------------------------------------ step 3
+
+@st.cache_resource
+def review_table():
+    """Step 3's review table as real HTML (review_table/table.css and table.js), registered once per server.
+
+    Streamlit's own grid draws on a canvas, so a cell there cannot hold a highlight, a chip or a hover with the
+    whole comment; this can. Ticks come back as a "toggle" event {id, value}, the pager as a "page" event."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'review_table')
+    read = lambda f: open(os.path.join(here, f), encoding='utf-8').read()  # noqa: E731
+    return st.components.v2.component('stealth_review_table', html='<div class="rt"></div>',
+                                      css=read('table.css'), js=read('table.js'))
+
+
+def step3():
+    need_file()
+    c, checks, _ = run_pipeline(*ss.file, mapping_items())
+    c = c.join(csi_for(*ss.file, mapping_items(), csi_key()))
+    key = rules_key()
+    if key is not None:  # until ATC's land managers and rules are loaded, the comments keep the old NJ-MA table's
+        c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(rules_for(*ss.file, mapping_items(), key))
+    d = decisions(c)
+    vis = d[d.hidden.eq(0)]
+    counts = d.tab.value_counts()
+    corrections = d[d.comment_id.isin(ss.session_ids) & d.stealth.ne(d.rule_says)]
+
+    st.markdown(look.step_label(3, ss.file[1]), unsafe_allow_html=True)
+    st.header('🔦 Review flagged comments')
+    st.write("Untick any comment that isn't really about a stealth site. On the \"Not flagged\" tab, tick any the "
+             'rules missed. Your changes go into the hide list and teach the classifier.')
+    m = [c.container(border=True, key=f'card_{k}') for c, k in zip(st.columns(4), ['flag', 'look', 'not', 'mine'])]
+    n_flag = int(counts.get('Flagged', 0))
+    m[0].metric('🔥 Flagged as stealth', f'{n_flag:,}', help='Comments the rules flag as pointing to an unsanctioned site.')
+    m[0].caption(f'{n_flag / max(len(vis), 1):.1%} of comments')
+    m[1].metric('👀 Needs a look', f'{int(counts.get("Needs a look", 0)):,}')
+    m[1].caption('Tagged camping, no clear spot')
+    m[2].metric('🌲 Not flagged', f'{int(counts.get("Not flagged", 0)):,}')
+    m[2].caption('Includes official-site mentions')
+    m[3].metric('✏️ Your corrections', len(corrections))
+    m[3].caption('Not saved yet' if not ss.saved else 'Saved')
+
+    # filters narrow the tabs, the table and the map; the metrics above and the hide list below stay whole
+    keep, filtered = draw_filters(d)
+    shown = keep(d)
+    fcounts = shown.tab.value_counts()
+
+    st.segmented_control('Tab', TABS, key='tab', label_visibility='collapsed',
+                         format_func=lambda t: f'{look.TAB_ICON[t]} {t} · {int(fcounts.get(t, 0)):,}')
+    # the Table/Map switch sits at the end of the search row, not beside the tabs: at 1280 wide with the 300px sidebar
+    # the tabs take 692px of an 868px column and the switch needs 185 (measured 2026-12-10)
+    with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center'):
+        search = st.text_input('Search comments', placeholder='Search comment or waypoint',
+                               label_visibility='collapsed', width=300)
+        st.segmented_control('View', ['Table', 'Map'], key='view', label_visibility='collapsed',
+                             format_func=lambda v: f'{look.VIEW_ICON[v]} {v}')
+    tab = ss.tab or 'Flagged'
+    n_tab = int(counts.get(tab, 0))
+    rows = shown[shown.tab.eq(tab)]
+    if search:
+        s = search.lower()
+        rows = rows[rows.text.str.lower().str.contains(s, regex=False, na=False)
+                    | rows.waypoint.str.lower().str.contains(s, regex=False, na=False)]
+    if ss.focus:
+        a_, b_, wp = ss.focus
+        rows = rows[rows.est_mile.between(a_, b_)]
+        x, y = st.columns([6, 1])
+        x.info(f'Showing the {len(rows)} comment{"s" if len(rows) != 1 else ""} near **{wp}** '
+               f'(mile {a_}–{b_}) from the map.')
+        y.button('Show all', on_click=lambda: ss.update(focus=None))
+
+    if (ss.view or 'Table') == 'Map':
+        draw_map(rows, shown, tab)
+    else:
+        draw_table(rows, tab, search, n_tab, filtered or bool(search) or bool(ss.focus))
+
+    unticked = int((vis.rule_says & ~vis.stealth).sum())
+    added = int((~vis.rule_says & vis.stealth).sum())
+    hide = vis[vis.stealth]
+    bar = st.container(key='bar')
+    a, btns = bar.columns([1.1, 2], vertical_alignment='center')
+    x = y = z = btns.container(horizontal=True, horizontal_alignment='right', gap='small')  # one row, three buttons
+    a.markdown(f'#### 🧹 {len(hide):,} comments to pack out')
+    a.caption(f'{n_flag} flagged − {unticked} you unticked + {added} you added' +
+              (' · filters do not narrow this list' if filtered else ''))
+    cols_out = ['comment_id', 'waypoint', 'mile', 'est_mile', 'category', 'date', 'score', 'text', 'group',
+                'classification', 'why', 'confidence', 'matched_terms', 'camping_rule', 'land_unit', 'land_manager',
+                'club', 'rule_says', 'stealth', 'hidden']
+    x.download_button('Download all results', data=d[cols_out].to_csv(index=False).encode(), width='content',
+                      file_name=f'stealth_results_{dt.date.today()}.csv', icon='📦')
+
+    def save():
+        A.save_labels(ss.labels)
+        ss.saved = True
+
+    def packed_out(n):
+        # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
+        # run then reproduces the same list instead of losing the corrections when the browser tab closes.
+        if not ss.saved:
+            save()
+        ss.packed = (ss.file[1], n)
+        st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
+
+    done = ss.get('packed') is not None and ss.packed[0] == ss.file[1]
+    n_c = len(corrections)
+    y.button('Corrections saved' if ss.saved and n_c else f'Save {n_c} correction{"" if n_c == 1 else "s"}',
+             icon='💾', on_click=save, width='content', disabled=ss.saved)
+    z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
+                      args=(len(hide),),
+                      data=hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
+                                 'camping_rule', 'land_unit']].to_csv(index=False).encode(),
+                      type='secondary' if done else 'primary', width='content',
+                      file_name=f'hide_list_{dt.date.today()}.csv')
+
+    if done:
+        st.success(f'🧹 Hide list downloaded: {ss.packed[1]:,} comments, and your corrections are saved. Next, see '
+                   'how the rules did against them and what changes.')
+    else:
+        st.caption('Download the hide list when you are done reviewing; your corrections are saved with it. '
+                   'Then go on to step 4.')
+    nav = st.container(horizontal=True, horizontal_alignment='distribute')
+    nav.button('Back to data checks', on_click=go, args=(2,), width='content')
+    nav.button('Next: improve the classifier', icon='🪓', on_click=go, args=(4,), width='content',
+               type='primary' if done else 'secondary')
+
+
+FILTERS = [('Confidence', 'confidence'), ('State', 'state'), ('Camping rule', 'camping_rule'), ('Club', 'club'),
+           ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band')]
+PILLS = {'confidence', 'camping_rule', 'csi_band'}  # few options each, so they show as buttons; the rest dropdowns
+CSI_PILL = {'poor': f'🟥 Poor (CSI ≤ {csi.POOR_MAX})', 'middle': f'Middle ({csi.POOR_MAX + 1}–{csi.GOOD_MIN - 1})',
+            'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No site within {csi.WINDOW_MI} mi'}
+SHOW = {'camping_rule': look.rule, 'csi_band': CSI_PILL.get}  # a rule pill wears the table chip's icon
+NONE = '(none)'
+# pill order: confidence high to low; states south to north; camping rules strictest first
+ORDER = {'High': 0, 'Medium': 1, 'Low': 2, 'PA': 0, 'NJ': 1, 'NY': 2, 'CT': 3, 'MA': 4,
+         'No dispersed camping': 0, 'Allowed with conditions': 1, 'Rule not confirmed': 2, 'No trail mile': 3,
+         'poor': 0, 'middle': 1, 'good': 2, 'none': 3}
+
+
+def as_option(col):
+    """A filter column as the strings the filters offer: a missing or blank value is "(none)"."""
+    return col.astype(object).where(col.notna(), '').astype(str).replace('', NONE)
+
+
+def clear_filters():
+    # the two ranges are set back to their full extent, not dropped from session state: a dropped key resets the
+    # value Python reads but leaves the slider drawn where it was, and its next touch would send the old range back
+    # (seen in the browser on 2026-12-10)
+    for _, k in FILTERS:
+        ss[f'f_{k}'] = []
+    ss.update(ss.get('filter_full_ranges', {}))
+
+
+def draw_filters(d):
+    """Filters over the whole export, in a box above the tabs. Returns (keep, active): keep(rows) applies them."""
+    picked = {}
+    box = st.container(border=True, key='card_filters')
+    # Confidence and Camping rule are pills, State, Club and Land manager dropdowns (owner's choice, 2026-12-10): a
+    # whole-A.T. export brings 14 states and 30 clubs, too many for pills. Three rows, because at 1280 wide with the
+    # 300px sidebar the panel holds 852px (measured 2026-12-10) and the four camping-rule pills need 708px of it.
+    r1 = box.columns([1.8, 2.2, 2.75], vertical_alignment='bottom')
+    r2 = box.columns([5.6, 1.0], vertical_alignment='bottom')
+    r3 = box.columns([1.4, 2.3, 1.8], vertical_alignment='bottom')
+    r4 = box.columns([5.6, 1.0], vertical_alignment='bottom')  # the CSI bands: four pills, about 560px
+    for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0]]):
+        if k not in d.columns:
+            continue
+        opts = sorted(as_option(d[k]).unique(), key=lambda v: (v == NONE, ORDER.get(v, 9), v))
+        if k in PILLS:
+            picked[k] = col.pills(label, opts, selection_mode='multi', key=f'f_{k}', format_func=SHOW.get(k, str)) or []
+        else:
+            picked[k] = col.multiselect(label, opts, key=f'f_{k}', placeholder='All')
+
+    # trail mile: est_mile, the FarOut 2026 scale the table and the map show, over the whole trail, Springer to
+    # Katahdin (the owner's request, 2026-12-10: "Allow the entire trail"), not just the export's own stretch. A
+    # narrowed range leaves out the comments with no trail mile (799 in the sample export), since nothing places
+    # them inside it.
+    miles = d.est_mile.dropna()
+    m_lo, m_hi = 0.0, float(np.ceil(10 * max(trail_end_mile(), miles.max() if len(miles) else 0.0)) / 10)
+    span = (m_lo, m_hi)
+    if m_hi > m_lo:
+        span = r1[2].slider('Trail mile', m_lo, m_hi, (m_lo, m_hi), step=0.1, format='%.1f',
+                            key=f'f_miles_{ss.file[1]}',
+                            help='FarOut 2026 miles, as the table shows them. Narrowing the range leaves out the '
+                                 'comments that have no trail mile.')
+    by_mile = span[0] > m_lo or span[1] < m_hi
+
+    lo, hi = d.date.min().date(), d.date.max().date()
+    dates = r3[2].date_input('Date written', value=(lo, hi), min_value=lo, max_value=hi, format='MM/DD/YYYY',
+                             key=f'f_dates_{ss.file[1]}')
+    # while a range is half-picked the widget returns one date: keep the full range until the second click
+    a, b = (dates[0], dates[1]) if isinstance(dates, (tuple, list)) and len(dates) == 2 else (lo, hi)
+    by_date = a > lo or b < hi
+    active = by_date or by_mile or any(picked.values())
+    ss.filter_full_ranges = {f'f_dates_{ss.file[1]}': (lo, hi)} | (
+        {f'f_miles_{ss.file[1]}': (m_lo, m_hi)} if m_hi > m_lo else {})  # what Clear filters puts back
+    r2[1].button('Clear filters', on_click=clear_filters, width='stretch', disabled=not active)
+
+    def keep(rows):
+        m = pd.Series(True, index=rows.index)
+        for k, v in picked.items():
+            if v:
+                m &= as_option(rows[k]).isin(v)
+        if by_mile:
+            m &= rows.est_mile.between(*span)  # inclusive at both ends; a missing mile is never between
+        if by_date:
+            m &= (rows.date >= pd.Timestamp(a)) & (rows.date < pd.Timestamp(b) + pd.Timedelta(days=1))
+        return rows[m]
+    return keep, active
+
+
+PAGE_ROWS = 50  # comments per page of the review table; the 8,814-row "Not flagged" tab pages through
+SORTS = {'mile': ['est_mile', 'date'], 'date': ['date', 'est_mile']}  # the table's two sorts, each with a tie-break
+RULE_KIND = {'No dispersed camping': 'prohibited', 'Allowed with conditions': 'allowed'}
+ss.setdefault('hl', True)
+
+
+def nice_date(v):
+    d = pd.to_datetime(v, errors='coerce')
+    return '' if pd.isna(d) else f'{d:%b} {d.day}, {d.year}'  # not '%-d': Windows' strftime refuses it
+
+
+def text_or_blank(v):
+    return '' if A.is_missing(v) else str(v).strip()
+
+
+def table_rows(order, hl):
+    """One dict per comment, the way review_table/table.js draws it."""
+    fixed = order.comment_id.isin(ss.session_ids) & order.stealth.ne(order.rule_says)  # as "Your corrections" counts
+    out = []
+    for r, mine in zip(order.itertuples(index=False), fixed):
+        text = text_or_blank(r.text)
+        rule = text_or_blank(r.camping_rule)
+        out.append(dict(
+            id=str(r.comment_id), stealth=bool(r.stealth), fixed=bool(mine),
+            note=('You marked: stealth · missed' if r.stealth else 'You marked: not stealth · false positive') if mine else '',
+            text=text, spans=classifier.highlight_spans(text, r.matched_terms, r.offset_text) if hl else [],
+            date=nice_date(r.date), mile=f'{r.est_mile:.1f}' if pd.notna(r.est_mile) else '',
+            wp=look.waypoint(text_or_blank(getattr(r, 'wtype', '')), text_or_blank(r.waypoint)),
+            sub=' · '.join(x for x in (text_or_blank(r.state), text_or_blank(r.club)) if x),
+            rule=look.rule(rule), rule_kind=RULE_KIND.get(rule, 'unknown'),
+            unit=text_or_blank(r.land_unit) or text_or_blank(r.land_manager),
+            why=text_or_blank(r.why), conf=text_or_blank(r.confidence), csi=csi_line(r)))
+    return out
+
+
+def csi_line(r):
+    """The CSI line under a comment's waypoint, {band, score, text}, or None when the comment has no mile."""
+    if not hasattr(r, 'csi_band') or pd.isna(r.est_mile):
+        return None
+    both = ' · looked both ways' if getattr(r, 'csi_both_ways', False) else ''
+    if r.csi_n == 0:
+        far = f' · nearest {r.csi_far_mi:.2f} mi' if pd.notna(r.csi_far_mi) else ''
+        return {'band': 'none', 'score': '', 'text': f'No CSI site within {csi.WINDOW_MI} mi{far}{both}'}
+    score = f'CSI {r.csi_low:.0f} · {r.csi_band}'
+    if r.csi_n == 1:
+        return {'band': r.csi_band, 'score': score,
+                'text': f'Near {r.csi_name} ({r.csi_kind}) · {r.csi_dist_mi:.2f} mi{both}'}
+    return {'band': r.csi_band, 'score': score,
+            'text': f'{r.csi_n} CSI sites within {csi.WINDOW_MI} mi · nearest {r.csi_name} ({r.csi_kind}), '
+                    f'{r.csi_dist_mi:.2f} mi{both}'}
+
+
+def draw_table(rows, tab, search, n_tab, narrowed):
+    if rows.empty:
+        st.info('Nothing here.' + (' The filters, search or map selection may be hiding comments.' if narrowed else ''))
+        return
+    hl = st.toggle('Highlight the matched words', key='hl',
+                   help='Highlights what the rules matched inside each comment: the camping words and any distance.')
+    # sorted by trail mile, low to high, until a sort button says otherwise; "Not flagged" starts in the file's own
+    # order. A comment with no mile (or no date) goes last either way. The sort is the whole tab's, done before the
+    # tab is cut into pages; the tie-break (date under mile, mile under date) always runs low to high.
+    skey, pkey = f'sort_{tab}', f'page_{tab}'
+    sort = ss.get(skey, None if tab == 'Not flagged' else {'key': 'mile', 'dir': 'asc'})
+    order = rows if sort is None else rows.sort_values(SORTS[sort['key']], ascending=[sort['dir'] == 'asc', True],
+                                                        na_position='last')
+    pages = -(-len(order) // PAGE_ROWS)
+    page = min(max(1, int(ss.get(pkey, 1))), pages)
+    part = order.iloc[(page - 1) * PAGE_ROWS: page * PAGE_ROWS]
+    res = review_table()(key=f'rt_{tab}', on_toggle_change=lambda: None, on_page_change=lambda: None,
+                         on_sort_change=lambda: None, data=dict(
+                             rows=table_rows(part, hl), hl=hl, page=page, pages=pages, total=len(order),
+                             first=(page - 1) * PAGE_ROWS + 1, sort=sort))
+    ev = res.toggle
+    if ev:  # rerun only when the answer really changes, so a repeated event can never loop
+        pick = part[part.comment_id.astype(str).eq(str(ev.get('id'))) & part.stealth.ne(bool(ev.get('value')))]
+        if len(pick):
+            set_label(pick, bool(ev.get('value')))
+            st.rerun()
+    if res.page and int(res.page) != page:
+        ss[pkey] = int(res.page)
+        st.rerun()
+    new = res.sort
+    if (isinstance(new, dict) and new.get('key') in SORTS and new.get('dir') in ('asc', 'desc')
+            and new != sort):  # a new order starts again at page 1
+        ss[skey], ss[pkey] = {'key': new['key'], 'dir': new['dir']}, 1
+        st.rerun()
+    st.caption((f'{len(order):,} of {n_tab:,} comments on this tab. ' if len(order) != n_tab else '') +
+               'Hover a comment to read all of it; click it to open it in place.')
+
+
+# ------------------------------------------------------------------ map (step 3b)
+
+# An empty MapLibre style: Streamlit swaps map_style=None for its own Carto basemap, and this is the
+# way to draw no basemap at all, so the browser asks no tile server about the area on screen.
+NO_BASEMAP = 'data:application/json;charset=utf-8,' + urllib.parse.quote(json.dumps(
+    {'version': 8, 'sources': {}, 'layers': [{'id': 'bg', 'type': 'background', 'paint': {'background-color': '#f7f6f2'}}]}))
+CLUSTER_MI = 4
+STATE_LABELS = [('NJ', -74.83, 41.02), ('NY', -74.25, 41.75), ('CT', -73.05, 41.75), ('MA', -73.0, 42.3)]
+CLUB_COLOR = {'AMC-DV': [120, 90, 170, 90], 'NYNJTC': [60, 90, 160, 90], 'AMC-CT': [40, 150, 160, 90],
+              'AMC-WMA': [150, 110, 60, 90]}
+CLUB_SHORT = {'NYNJTC': 'NYNJTC', 'AMC-CT': 'AMC Connecticut', 'AMC-WMA': 'AMC Berkshire', 'AMC-DV': 'AMC Del. Valley'}
+
+
+def draw_map(rows, d, tab):
+    ref = reference()
+    a, b = st.columns([4, 1])
+    with b:
+        st.markdown('**Layers**')
+        layers_on = [k for k, on in [('Flagged comments', True), ('Camping rules', True),
+                                     ('Official shelters & campsites', True), ('Club sections', False)]
+                     if st.checkbox(k if k != 'Flagged comments' else f'{tab} comments', value=on, key=f'layer_{k}')]
+        basemap = st.toggle('Background map', value=False,
+                            help='Off by default: with it on, your browser asks Carto for map tiles of the area '
+                                 'you are looking at.')
+    pts = rows[rows.lon.notna()].copy()
+    layers = []
+    tr = trail_rules(rules_key()) if rules_key() is not None else None
+    if tr is None:
+        st.info("ATC's land managers and camping rules are not loaded yet (see DATA in the sidebar), so there is no "
+                'map to draw.')
+        return
+    lo, hi = map_range(rows, ref)
+    # trail, always: the plain line under everything, over the comments' stretch with 3 miles either side
+    trail = [{'path': tr.route.substring_ll(lo, hi)}]
+    layers.append(pdk.Layer('PathLayer', trail, id='trail', get_path='path', get_color=[120, 120, 120],
+                            width_min_pixels=2, joint_rounded=True, cap_rounded=True))
+    states, labels = map_states(trail[0]['path'])
+    layers.append(pdk.Layer('GeoJsonLayer', states, id='states', stroked=True, filled=False,
+                            get_line_color=[170, 170, 170], line_width_min_pixels=1))
+    layers.append(pdk.Layer('TextLayer', labels, id='state_labels', get_position='p', get_text='t', get_size=13,
+                            get_color=[110, 110, 110], font_weight=600))
+    if 'Club sections' in layers_on:
+        # OurHike publishes clubs as mile ranges on the trail, not polygons: drawn as a wide band under
+        # the rule lines, one colour per club; runs OurHike leaves unattributed get no band
+        clubs = [{'path': tr.route.substring_ll(max(a, lo), min(b, hi)), 'club': acr, 'label': name,
+                  'line2': 'Maintaining club (OurHike club sections)',
+                  'line3': 'mile {:.1f}–{:.1f}'.format(*ref.scale.to_farout([max(a, lo), min(b, hi)])),
+                  'color': CLUB_COLOR.get(acr, [60, 90, 160, 90])}
+                 for a, b, acr, name in tr.clubs if b > lo and a < hi]
+        layers.append(pdk.Layer('PathLayer', clubs, id='clubs', get_path='path', get_color='color',
+                                width_min_pixels=14, joint_rounded=True, cap_rounded=True, pickable=True))
+    if 'Camping rules' in layers_on:
+        segs = [{'path': tr.route.substring_ll(s['start'], s['end']), 'color': A.RULE_COLOR[s['rule']],
+                 'label': A.RULE_LABEL[s['rule']], 'line2': s['land_unit'] or s['land_manager'],
+                 'line3': 'mile {:.1f}–{:.1f}'.format(*ref.scale.to_farout([s['start'], s['end']]))}
+                for s in tr.stretches(lo, hi)]
+        # rounded joints: a switchback narrower than a pixel otherwise draws as a mitre spike
+        layers.append(pdk.Layer('PathLayer', segs, id='rules', get_path='path', get_color='color',
+                                width_min_pixels=5, joint_rounded=True, cap_rounded=True, pickable=True))
+    if 'Official shelters & campsites' in layers_on:
+        sites = ref.sites[ref.sites.lon.notna()].assign(
+            label=lambda s: s.name, line2=lambda s: np.where(s.kind.eq('shelter'), '🛖 Official shelter', '⛺ Official campsite'),
+            line3=lambda s: 'mile ' + s.mile.round(1).astype(str), icon=lambda s: s.kind.map(look.marker))
+        # sizeUnits is left at its default, pixels: pydeck turns a 'pixels' string into an expression
+        layers.append(pdk.Layer('IconLayer', sites[['lon', 'lat', 'label', 'line2', 'line3', 'icon']], id='sites',
+                                get_position=['lon', 'lat'], get_icon='icon', get_size=17, pickable=True))
+    clusters = pd.DataFrame()
+    if 'Flagged comments' in layers_on and len(pts):
+        # @unvalidated: 4 mi bins keep circles from piling up at the whole-trail zoom; picked by eye
+        pts['bin'] = (pts.est_mile // CLUSTER_MI).astype(int)
+        g = pts.groupby('bin')
+        clusters = pd.DataFrame({
+            'n': g.size(), 'lon': g.lon.median(), 'lat': g.lat.median(), 'mile': g.est_mile.median().round(1),
+            'a': g.est_mile.min().round(1), 'b': g.est_mile.max().round(1),
+            'waypoint': g.waypoint.agg(lambda s: s.mode().iloc[0]),
+            'text': g.text.first().str.slice(0, 160), 'rule': g.rule.agg(lambda s: s.mode().iloc[0] if s.notna().any() else 'unknown'),
+            'unit': g.land_unit.agg(lambda s: s.mode().iloc[0] if s.notna().any() else ''),
+            'club': g.club.agg(lambda s: s.mode().iloc[0] if s.notna().any() else '')}).reset_index()
+        clusters['color'] = clusters.rule.map(A.RULE_COLOR).apply(lambda c: c if isinstance(c, list) else A.RULE_COLOR['unknown'])
+        clusters['rule_label'] = A.lookup(clusters.rule, A.RULE_LABEL, 'Rule not confirmed')
+        clusters['count'] = clusters.n.astype(str)
+        clusters['radius'] = 500 * np.sqrt(clusters.n)  # metres; clamped to 9–26 px below
+        clusters['label'] = look.TAB_ICON.get(tab, '') + ' ' + clusters.n.astype(str) + ' ' + tab.lower() + ' near ' + clusters.waypoint
+        clusters['line2'] = clusters.rule_label.map(look.rule) + ' · ' + clusters.unit
+        clusters['line3'] = '“' + clusters.text.map(html.escape) + '”'
+        layers.append(pdk.Layer('ScatterplotLayer', clusters, id='clusters', get_position=['lon', 'lat'],
+                                get_fill_color='color', get_line_color=[255, 255, 255], stroked=True,
+                                line_width_min_pixels=2, get_radius='radius', radius_min_pixels=9, radius_max_pixels=26,
+                                pickable=True))
+        layers.append(pdk.Layer('TextLayer', clusters, id='counts', get_position=['lon', 'lat'], get_text='count',
+                                get_size=12, get_color=[255, 255, 255], font_weight=700))
+    tooltip = {'html': '<b>{label}</b><br/>{line2}<br/>{line3}',
+               'style': {'fontSize': '12px', 'maxWidth': '320px'}}
+    deck = pdk.Deck(layers=layers, initial_view_state=map_view(trail[0]['path']),
+                    map_provider='carto', map_style='light' if basemap else NO_BASEMAP,
+                    tooltip=tooltip)
+    with a:
+        ev = st.pydeck_chart(deck, height=560, on_select='rerun', selection_mode='single-object',
+                             key=f'map_{tab}', width='stretch')
+    picked = (ev.selection.get('objects', {}) or {}).get('clusters') if ev and ev.selection else None
+    with b:
+        if picked:
+            p = picked[0]
+            with st.container(border=True):
+                st.markdown(f'**{look.TAB_ICON.get(tab, "")} {p["n"]} {tab.lower()} near {p["waypoint"]}**')
+                st.caption(f'mile {p["a"]}–{p["b"]} · “{p["text"]}”')
+                st.markdown(f'**{look.rule(p["rule_label"])}**  \n{p["unit"]}  \n🥾 {p["club"]} · mile {p["mile"]}')
+                st.button(f'Review these {p["n"]} in the table →', on_click=lambda q=p:
+                          ss.update(focus=(q['a'], q['b'], q['waypoint']), view='Table'))
+        else:
+            st.caption('🔥 Click a fire ring to see its comments.')
+        legend = ''.join(f'<div><span style="display:inline-block;width:18px;height:4px;background:rgb{tuple(c)};'
+                         f'margin-right:6px;vertical-align:middle"></span>{A.RULE_LABEL[k] if k != "unknown" else "Rule not confirmed"}</div>'
+                         for k, c in A.RULE_COLOR.items())
+        legend = legend.replace('No dispersed camping', 'Dispersed camping prohibited')
+        legend += (f'<div>{look.img(look.SHELTER)}Official shelter</div>'
+                   f'<div>{look.img(look.CAMPSITE)}Official campsite</div>')
+        st.markdown(f'<div style="font-size:0.8rem;line-height:1.7">{legend}</div>', unsafe_allow_html=True)
+    strip(pts, tab, tr, lo, hi)
+
+
+TRAIL_END_OURHIKE = 2197.9  # OurHike's mile axis ends here (release 2026-11-04-2, measured 2026-12-10); only used
+                            # until ATC's land managers are loaded, when the downloaded trail says where it ends
+
+
+def trail_end_mile():
+    """Katahdin on the FarOut 2026 scale the table shows: the end of OurHike's downloaded trail, through the export's
+    mile scale."""
+    key = rules_key()
+    end = float(trail_rules(key).miles[-1]) + 0.1 if key is not None else TRAIL_END_OURHIKE
+    return float(reference().scale.to_farout([end])[0])
+
+
+def map_range(rows, ref, pad=3.0):
+    """The OurHike miles the map and strip cover: the comments' own stretch, with `pad` miles either side."""
+    est = pd.to_numeric(rows.est_mile, errors='coerce').dropna()
+    if est.empty:
+        est = pd.to_numeric(run_pipeline(*ss.file, mapping_items())[0].est_mile, errors='coerce').dropna()
+    oh = ref.scale.to_raw(est.to_numpy(float))
+    return float(np.min(oh)) - pad, float(np.max(oh)) + pad
+
+
+def map_states(path):
+    """The Census state outlines (saved with ATC's land managers) that the drawn trail touches, and a label for each."""
+    from shapely.geometry import LineString, shape
+    lands = (ss.get('data_status') or {}).get('atlands')
+    f = os.path.join(lands.path, 'states.geojson') if lands and lands.usable else None
+    fc = json.load(open(f)) if f and os.path.exists(f) else reference().states
+    line = LineString(path)
+    keep = [x for x in fc['features'] if shape(x['geometry']).buffer(0.05).intersects(line)]
+    labels = []
+    for x in keep:
+        g = shape(x['geometry'])
+        part = g.intersection(line.buffer(0.3))  # label each state where the trail runs through it
+        p = (part if not part.is_empty else g).representative_point()
+        labels.append({'t': x['properties']['STUSAB'], 'p': [p.x, p.y]})
+    return {'type': 'FeatureCollection', 'features': keep}, labels
+
+
+def map_view(path):
+    """Centre and zoom that fit the drawn trail: zoom 7.3 fits the NJ-MA sample's 2.5 degrees, as the fixed view did."""
+    xs, ys = [p[0] for p in path], [p[1] for p in path]
+    span = max(max(xs) - min(xs), (max(ys) - min(ys)) * 1.3, 0.05)
+    return pdk.ViewState(longitude=(min(xs) + max(xs)) / 2, latitude=(min(ys) + max(ys)) / 2,
+                         zoom=float(np.clip(np.log2(360 / span) - 0.05, 4, 12)))
+
+
+def strip(pts, tab, tr, lo_oh, hi_oh):
+    ref = reference()
+    runs_ = tr.stretches(lo_oh, hi_oh)
+    s = pd.DataFrame(runs_)
+    s['mile_start'], s['mile_end'] = ref.scale.to_farout(s.start.to_numpy()), ref.scale.to_farout(s.end.to_numpy())
+    s['rule'] = s.rule.map(A.RULE_LABEL)
+    lo, hi = float(s.mile_start.min()), float(s.mile_end.max())
+    inside = pts[pts.rule.eq('prohibited')]
+    st.markdown(f'**Along the trail, mile {lo:.0f} – {hi:.0f}** · {len(inside)} of {len(pts)} '
+                f'{tab.lower()} comments are in no-camping stretches')
+    dom = ['No dispersed camping', 'Allowed with conditions', 'Rule not confirmed']
+    rng = [f'rgb{tuple(A.RULE_COLOR[k])}' for k in ('prohibited', 'allowed with conditions', 'unknown')]  # same order as dom
+    x = alt.X('mile_start:Q', scale=alt.Scale(domain=[lo, hi]), title=None)
+    bars = alt.Chart(s).mark_bar(height=14).encode(
+        x=x, x2='mile_end:Q', color=alt.Color('rule:N', scale=alt.Scale(domain=dom, range=rng), legend=None),
+        tooltip=['mile_start', 'mile_end', 'rule', 'land_unit', 'land_manager'])
+    ticks = alt.Chart(pts.assign(y=0)).mark_tick(color='black', thickness=1, size=22).encode(
+        x=alt.X('est_mile:Q', scale=alt.Scale(domain=[lo, hi])), tooltip=['waypoint', 'est_mile', 'camping_rule'])
+    st.altair_chart((bars + ticks).properties(height=40), width='stretch')
+    runs = pd.DataFrame([{'a': float(ref.scale.to_farout([max(a, lo_oh)])[0]), 'b': float(ref.scale.to_farout([min(b, hi_oh)])[0]),
+                          'club': acr} for a, b, acr, _ in tr.clubs if b > lo_oh and a < hi_oh])
+    runs['name'] = [CLUB_SHORT.get(c, c) for c in runs.club]
+    runs['mid'] = (runs.a + runs.b) / 2
+    cb = alt.Chart(runs).mark_bar(height=16, color='#e8ecf4', stroke='white').encode(
+        x=alt.X('a:Q', scale=alt.Scale(domain=[lo, hi]), title='FarOut 2026 trail mile'), x2='b:Q', tooltip=['name', 'a', 'b'])
+    ct = alt.Chart(runs[runs.b - runs.a > 8]).mark_text(fontSize=11, color='#334').encode(
+        x=alt.X('mid:Q', scale=alt.Scale(domain=[lo, hi])), text='name:N')
+    st.altair_chart((cb + ct).properties(height=46), width='stretch')
+
+
+# ------------------------------------------------------------------ step 4
+
+def step4():
+    need_file()
+    c, _, _ = run_pipeline(*ss.file, mapping_items())
+    ref = reference()
+    st.markdown(look.step_label(4, ss.file[1]), unsafe_allow_html=True)
+    st.header('🪓 Improve the classifier')
+    st.write("Every correction you make is kept as a label. Labeled comments keep your answer from then on, and "
+             "they're the test set the accuracy below is measured on.")
+    use_claude = st.toggle(f"Also score against Claude's reading of {len(ref.claude)} comments (not a reviewer's)", value=False)
+
+    def label_set(include_session=True):
+        lab = ss.labels if include_session else ss.labels[~ss.labels.comment_id.isin(ss.session_ids)]
+        parts = [ref.atc_hidden.assign(src='ATC already hid')]
+        if use_claude:
+            parts.append(ref.claude.assign(src="Claude's reading"))
+        parts.append(pd.DataFrame({'comment_id': lab.comment_id, 'label': lab.label, 'text_key': None,
+                                   'src': lab.source}))
+        allp = pd.concat(parts, ignore_index=True)
+        return allp.drop_duplicates('comment_id', keep='last')
+
+    now, before = label_set(True), label_set(False)
+    s_now = evaluate.score(evaluate.attach(c, now)[0])
+    s_before = evaluate.score(evaluate.attach(c, before)[0])
+    pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.0%}'
+    delta = lambda a, b: None if any(isinstance(v, float) and np.isnan(v) for v in (a, b)) or a == b \
+        else f'{(a - b) * 100:+.0f} pts'
+    m = [c.container(border=True, key=f'card_s4_{i}') for i, c in enumerate(st.columns(3))]
+    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']))
+    m[0].caption(f'Precision · was {pct(s_before["precision"])} before this run · '
+                 f'{s_now["tp"]} of {s_now["tp"] + s_now["fp"]} flagged labels')
+    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']))
+    new_miss = s_now['fn'] - s_before['fn']
+    m[1].caption(f'Recall · {new_miss} new misses this run' if new_miss else
+                 f'Recall · {s_now["tp"]} of {s_now["tp"] + s_now["fn"]} stealth labels')
+    by_src = now.src.value_counts()
+    m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{len(ss.session_ids)} this run' if ss.session_ids else None)
+    m[2].caption(' · '.join(f'{v} {k}' for k, v in by_src.items()))
+    if not (ss.labels.source.astype(str).str.contains('hand|uploaded', case=False)).any():
+        st.info('The October set of 80 hand-reviewed labels is not loaded, so the numbers above rest on the 77 rows '
+                "ATC already hid. Upload the hand labels below to score against them too.")
+
+    st.subheader("✏️ This run's corrections")
+    st.caption('What the rules got wrong, and why.')
+    d = decisions(c)
+    corr = d[d.comment_id.isin(ss.session_ids) & d.stealth.ne(d.rule_says)]
+    if corr.empty:
+        st.caption('No corrections yet. Untick or tick comments on step 3.')
+    else:
+        fp = corr[corr.rule_says]
+        st.markdown(f':red-badge[{len(fp)} false positive{"" if len(fp) == 1 else "s"}] '
+                    f':orange-badge[{len(corr) - len(fp)} missed]')
+        st.dataframe(pd.DataFrame({
+            'Correction': np.where(corr.rule_says, 'False positive', 'Missed'),
+            'Comment': corr.text.str.slice(0, 200),
+            'What the rules did': [what_rules_did(r) for r in corr.itertuples()],
+            'Status': 'Overridden'}), hide_index=True, width='stretch')
+    a, b, cc = st.columns(3)
+    with a.container(key='how_a'):
+        st.markdown('**🥾 Right away**')
+        st.caption('A labeled comment keeps your answer in every future run, whatever the rules say.')
+    with b.container(key='how_b'):
+        st.markdown('**🔁 Every run**')
+        st.caption('The rules are re-scored against all labels, so a dip in accuracy shows up here.')
+    with cc.container(key='how_cc'):
+        st.markdown('**🗓️ Periodically**')
+        st.caption('The misses get reviewed and the rules tuned, then a new rule set ships.')
+    bar = st.container(key='bar')
+    t, b = bar.columns([4, 1.4], vertical_alignment='center')
+    t.markdown('#### 📜 Rule set history')
+    t.markdown('- **Oct 2026** first draft: 72% precision → **v2026.12**: 98% precision, 95% recall on 80 hand labels\n'
+                f'- **{classifier.RULESET}** (Dec 10, 2026): adapted to the ATC export. On the 77 rows ATC already hid: '
+                '100% precision, 92% recall. Claude read all 211 flagged comments: about 96% are stealth sites '
+                '(`out/evaluation.md`).')
+    b.download_button('Download labels', data=ss.labels.to_csv(index=False).encode(), width='stretch',
+                      file_name=f'stealth_labels_{dt.date.today()}.csv', icon='🏷️', type='primary')
+    up = st.file_uploader('Upload saved labels', type=['csv'],
+                         help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
+    if up is not None and ss.get('_last_upload') != (up.name, up.size):
+        new, unmatched = A.labels_from_upload(up, c)
+        ss.labels = A.merge_labels(ss.labels, new)
+        ss._last_upload = (up.name, up.size)
+        A.save_labels(ss.labels)
+        st.success(f'Added {len(new):,} labels' + (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
+
+
+def what_rules_did(r):
+    if r.rule_says:
+        words = f'"{r.matched_terms}" matched. ' if r.matched_terms else ''
+        return words + (r.why or r.classification)
+    if not r.camping_related:
+        return 'No rule fired: no camping words the rules know.'
+    return f'Camping words found ("{r.matched_terms}"), but the rules read it as: {r.classification}.'
+
+
+# ------------------------------------------------------------------ camping rules (a reference page)
+
+def rules_table():
+    """The Camping rules page's strip and table (rules_table/table.css and table.js), registered once per server."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules_table')
+    read = lambda f: open(os.path.join(here, f), encoding='utf-8').read()  # noqa: E731
+    return st.components.v2.component('stealth_rules_table', html='<div class="rules"></div>',
+                                      css=read('table.css'), js=read('table.js'))
+
+
+@st.cache_data(show_spinner='Placing ATC\'s camping rules on the trail…')
+def placed_rules(grid_file, grid_mtime, page_file, page_mtime, ruleset_mtime, trail_dir, trail_mtime):
+    """ATC's rows placed on the trail's tenth-miles. Cached on the files' modification times, so a click on this
+    page does not redo the work. Reviewing the rows happens outside the app (the maintainer, 2026-12-10: "We wont
+    use streamlit to manage that"), on the CSV this page downloads; a correction lands in the rules file.
+
+    trail_dir is OurHike's download: its trail line re-places each anchored span end on this year's miles
+    (atc_rules.resolve), and its elevation_profile.json places "No camping above treeline"."""
+    from shapely.geometry import box
+    grid = json.load(open(grid_file))
+    page = atc_rules.parse_page(open(page_file, encoding='utf-8').read()) if page_file else None
+    route = geo.Route.from_ourhike(trail_dir, bbox=box(-180, -90, 180, 90))
+    entries, check = atc_rules.resolve(atc_rules.load_ruleset(), route)
+    miles = [g['mile'] for g in grid]
+    prof = os.path.join(trail_dir, 'elevation_profile.json')
+    elev = atc_rules.elevation_at(miles, json.load(open(prof))) if os.path.exists(prof) else None
+    placed = atc_rules.place(miles, [g['admin'] for g in grid], [g.get('state') for g in grid], entries, page, elev)
+    return placed, entries, page, [g.get('state') for g in grid], check
+
+
+def where_text(e):
+    out = []
+    for r in e['rules'][:1]:
+        if r['kind'] == 'state_default':
+            out.append(f"State default · the {r.get('state', '')} miles no other row covers")
+        elif r['kind'] == 'admin':
+            lim = f", miles {r['from_mile']:.1f}–{r['to_mile']:.1f}" if r.get('from_mile') is not None else ''
+            out.append(f"Manager: {', '.join(r.get('admin') or [])}" + (f" in {r['state']}" if r.get('state') else '') + lim)
+        else:
+            out.append(f"Landmarks: {r.get('from_landmark') or '?'} → {r.get('to_landmark') or '?'}")
+    subs = e['rules'][1:]
+    high = [r for r in subs if r['kind'] == 'elevation']
+    for r in high:
+        out.append(f"above {r['min_ft']:,} ft (treeline): {atc_rules.LABEL[r['category']]}")
+    subs = [r for r in subs if r['kind'] != 'elevation']
+    if subs:
+        kinds = {atc_rules.LABEL[r['category']] for r in subs}
+        out.append(f"+ {len(subs)} sub-area{'s' * (len(subs) != 1)} ({', '.join(sorted(kinds))})")
+    if any(r.get('ruling') for r in e['rules']):
+        out.append('maintainer ruling')
+    return ' · '.join(out)
+
+
+def state_ticks(miles, states, min_run=5.0):
+    """Where each state's first stretch of at least `min_run` miles starts, for the strip's labels (the trail
+    touches WV at mile 644 on Peters Mountain long before Harpers Ferry; a touch is not where WV starts)."""
+    ticks, seen, start = [], set(), 0
+    for i in range(1, len(states) + 1):
+        if i == len(states) or states[i] != states[start]:
+            st_ = states[start]
+            if st_ and st_ not in seen and miles[i - 1] - miles[start] >= min_run:
+                ticks.append((st_, float(miles[start])))
+                seen.add(st_)
+            start = i
+    return ticks
+
+
+def page_rules():
+    st.markdown('<p class="step-label">CAMPING RULES</p>', unsafe_allow_html=True)
+    st.header('📜 What each stretch of the A.T. allows')
+    data = ss.get('data_status') or {}
+    lands, regs_ = data.get('atlands'), data.get('regs')
+    if not (lands and lands.usable):
+        st.info("ATC's land managers are not loaded yet (see DATA in the sidebar), so the rows cannot be placed on "
+                'the trail.')
+        return
+    if not os.path.exists(atc_rules.RULESET):
+        st.error('research/atc_camping_rules.json is missing: no row has been placed.')
+        return
+    grid_file = os.path.join(lands.path, 'per_mile.json')
+    page_file = os.path.join(regs_.path, 'page.html') if regs_ and regs_.usable else None
+    trail = data.get('ourhike')
+    if not (trail and trail.usable):
+        st.info("OurHike's trail is not loaded yet (see DATA in the sidebar), so the rows cannot be placed.")
+        return
+    trails_file = os.path.join(trail.path, 'trails.geojson')
+    placed, entries, page, states, check = placed_rules(
+        grid_file, os.path.getmtime(grid_file), page_file, os.path.getmtime(page_file) if page_file else 0,
+        os.path.getmtime(atc_rules.RULESET), str(trail.path), os.path.getmtime(trails_file))
+    if check:
+        st.warning(f'The trail has moved near {len(check)} span end(s) since the rules were placed, so check '
+                   'these rows: ' + '; '.join(f"{c['area']} ({c['end']}, {c['moved_m']} m off the trail now)"
+                                              for c in check))
+    live = {f"{r['table']}#{r['row']}": r for r in page or []}
+    st.write(f"{len(entries)} rows from ATC's camping-regulations page, each placed on OurHike's trail miles. Where "
+             'rows overlap, the most restrictive wins, as the page itself asks. To review the rows, download them '
+             'as a CSV.')
+
+    miles = placed.miles
+    rows = []
+    for e in entries:
+        k = atc_rules.row_key(e)
+        secs = atc_rules.sections(miles, [k in m for m in placed.matched])
+        total = sum(b - a for a, b in secs)
+        cat = e['rules'][0]['category'] if e['rules'] else 'unknown'
+        rows.append({
+            'key': k, 'table': e['table'], 'area': e['area'], 'where': where_text(e), 'rule': cat,
+            'changed': k in placed.changed,
+            'sections': [[round(a, 1), round(b, 1)] for a, b in secs],
+            'miles': (f'{secs[0][0]:.1f} – {secs[-1][1]:.1f}' if secs else '—'),
+            'miles_sub': (f'{total:.1f} mi' if len(secs) == 1 else f'{len(secs)} stretches · {total:.1f} mi' if secs
+                          else 'not on the trail'),
+            'state': ' · '.join(dict.fromkeys(s for s, keep in zip(states, [k in m for m in placed.matched]) if keep
+                                              and s)) or '',
+            'words': live.get(k, {}).get('camping', ''),
+            'start': secs[0][0] if secs else 1e9})
+    rows.sort(key=lambda r: r['start'])
+
+    c1, c2 = st.columns([2, 1.4], vertical_alignment='bottom')
+    tables = sorted({r['table'] for r in rows}, key=lambda t: min(r['start'] for r in rows if r['table'] == t))
+    pick_t = c1.selectbox('Table on ATC\'s page', ['All'] + tables, key='rules_table_f')
+    shown = [r for r in rows if pick_t == 'All' or r['table'] == pick_t]
+    out = pd.DataFrame([{'table': r['table'], 'area': r['area'], 'states': r['state'], 'first_mile': r['sections'][0][0]
+                         if r['sections'] else None, 'last_mile': r['sections'][-1][1] if r['sections'] else None,
+                         'stretches': ' ; '.join(f'{a:.1f}-{b:.1f}' for a, b in r['sections']),
+                         'where_it_applies': r['where'], 'rule': atc_rules.LABEL[r['rule']], 'atc_words': r['words'],
+                         'atc_reworded_since_placed': r['changed']} for r in rows])
+    c2.download_button('⬇ Download as CSV', out.to_csv(index=False).encode(), 'atc_camping_rules.csv', 'text/csv',
+                       width='stretch')
+
+    picked = ss.get('rule_pick')
+    for r in shown:
+        r['picked'] = r['key'] == picked
+    segs, start = [], 0
+    for i in range(1, len(miles) + 1):
+        if i == len(miles) or placed.category[i] != placed.category[start]:
+            segs.append([float(miles[start]), float(miles[i - 1]) + 0.1, placed.category[start]])
+            start = i
+    pick_secs = next((r['sections'] for r in rows if r['key'] == picked), [])
+    res = rules_table()(key='rules_tbl', on_pick_change=lambda: None, data=dict(
+                            strip={'segments': segs, 'ticks': state_ticks(miles, states), 'hi': float(miles[-1]) + 0.1,
+                                   'picked': pick_secs},
+                            rows=[{k: v for k, v in r.items() if k not in ('start', 'table')} for r in shown],
+                            empty='No row matches these filters.'))
+    by_key = {r['key']: r for r in rows}
+    if res.pick and res.pick != picked and res.pick in by_key:
+        ss.rule_pick = res.pick
+        st.rerun()
+    if placed.missing:
+        st.warning(f"ATC's page has {len(placed.missing)} row(s) no rule places yet: " +
+                   '; '.join(f"{m['table']}: {m['area']}" for m in placed.missing))
+
+
+{1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules}[ss.step]()

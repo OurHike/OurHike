@@ -1,0 +1,227 @@
+"""data_cache: what the sidebar's DATA block reports in each of the mock's four states (2026-12-10).
+
+A local HTTP server stands in for data.ourhike.org: it serves a synthetic `latest.json` and release files,
+gzip-encoded the way the bucket serves them (measured 2026-12-10: Content-Encoding gzip, Content-Length equal to
+the manifest's transfer_bytes). Nothing here touches the network.
+"""
+import gzip
+import hashlib
+import http.server
+import json
+import threading
+
+import pytest
+
+import data_cache as dc
+
+
+def _artifacts(files):
+    out = {}
+    for name, body in files.items():
+        out[name] = {'sha256': hashlib.sha256(body).hexdigest(), 'size_bytes': len(body),
+                     'transfer_bytes': len(gzip.compress(body))}
+    return out
+
+
+def _release(tag, n=1):
+    """Five small files standing in for OurHike's; n changes their contents between releases."""
+    return {f: json.dumps({'file': f, 'release': tag, 'n': n}).encode() for f in dc.OURHIKE_FILES}
+
+
+class Bucket:
+    """A fake bucket: `latest.json` names `self.release`; `self.files` are served under releases/<tag>/."""
+
+    def __init__(self):
+        self.release, self.files, self.broken, self.requests = '2026-11-04-2', _release('2026-11-04-2'), set(), []
+        bucket = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - the stdlib's name
+                bucket.requests.append(self.path)
+                name = self.path.rsplit('/', 1)[-1]
+                if self.path.endswith('/latest.json'):
+                    body = json.dumps({'release': bucket.release, 'artifacts': _artifacts(bucket.files)}).encode()
+                elif f'/releases/{bucket.release}/' in self.path and name in bucket.files:
+                    body = bucket.files[name]
+                    if name in bucket.broken:
+                        body = body + b' corrupted'
+                else:
+                    self.send_error(404)
+                    return
+                z = gzip.compress(body)
+                self.send_response(200)
+                self.send_header('Content-Encoding', 'gzip')
+                self.send_header('Content-Length', str(len(z)))
+                self.end_headers()
+                self.wfile.write(z)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.base = f'http://127.0.0.1:{self.server.server_port}/environments/ua'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def bucket():
+    b = Bucket()
+    yield b
+    b.server.shutdown()
+
+
+DOWN = 'http://127.0.0.1:9/environments/ua'  # port 9 (discard): nothing listens, so the connection is refused
+
+
+def test_first_start_downloads_every_file_and_reports_up_to_date(bucket, tmp_path):
+    seen = []
+    s = dc.ourhike(seen.append, cache=tmp_path, base=bucket.base)
+    assert (s.state, s.word) == ('ok', 'Up to date')
+    assert s.detail.startswith('release 2026-11-04-2 · checked ')
+    assert sorted(s.extra['downloaded']) == sorted(dc.OURHIKE_FILES)
+    for f in dc.OURHIKE_FILES:
+        assert (tmp_path / 'ourhike' / f).read_bytes() == bucket.files[f]
+    # the sidebar saw the check first, then a progress bar that only moved forward and ended at 100%
+    assert seen[0].word == 'Checking'
+    fractions = [x.fraction for x in seen if x.word == 'Downloading']
+    assert fractions == sorted(fractions) and fractions[-1] == pytest.approx(1.0)
+
+
+def test_second_start_downloads_nothing_when_every_hash_matches(bucket, tmp_path):
+    dc.ourhike(cache=tmp_path, base=bucket.base)
+    bucket.requests.clear()
+    s = dc.ourhike(cache=tmp_path, base=bucket.base)
+    assert (s.state, s.extra['downloaded']) == ('ok', [])
+    assert bucket.requests == ['/environments/ua/latest.json']
+
+
+def test_a_new_release_downloads_only_the_files_that_changed(bucket, tmp_path):
+    dc.ourhike(cache=tmp_path, base=bucket.base)
+    bucket.release = '2026-12-01-1'
+    bucket.files = dict(bucket.files, **{'trails.geojson': b'{"new": true}'})
+    s = dc.ourhike(cache=tmp_path, base=bucket.base)
+    assert s.extra == {'release': '2026-12-01-1', 'downloaded': ['trails.geojson']}
+    assert json.loads((tmp_path / 'ourhike' / 'saved.json').read_text())['release'] == '2026-12-01-1'
+
+
+def test_offline_with_a_saved_copy_is_amber_and_still_usable(bucket, tmp_path):
+    dc.ourhike(cache=tmp_path, base=bucket.base)
+    s = dc.ourhike(cache=tmp_path, base=DOWN)
+    assert (s.state, s.word, s.usable) == ('warn', 'Saved copy', True)
+    assert "Couldn't reach data.ourhike.org (no connection). Using release 2026-11-04-2, saved " in s.detail
+    assert s.extra['retry']
+
+
+def test_offline_with_nothing_saved_is_red_and_not_usable(tmp_path):
+    s = dc.ourhike(cache=tmp_path, base=DOWN)
+    assert (s.state, s.word, s.usable) == ('bad', 'Not loaded', False)
+    assert 'Steps 2 and 3 need it' in s.detail and s.extra['retry']
+
+
+def test_a_file_that_fails_its_hash_changes_nothing_on_disk(bucket, tmp_path):
+    dc.ourhike(cache=tmp_path, base=bucket.base)
+    before = {f: (tmp_path / 'ourhike' / f).read_bytes() for f in dc.OURHIKE_FILES}
+    bucket.release, bucket.files = '2026-12-01-1', _release('2026-12-01-1', n=2)
+    bucket.broken = {'poi_shelter.geojson'}  # the fourth file arrives corrupted, after three good ones
+    s = dc.ourhike(cache=tmp_path, base=bucket.base)
+    assert (s.state, s.word) == ('warn', 'Saved copy')
+    assert 'Download of release 2026-12-01-1 failed (ValueError)' in s.detail
+    assert {f: (tmp_path / 'ourhike' / f).read_bytes() for f in dc.OURHIKE_FILES} == before
+    assert not (tmp_path / 'ourhike' / '.part').exists()
+
+
+def test_ensure_checks_once_per_process_until_try_again(bucket, tmp_path, monkeypatch):
+    calls = []
+    dc._done.clear()
+    monkeypatch.setattr(dc, 'ourhike', lambda progress=None: calls.append(1) or dc.Status('x', 'ok', 'Up to date'))
+    dc.ensure('ourhike')
+    dc.ensure('ourhike')
+    assert len(calls) == 1
+    dc.forget('ourhike')
+    dc.ensure('ourhike')
+    assert len(calls) == 2
+    dc._done.clear()
+
+
+class FakeLayer:
+    """Stands in for at_lands: an edit date, polygons and a per-mile table, with no network."""
+
+    def __init__(self, edited=1776282384698):
+        self.edited, self.down, self.broken, self.fetches = edited, False, False, 0
+
+    def last_edited(self):
+        if self.down:
+            raise OSError('no route to host')
+        return self.edited
+
+    def fetch(self, route, progress):
+        self.fetches += 1
+        progress(0.5, 'finding parcels on the trail · 1 of 1')
+        if self.broken:
+            raise TimeoutError('timed out')
+        return {'type': 'FeatureCollection', 'features': []}
+
+    def fetch_states(self):
+        return {'type': 'FeatureCollection', 'features': []}
+
+    def per_mile(self, route, fc, states):
+        return [{'mile': 0.0, 'admin': 'UNITED STATES FOREST SERVICE - CHATTAHOOCHEE', 'state': 'GA'}]
+
+
+@pytest.fixture
+def trail(bucket, tmp_path, monkeypatch):
+    """A saved OurHike copy for atlands() to read the route from; geo.Route is stubbed, the files are synthetic."""
+    import geo
+    monkeypatch.setattr(geo.Route, 'from_ourhike', classmethod(lambda cls, folder, bbox=None: object()))
+    return dc.ourhike(cache=tmp_path, base=bucket.base).path
+
+
+def test_atlands_waits_for_the_trail(tmp_path):
+    s = dc.atlands(cache=tmp_path, ourhike_dir=None, layer=FakeLayer())
+    assert (s.state, s.word) == ('wait', 'Waiting')
+
+
+def test_atlands_first_start_downloads_and_names_the_edit_date(trail, tmp_path):
+    layer = FakeLayer()
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.state, s.word, layer.fetches) == ('ok', 'Up to date', 1)
+    assert s.detail.startswith('edited Apr 15, 2026 · checked ')
+    assert json.loads((tmp_path / 'atlands' / 'per_mile.json').read_text())[0]['admin'].startswith('UNITED STATES')
+
+
+def test_atlands_downloads_again_only_when_the_edit_date_moves(trail, tmp_path):
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert layer.fetches == 1
+    layer.edited += 86_400_000  # ATC edits the layer a day later
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (layer.fetches, s.extra['edited']) == (2, layer.edited)
+
+
+def test_atlands_offline_with_a_saved_copy_is_amber(trail, tmp_path):
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    layer.down = True
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.state, s.word, s.usable) == ('warn', 'Saved copy', True)
+    assert "Couldn't reach ATC's map server (OSError). Using the copy of Apr 15, 2026 data, saved " in s.detail
+
+
+def test_atlands_offline_with_nothing_saved_is_red_and_says_flags_still_work(trail, tmp_path):
+    layer = FakeLayer()
+    layer.down = True
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.state, s.word, s.usable) == ('bad', 'Not loaded', False)
+    assert "'Rule not confirmed'" in s.detail and 'flags still work' in s.detail
+
+
+def test_atlands_a_failed_update_keeps_the_saved_copy(trail, tmp_path):
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    before = (tmp_path / 'atlands' / 'per_mile.json').read_bytes()
+    layer.edited += 1
+    layer.broken = True
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.state, s.word) == ('warn', 'Saved copy') and 'failed (timed out)' in s.detail
+    assert (tmp_path / 'atlands' / 'per_mile.json').read_bytes() == before

@@ -1,0 +1,12 @@
+# Python 3.11+ (pandas 3 needs it). Versions this was built and tested on, 2026-12-10:
+# streamlit 1.68.0, pydeck 0.9.3, pandas 3.0.5 and 3.1.2 (with pyarrow 26.0.1), numpy 2.5.4, shapely 2.2.0,
+# pyproj 3.7.2, openpyxl 3.1.5, altair 6.4.0. Streamlit is pinned at the tested version's floor because the review
+# table relies on its wrapped rows (row_height) and width='stretch', which older releases lack or name differently.
+streamlit>=1.68
+pydeck>=0.9
+pandas>=2.2
+numpy>=1.26
+shapely>=2.0
+pyproj>=3.6
+openpyxl>=3.1
+altair>=5

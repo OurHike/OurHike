@@ -1,0 +1,179 @@
+"""Read an ATC FarOut comment export and put it in the shape the classifier reads.
+
+What the October 2026 classifier had and this export does not: lat/lon, waypoint names and
+FarOut waypoint types. What the export has instead:
+  - 'Waypoint ID' of the form '<ST> <Type> <nn>' (e.g. 'XX Shelter 01') -> state prefix, waypoint type, sequence number
+  - 'Trail Distance (miles)' -> the FarOut mile of the waypoint AS OF THE COMMENT'S EDITION.
+    Measured on AT07NJNYCT.xlsx (9,546 rows): 414 waypoints carry two miles, a 2025 one on
+    comments written in 2025 and a 2026 one on comments written from 2026 on; the 2026 value is
+    +0.4 to +0.6 mi higher in NJ/NY/MA and up to +1.5 in western CT. Comparing a 2025 comment's
+    mile with a 2026 shelter mile would be off by that much, so every comment is moved onto the
+    newest edition's scale before any distance rule runs (normalize_miles).
+"""
+import re
+
+import numpy as np
+import pandas as pd
+
+# canonical field -> (what it is used for, header spellings that match exactly)
+FIELDS = {
+    'text': ('Every rule', ['Text', 'Comment', 'Comment Text', 'text', 'comment']),
+    'comment_id': ('Duplicates, saved labels', ['Comment Id', 'Comment ID', 'CommentId', 'comment_id', 'id']),
+    'waypoint': ('Shelter, campsite & town rules', ['Waypoint ID', 'Waypoint', 'Waypoint Id', 'waypoint']),
+    'mile': ('Distance to official sites', ['Trail Distance (miles)', 'Trail Mile', 'Mile', 'mi', 'mile']),
+    'date': ('Sorting, trends', ['Date Written', 'Date', 'date', 'Created']),
+    'category': ('"Camping" & "Stealth Camping" tags', ['Category', 'category', 'cat']),
+    'hidden': ('Skipped, kept as labels', ['Hidden', 'hidden', 'Is Hidden']),
+    'score': ('Sorting by votes', ['Score', 'score', 'Votes']),
+}
+REQUIRED = ('text',)
+GUESS = {  # loose fallbacks, used only when no exact header matched
+    'text': r'text|comment(?!.*id)|body', 'comment_id': r'comment.?id|^id$', 'waypoint': r'waypoint|wp',
+    'mile': r'mile|distance', 'date': r'date|written|created', 'category': r'categ|cat\b|tag',
+    'hidden': r'hidden|hide', 'score': r'score|vote|like',
+}
+
+WP_RE = re.compile(r'^(?P<state>[A-Z]{2})\s+(?P<wtype>.+?)\s+(?P<seq>\d+)$')
+# waypoint types that are towns and services rather than places on the trail
+BUSINESS_TYPES = {'Town', 'Church', 'Shuttle', 'Transportation', 'Welcome Center'}
+SITE_TYPES = {'Shelter', 'Campsite'}
+
+
+def read_any(file_or_path, name=None):
+    name = (name or str(file_or_path)).lower()
+    if name.endswith(('.xlsx', '.xls')):
+        return pd.read_excel(file_or_path)
+    return pd.read_csv(file_or_path)
+
+
+def guess_mapping(columns):
+    """{field: (column or None, 'Exact' | 'Guessed' | 'Missing')}"""
+    out, used = {}, set()
+    for f, (_, names) in FIELDS.items():
+        hit = next((c for c in columns if c in names and c not in used), None)
+        if hit:
+            out[f] = (hit, 'Exact'); used.add(hit)
+    for f in FIELDS:
+        if f in out:
+            continue
+        hit = next((c for c in columns if c not in used and re.search(GUESS[f], str(c), re.I)), None)
+        out[f] = (hit, 'Guessed') if hit else (None, 'Missing')
+        if hit:
+            used.add(hit)
+    return out
+
+
+def parse_waypoint(wid):
+    """'XX Shelter 01' -> ('XX', 'Shelter', 1, False). Temporary IDs ('TEMP2026_<name>01',
+    '<state> Detour <year>-<n>') keep their ID and get wtype 'Temporary'."""
+    s = str(wid or '').strip()
+    m = WP_RE.match(s)
+    if m:
+        return m['state'], m['wtype'], int(m['seq']), False
+    st = re.match(r'^([A-Z]{2})\b', s)
+    st2 = re.search(r'_(NJ|NY|CT|MA|PA)_', s)
+    state = st[1] if st else (st2[1] if st2 else '')
+    if re.search(r'detour|temp|washout', s, re.I):
+        return state, 'Temporary', None, True
+    m2 = re.match(r'^[A-Z]{2}\s+(\w[\w ]*?)\s+\w+$', s)
+    return state, (m2[1] if m2 else 'Unknown'), None, True
+
+
+def apply_mapping(raw, mapping):
+    d = pd.DataFrame({f: raw[c] if c is not None else np.nan for f, (c, _) in mapping.items()})
+    d['text'] = d.text.map(_as_text)
+    if mapping.get('comment_id', (None,))[0] is None:  # no ID column: number the rows so labels still attach
+        d['comment_id'] = [f'row-{i + 1}' for i in range(len(d))]
+    d['comment_id'] = d.comment_id.astype('string')
+    d['waypoint'] = d.waypoint.where(d.waypoint.notna(), '').astype(str)
+    d['date'] = pd.to_datetime(d.date, errors='coerce')
+    d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
+    d['hidden'] = pd.to_numeric(d.hidden, errors='coerce').fillna(0).astype(int).clip(0, 1)
+    d['score'] = pd.to_numeric(d.score, errors='coerce').fillna(0).astype(int)
+    d['category'] = d.category.astype(object).where(d.category.notna(), None)
+    parsed = d.waypoint.map(parse_waypoint)
+    d['state'] = [p[0] for p in parsed]
+    d['wtype'] = [p[1] for p in parsed]
+    d['temporary_wp'] = [p[3] for p in parsed]
+    d['row'] = np.arange(len(d))
+    return d.drop(columns='mile')
+
+
+def _as_text(v):
+    """Excel turns a comment like '6-8' into a date; read every cell back as text."""
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return ''
+    if isinstance(v, pd.Timestamp):
+        return v.strftime('%Y-%m-%d')
+    return str(v)
+
+
+def normalize_miles(d):
+    """Add mile (newest edition's scale) and mile_edition.
+
+    The newest edition is the latest year with comments. Per waypoint, its mile on that edition
+    is the most common mile among that year's comments. A waypoint seen only in older years is
+    moved by interpolating the old->new difference measured on waypoints seen in both."""
+    d = d.copy()
+    yr = d.date.dt.year
+    ref = int(yr.max()) if yr.notna().any() else None
+    d['mile'] = d.mile_raw
+    d['mile_edition'] = yr
+    if ref is None:
+        return d, {}
+    have = d.dropna(subset=['mile_raw'])
+    new = have[yr[have.index] == ref].groupby('waypoint').mile_raw.agg(lambda s: s.mode().iloc[0])
+    report = {'reference_year': ref}
+    for y in sorted(set(yr.dropna().astype(int)) - {ref}):
+        old = have[yr[have.index] == y].groupby('waypoint').mile_raw.agg(lambda s: s.mode().iloc[0])
+        pair = pd.concat([old.rename('o'), new.rename('n')], axis=1).dropna().sort_values('o')
+        if len(pair) < 3:
+            continue
+        diff = (pair.n - pair.o).rolling(5, center=True, min_periods=1).median()
+        rows = d.index[(yr == y) & d.mile_raw.notna()]
+        known = d.loc[rows, 'waypoint'].map(new)
+        interp = d.loc[rows, 'mile_raw'] + np.interp(d.loc[rows, 'mile_raw'], pair.o.values, diff.values)
+        d.loc[rows, 'mile'] = known.fillna(interp).round(2)
+        report[y] = dict(waypoints_in_both=len(pair), median_shift=float((pair.n - pair.o).median()),
+                         max_shift=float((pair.n - pair.o).abs().max()), moved_by_interpolation=int(known.isna().sum()))
+    # newest-year rows at a waypoint whose newest mile is known take that mile (some carry the old one)
+    rows = d.index[(yr == ref) & d.waypoint.isin(new.index)]
+    d.loc[rows, 'mile'] = d.loc[rows, 'waypoint'].map(new)
+    return d, report
+
+
+def data_checks(d):
+    """The step-2 checks. Returns (clean frame, list of check dicts)."""
+    checks = []
+    n = len(d)
+    empty = d.text.str.strip().eq('')
+    checks.append(dict(name='Comment text found', level='PASS' if not empty.any() else 'WARNING',
+                       detail=f'{n - int(empty.sum()):,} of {n:,} rows have text.', rows=d[empty]))
+    # of each repeated comment ID, keep the copy with the latest date; rows with no date sort last, and
+    # a tie keeps the copy that comes first in the file (stable sort)
+    newest_first = d.sort_values('date', ascending=False, na_position='last', kind='stable')
+    drop = newest_first.index[newest_first.comment_id.notna() & newest_first.duplicated('comment_id', keep='first')]
+    dup = pd.Series(d.index.isin(drop), index=d.index)
+    checks.append(dict(name=f'{int(dup.sum()):,} duplicate comment IDs', level='WARNING' if dup.any() else 'PASS',
+                       detail='The same comment ID appears more than once; the copy with the most recent date is kept '
+                              '(the first in the file when dates tie or are missing). These rows are the copies dropped.',
+                       rows=d[dup]))
+    nomile = d.mile_raw.isna()
+    by_type = d[nomile].wtype.value_counts().head(4)
+    checks.append(dict(name=f'{int(nomile.sum()):,} rows without a trail mile', level='WARNING' if nomile.any() else 'PASS',
+                       detail='Most are ' + ', '.join(f'{k} ({v})' for k, v in by_type.items()) +
+                              '. Town-type waypoints are treated as off-trail businesses; on the rest the distance-to-official-site rule is skipped.',
+                       rows=d[nomile]))
+    hid = d.hidden.eq(1) & ~dup
+    hid_camp = hid & d.category.isin(['Camping', 'Stealth Camping'])
+    checks.append(dict(name=f'{int(hid.sum()):,} comments already hidden', level='INFO',
+                       detail=f'{int(hid_camp.sum())} are tagged Camping or Stealth Camping. They are not flagged again. On step 4 they count as labels, stealth or not, '
+                              'as read in reference/labels_atc_hidden.csv.',
+                       rows=d[hid]))
+    types = d.wtype.value_counts()
+    temp = d[d.temporary_wp].waypoint.nunique()
+    checks.append(dict(name='Waypoint types read from Waypoint ID', level='PASS',
+                       detail=', '.join(types.index[:6]) + f' and {max(len(types) - 6, 0)} more. '
+                              f'{temp} temporary IDs (detours, washouts) are kept as they are.', rows=d[d.temporary_wp]))
+    clean = d[~dup].copy()
+    return clean, checks

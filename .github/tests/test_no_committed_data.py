@@ -68,6 +68,11 @@ DATA_SUFFIXES = frozenset(
         ".wal",
         ".osm",
         ".zip",
+        # A spreadsheet is how ATC exports hikers' comments (club-tools/atc/streamlit reads one, #2092): every
+        # row is somebody's words, so one committed by accident publishes them for good. None is tracked
+        # (checked 2026-12-10).
+        ".xlsx",
+        ".xls",
     }
 )
 
@@ -175,6 +180,18 @@ REFERENCE_DIR = "pipeline/reference/"
 MAX_REFERENCE_LINES = 12_000
 
 
+#: The club tools' own local folders (club-tools/<org>/<tool>/...): where a tool keeps its input export, its
+#: downloads, its reviewers' labels and its output. club-tools/atc/streamlit's .gitignore lists them; this is
+#: the check that the ignore was not walked past. Its cache holds ATC's Campsite Sustainability Index, whose
+#: user-created sites SOURCE_SURVEY.md section 3b says must not be published (#2092).
+CLUB_TOOL_LOCAL_DIRS = frozenset({"cache", "state", "inputs", "reference", "data", "out", "local", "screenshots"})
+
+
+def is_club_tool_local(path: str) -> bool:
+    parts = Path(path).parts
+    return len(parts) > 1 and parts[0] == "club-tools" and any(p in CLUB_TOOL_LOCAL_DIRS for p in parts[1:-1])
+
+
 def tracked_files() -> list[str]:
     """Every path git actually tracks - not what is on disk.
 
@@ -220,6 +237,18 @@ def test_no_pipeline_data_directory_is_tracked(tracked):
     assert committed == [], (
         "pipeline/data/ is fetched and derived data and must never be tracked - it is "
         f"gitignored, cached in CI, and published to R2 by publish.py. Tracked: {committed[:5]}"
+    )
+
+
+def test_no_club_tool_local_folder_is_tracked(tracked):
+    """A club tool's inputs, downloads, labels and output stay on the machine that runs it."""
+    committed = [path for path in tracked if is_club_tool_local(path)]
+
+    assert committed == [], (
+        "These are inside a club tool's local folders "
+        f"({', '.join(d + '/' for d in sorted(CLUB_TOOL_LOCAL_DIRS))}), "
+        "which hold an export of hikers' comments, labels or downloaded data and must never be tracked. "
+        f"Tracked: {committed[:5]}"
     )
 
 
@@ -282,6 +311,10 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
         ("pipeline/dbt/.user.yml", "dbt"),
         ("pipeline/dbt/warehouse.duckdb", "suffix"),
         ("pipeline/data.duckdb.wal", "suffix"),
+        ("club-tools/atc/streamlit/inputs/AT07NJNYCT.xlsx", "suffix"),
+        ("club-tools/atc/streamlit/cache/csi/sites.json", "club"),
+        ("club-tools/atc/streamlit/state/labels.csv", "club"),
+        ("club-tools/atc/streamlit/reference/official_sites.csv", "club"),
         ("ci.duckdb", "suffix"),
         ("pipeline/trail_miles.json", "json"),
         ("pipeline/dbt/manifest.json", "json"),
@@ -296,16 +329,19 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
         ("pipeline/tests/fixtures/example.json", None),
         ("client/package.json", None),
         ("backend/openapi_baselines/v1.json", None),
+        ("club-tools/atc/streamlit/research/atc_camping_rules.json", None),
+        ("club-tools/atc/streamlit/app.py", None),
     ],
 )
 def test_each_rule_catches_what_it_names_and_leaves_the_rest(path, flagged_by):
-    """The three tracked-file tests above pass trivially on a clean tree, so
+    """The tracked-file tests above pass trivially on a clean tree, so
     this is what shows they can fail: each rule against paths it must refuse
     and paths it must let through, the seeds and reference/ among them."""
     rules = {
         "dbt": is_dbt_generated(path),
         "suffix": is_data_shaped_outside_the_allowlist(path),
         "json": is_pipeline_json_outside_the_allowlist(path),
+        "club": is_club_tool_local(path),
     }
 
     if flagged_by is None:

@@ -79,6 +79,37 @@ def test_a_figure_under_100_is_never_read_as_a_mile():
     assert out.offset_text.iloc[0] == ''
 
 
+def test_a_comment_naming_an_official_site_is_read_as_a_reference_to_it():
+    # Pins text_features' site-name pass (Rules.NAMEREF) across the change that makes it one subn, not a search and a
+    # sub, and pins that `why` repeats the classification for a class _why does not word.
+    d = export([('Stayed at Bravo Campsite last night, the privy is clean', 'XX Water 01', 529.0, 'Camping'),
+                ('Flat tent spot by the brook, room for 2', 'XX Water 02', 520.0, 'Camping')])
+    out = classifier.classify(d, SITES).set_index('comment_id')
+    assert out.loc['c0', 'classification'] == 'refers to official/legal site by name'
+    assert out.loc['c0', 'why'] == 'refers to official/legal site by name'
+    assert out.loc['c1', 'classification'] == 'CANDIDATE unsanctioned site'
+
+
+def test_the_tag_rule_off_reads_a_stealth_tagged_comment_by_its_words_alone():
+    # Pins classify's loop across the change that walks only the camping-related rows: the tag rule on and off, the
+    # rows outside the loop, and `why` for each class _why words.
+    d = export([('Great views from the ledge', 'XX Water 01', 520.0, 'Stealth Camping'),
+                ('Flat tent spot by the brook, room for 2', 'XX Water 02', 520.0, 'Stealth Camping'),
+                ('Steep climb, no views', 'XX Trail 03', 525.0, None)])
+    on = classifier.classify(d, SITES)
+    off = classifier.classify(d, SITES, stealth_tag_rule=False)
+    assert list(on.classification) == ['tagged Stealth Camping', 'tagged Stealth Camping', 'not camping-related']
+    assert list(on.why) == ['Tagged "Stealth Camping"', 'Tagged "Stealth Camping"', 'not camping-related']
+    assert list(off.classification) == ['tag only - review', 'CANDIDATE unsanctioned site', 'not camping-related']
+    assert list(off.why) == ['Tagged Camping, no clear spot', 'Spot at waypoint', 'not camping-related']
+    assert list(off.group) == ['Needs a look', 'Flagged', 'Not flagged']
+
+
+def test_an_export_with_no_camping_comment_is_classified_row_for_row():
+    out = classifier.classify(export([('Steep climb, no views', 'XX Trail 03', 525.0, None)]), SITES)
+    assert list(out.classification) == ['not camping-related'] and list(out.why) == ['not camping-related']
+
+
 def test_a_cite_lines_up_with_its_row_when_the_frame_index_repeats():
     d = export([('Steep climb, no views', 'XX Trail 03', 1312.0, None),
                 ('Flat tent spot at 1312.4, room for 2', 'XX Water 01', 1311.0, 'Camping')])

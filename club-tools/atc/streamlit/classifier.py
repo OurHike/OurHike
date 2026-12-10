@@ -167,8 +167,10 @@ def text_features(t, rules, mile):
     sents = [x for x in re.split(r'(?<=[.!?\n])\s+|\n+', t.lower()) if x.strip()]
     sents = [GEAR.sub(' ', x) for x in sents]
     raw_hits = [x for x in sents if CAMP.search(x)]
-    named_any = any(rules.NAMEREF.search(x.replace('mtn', 'mountain')) for x in sents)
-    sents = [REF.sub(' ', rules.NAMEREF.sub(' namedsite ', x.replace('mtn', 'mountain'))) for x in sents]
+    # one subn pass, not a search and then a sub: a sentence names a site exactly when subn replaced something
+    named = [rules.NAMEREF.subn(' namedsite ', x.replace('mtn', 'mountain')) for x in sents]
+    named_any = any(n for _, n in named)
+    sents = [REF.sub(' ', x) for x, _ in named]
     left = [x for x in sents if CAMP.search(x) and not NEG.search(x)]
     named_ref = bool(raw_hits) and (not any(CAMP.search(x) for x in sents) or (named_any and not any(STRONG.search(x) for x in left)))
     hits = [x for x in sents if CAMP.search(x)]
@@ -272,30 +274,38 @@ def classify(d, sites, stealth_tag_rule=True):
     nd = [rules.nearest_official(m) for m in out.est_mile]
     out['dist_to_official_mi'] = [round(x[0], 2) if not np.isnan(x[0]) else np.nan for x in nd]
     out['nearest_official'] = [x[1] for x in nd]
-    cls = []
-    for r in out.itertuples(index=False):
-        if not r.camping_related:
-            cls.append('not camping-related')
-            continue
-        c = classify_row(r, rules)
-        if c == 'tagged Stealth Camping' and not stealth_tag_rule:  # for the with/without comparison
-            r2 = r._replace(category='Camping')
-            c = classify_row(r2, rules)
-        cls.append(c)
-    out['classification'] = cls
+    # only the camping-related rows are walked (801 of the sample export's 9,139, counted 2026-12-10); the rest are
+    # 'not camping-related'
+    rel = out.camping_related.to_numpy(bool)
+    cls = np.full(len(out), 'not camping-related', dtype=object)
+    cls[rel] = [_classify(r, rules, stealth_tag_rule) for r in out[rel].itertuples(index=False)]
+    out['classification'] = list(cls)
     out['group'] = np.select([out.classification.isin(FLAGGED), out.classification.eq('tag only - review')],
                              ['Flagged', 'Needs a look'], 'Not flagged')
     off = pd.to_numeric(out.offset_mi, errors='coerce')
     out['confidence'] = np.select([out.classification.eq('tagged Stealth Camping'), off.notna() & off.ne(0)],
                                   ['High', 'High'], 'Medium')
     out.loc[out.group.ne('Flagged'), 'confidence'] = ''
-    out['why'] = [_why(r) for r in out.itertuples(index=False)]
+    # _why returns the classification itself for every class but WHY_OWN, so only those rows are walked
+    out['why'] = out.classification
+    own = out.classification.isin(WHY_OWN).to_numpy(bool)
+    out.loc[own, 'why'] = [_why(r) for r in out[own].itertuples(index=False)]
     return out
+
+
+def _classify(r, rules, stealth_tag_rule):
+    c = classify_row(r, rules)
+    if c == 'tagged Stealth Camping' and not stealth_tag_rule:  # for the with/without comparison
+        c = classify_row(r._replace(category='Camping'), rules)
+    return c
 
 
 def _camp_related(text, category):
     t = DEOBFUSCATE.sub('', text or '').lower()
     return bool(CAMP.search(t)) or (isinstance(category, str) and category in TAGS)
+
+
+WHY_OWN = ('tagged Stealth Camping', 'CANDIDATE unsanctioned site', 'tag only - review')  # the classes _why words
 
 
 def _why(r):

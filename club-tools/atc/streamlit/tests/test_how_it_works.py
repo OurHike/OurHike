@@ -80,14 +80,15 @@ def test_a_spot_more_than_two_miles_away_is_not_read_as_a_distance():
 
 
 def test_the_spot_is_judged_by_its_distance_from_the_nearest_official_site_at_one_tenth_of_a_mile():
-    near = comment(1, 'flat tent spot 0.35 mi north, room for 2')  # 100.35: 0.05 mi from the shelter
-    far = comment(2, 'flat tent spot 0.15 mi north, room for 2')   # 100.15: 0.25 mi from it
+    near = comment(1, 'flat tent spot 0.35 mi north, room for 2')                    # 100.35: 0.05 mi from the shelter
+    far = comment(2, 'flat tent spot 0.15 mi north, room for 2', wid='XX Water 02')  # 100.15: 0.25 mi from it
     assert outcome(near, far) == ['within 0.1 mi of official site', 'CANDIDATE unsanctioned site']
 
 
 def test_naming_an_official_site_counts_only_within_eight_miles():
-    close = comment(1, 'great tent spot near alpha ridge, we camped', mile=95.0)   # 5.4 mi from the shelter
-    distant = comment(2, 'great tent spot near alpha ridge, we camped', mile=90.0)  # 10.4 mi
+    # two waypoints: comments on one waypoint share its newest mile (atc_export.normalize_miles)
+    close = comment(1, 'great tent spot near alpha ridge, we camped', mile=95.0)                     # 5.4 mi off
+    distant = comment(2, 'great tent spot near alpha ridge, we camped', wid='XX Water 02', mile=90.0)  # 10.4 mi
     got = outcome(close, distant)
     assert got[0] == 'directs to official site' and got[1] != 'directs to official site'
 
@@ -103,8 +104,9 @@ def test_a_comment_that_only_carries_the_tag_needs_a_look_unless_it_is_on_a_shel
 
 
 def test_the_band_counts_add_up_and_carry_no_comment_text():
+    # 'nowhere to tent' passes the gate (a camping word, 'tent') and is negative; 'no camping' alone would not
     rows = [comment(1, 'flat tent spot 0.15 mi north, room for 2'), comment(2, 'nice views'),
-            comment(3, 'no camping anywhere here'), comment(4, 'lovely views today', category='Camping')]
+            comment(3, 'nowhere to tent here'), comment(4, 'lovely views today', category='Camping')]
     c = classifier.classify(frame(rows), SITES)
     f = H.funnel(c, 'invented.xlsx')
     assert f['total'] == 4 and f['camping'] == sum(n for *_, n in f['outcomes']) == 3

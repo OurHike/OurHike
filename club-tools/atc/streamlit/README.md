@@ -47,6 +47,8 @@ Only allowlisted fields are requested from ATC's layers; fields that can name a 
    one, filters, a map and a mile strip. Ticks and unticks are the reviewer's corrections.
 4. **Improve classifier**: how the rules score against the labels.
 
+**How it works** (the last item) explains the classifier's checks, with diagrams.
+
 **Camping rules** (under the steps) shows ATC's 72 rows placed on the whole trail. Where rows overlap the
 strictest wins, as ATC's page asks. The maintainer's rulings (Maine's treeline at 3,500 ft, Pennsylvania's game
 lands, the White Mountain National Forest) are kept in the rules file beside ATC's own reading. Each span's ends
@@ -87,7 +89,8 @@ each rerun's time by section.
 | `review_table/`, `rules_table/` | The two HTML table components; all outside text is written as text, never HTML |
 | `research/atc_camping_rules.json` | Where each of ATC's rows applies and what its words decide: judgement only, no ATC prose |
 | `tests/` | `python -m pytest tests`, on invented data; CI runs them (`.github/workflows/club-tools-tests.yml`), as does `scripts/test.sh` |
-| `perf/e2e_timings.py` | The end-to-end timing run above |
+| `perf/e2e_timings.py`, `perf/make_synthetic_export.py` | The end-to-end timing run above, and an invented export to run it on |
+| `how_it_works/` | The "How it works" page: the classifier's checks in order with their trigger words, where a spot is placed, how the data comes together |
 | `.claude/skills/screener-look/` | The look's design notes and `shoot.py`, which photographs each step |
 
 ## Not done yet

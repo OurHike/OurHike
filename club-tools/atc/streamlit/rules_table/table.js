@@ -91,7 +91,7 @@ export default function (component) {
   }
   table.appendChild(cg);
   const head = el('tr');
-  for (const h of ['Miles', 'State', 'Area · where it applies', 'Rule', "ATC's words"]) head.appendChild(el('th', null, h));
+  for (const h of ['OurHike miles', 'State', 'Area · where it applies', 'Rule', "ATC's words"]) head.appendChild(el('th', null, h));
   const thead = el('thead');
   thead.appendChild(head);
   table.appendChild(thead);

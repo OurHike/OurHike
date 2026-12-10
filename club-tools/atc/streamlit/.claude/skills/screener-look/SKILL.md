@@ -179,8 +179,9 @@ component (the owner chose it by poll on 2026-12-10, from `table_mock_hover.png`
 - **Numbers are the headline.** Big counts are Space Grotesk 700. Captions under them are muted and short.
 - **Cards share one shape:** white, a 1px `#E2E1D9` border, 14px radius, the same inner padding. A card that is
   "almost" the others reads as a bug.
-- **One dark bar per step,** at the foot, holding that step's primary action. The primary button is white on
-  forest there and accent everywhere else.
+- **One dark bar per step,** near the foot, holding that step's primary action: only the step's status line and
+  its Back/Next row sit below it (step 4's labels upload also does, for now: moving it above the bar is the
+  owner's call). The primary button is white on forest there and accent everywhere else.
 - **Even rhythm.** Gaps between blocks come from Streamlit's own gap. Do not stack `st.write('')` spacers. If a
   gap is wrong, fix it in CSS on the keyed container.
 - **Nothing truncated at 1280px.** That means tab labels, column headers and pills. If a label cannot fit,

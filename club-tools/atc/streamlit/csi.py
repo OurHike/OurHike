@@ -39,7 +39,6 @@ WINDOW_MI = 0.1   # @unvalidated as a cut: the measurement in the docstring show
 # 2026-12-10), so poor is below 15 and good above 18. They describe where a site sits among A.T. sites, not an ATC
 # standard; ATC publishes no band.
 POOR_MAX, GOOD_MIN = 14, 19
-BAND_LABEL = {'poor': 'Poor', 'middle': 'Middle', 'good': 'Good', 'none': 'No user-created site within 0.1 mi'}
 TYPE_SHORT = {'User Created Campsite': 'user-created', 'A.T. Club or Agency Created Campsite': 'club/agency',
               'Shelter': 'shelter'}
 

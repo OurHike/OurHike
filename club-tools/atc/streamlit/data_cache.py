@@ -285,7 +285,7 @@ def csi(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path
     """Make sure cache/csi holds ATC's Campsite Sustainability Index sites, placed on the trail's miles.
 
     Same pattern as atlands(): the layer publishes when its data was last edited, and a copy saved under an older
-    date is downloaded again. The sites include user-created campsites, which never leave this cache (csi.py)."""
+    date is downloaded again. The sites include user-created campsites, which the app never sends anywhere (csi.py)."""
     import csi as csi_layer  # here, not at the top: the tests pass their own `layer`
     layer = layer or csi_layer
     name, folder = 'ATC campsite index', cache / 'csi'

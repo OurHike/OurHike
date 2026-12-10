@@ -127,7 +127,7 @@ def rules_key():
     missing: part of the cache key of trail_rules and rules_for, so a new download rebuilds them."""
     data = ss.get('data_status') or {}
     lands, regs_, okey = data.get('atlands'), data.get('regs'), ourhike_key()
-    if not (lands and lands.usable and okey and os.path.exists(atc_rules.RULESET)):
+    if not (lands and lands.usable and okey and ruleset_readable(os.path.getmtime(atc_rules.RULESET))):
         return None
     grid_file = os.path.join(lands.path, 'per_mile.json')
     page_file = os.path.join(regs_.path, 'page.html') if regs_ and regs_.usable else None
@@ -135,6 +135,17 @@ def rules_key():
         return None
     return (grid_file, os.path.getmtime(grid_file), page_file, os.path.getmtime(page_file) if page_file else 0,
             os.path.getmtime(atc_rules.RULESET), *okey)
+
+
+@st.cache_data(show_spinner=False)
+def ruleset_readable(mtime):
+    """Whether research/atc_camping_rules.json loads as a ruleset. A file that exists but does not (hand-edited, cut
+    short) used to reach atc_rules.load_ruleset inside placed_rules and stop step 3 and the Camping rules page with a
+    traceback; now rules_key() is None and the sidebar's ATC camping rules row says Not placed (data_cache.regs)."""
+    try:
+        return bool(atc_rules.load_ruleset())
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 @st.cache_resource(show_spinner=False)
@@ -216,6 +227,20 @@ def go(step):
 
 def mapping_items():
     return tuple((f, *ss.mapping[f]) for f in atc_export.FIELDS)
+
+
+def save_corrections(extra_ids=()):
+    """Write this session's corrections, and extra_ids' labels, to state/labels.csv as it is on disk now
+    (app_support.save_labels merges them in, so another browser tab's saved corrections are kept). A file that cannot
+    be written (open in Excel, a full disk) is said, and the corrections stay unsaved. Returns whether it was written."""
+    try:
+        ss.labels = A.save_labels(ss.labels, list(ss.session_ids) + list(extra_ids))
+    except OSError as e:
+        st.error(f'state/labels.csv could not be written ({e.strerror or e}). If it is open in another program, close '
+                 'it and save again; until then these corrections are not saved.')
+        return False
+    ss.saved = True
+    return True
 
 
 def reviewer_label_map():
@@ -527,7 +552,8 @@ def review_table():
     """Step 3's review table as real HTML (review_table/table.css and table.js), registered once per server.
 
     Streamlit's own grid draws on a canvas, so a cell there cannot hold a highlight, a chip or a hover with the
-    whole comment; this can. Ticks come back as a "toggle" event {id, value}, the pager as a "page" event."""
+    whole comment; this can. Ticks come back as a "toggle" event {id, value}, the pager as a "page" event, and a
+    header click as a "sort" event {key: 'mile' | 'date', dir: 'asc' | 'desc'}."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'review_table')
     read = lambda f: open(os.path.join(here, f), encoding='utf-8').read()  # noqa: E731
     return st.components.v2.component('stealth_review_table', html='<div class="rt"></div>',
@@ -629,14 +655,13 @@ def step3():
                       file_name=f'stealth_results_{dt.date.today()}.csv', icon='📦')
 
     def save():
-        A.save_labels(ss.labels)
-        ss.saved = True
+        save_corrections()
 
     def packed_out(n):
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
         # run then reproduces the same list instead of losing the corrections when the browser tab closes.
         if not ss.saved:
-            save()
+            save_corrections()
         ss.packed = (ss.file[1], n)
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
@@ -1243,8 +1268,7 @@ def step4():
             # so an older file uploaded again does not undo a later correction
             ss.labels, kept_out = A.merge_upload(ss.labels, new)
             ss._last_upload = (up.name, up.size)
-            A.save_labels(ss.labels)
-            ss.saved = True  # save_labels wrote this session's corrections too
+            save_corrections(new.comment_id.tolist())  # this session's corrections are written too
             ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
             st.success(f'Added {len(new) - kept_out:,} labels' +
                        (f'; {kept_out} kept the later label already stored' if kept_out else '') +
@@ -1398,6 +1422,10 @@ def page_rules():
         return
     if not os.path.exists(atc_rules.RULESET):
         st.error('research/atc_camping_rules.json is missing: no row has been placed.')
+        return
+    if not ruleset_readable(os.path.getmtime(atc_rules.RULESET)):
+        st.error('research/atc_camping_rules.json could not be read as a list of rows, so no row has been placed. '
+                 'Check the file, or take it again from the repository.')
         return
     key = rules_key()
     if key is None:

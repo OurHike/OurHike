@@ -191,11 +191,6 @@ def project(route, lon, lat):
     return route.mile_of(lon, lat)
 
 
-def point_at(route, raw_mile):
-    """lon, lat of the route at an OurHike mile."""
-    lon, lat = route.points([raw_mile])
-    return float(lon[0]), float(lat[0])
-
 
 def substring_ll(route, a_raw, b_raw, step_m=60):
     return route.substring_ll(a_raw, b_raw, step_m)

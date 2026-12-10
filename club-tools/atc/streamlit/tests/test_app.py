@@ -745,3 +745,50 @@ def test_uploading_an_older_labels_file_keeps_a_later_correction(world):
     kept = dict(zip(at.session_state['labels'].comment_id, at.session_state['labels'].label))
     assert kept == {'c001': '1', 'c002': '0'}
     assert any('kept the later label already stored' in s.value for s in at.success)
+
+
+def test_a_malformed_rules_file_stops_no_page(world, monkeypatch):
+    """A rules file that exists but does not load as a ruleset reached atc_rules.load_ruleset inside placed_rules and
+    stopped step 3 and the Camping rules page; now no rules key is made and the Camping rules page says why."""
+    load_rules(world, monkeypatch)
+    (world / 'ruleset.json').write_text('{"rows": ')  # cut short
+    monkeypatch.setattr(atc_rules, 'load_ruleset', lambda path=None: json.loads((world / 'ruleset.json').read_text()))
+    for step in (3, 5):
+        at = app(step, FILE).run()
+        assert not at.exception, (step, at.exception)
+    assert any('could not be read as a list of rows' in e.value for e in at.error)
+
+
+def test_saving_corrections_keeps_a_label_another_tab_saved_since(world):
+    """app.save_corrections writes through app_support.save_labels(labels, changed_ids): a correction another browser
+    tab saved after this session read the store is kept, where a whole write would have dropped it."""
+    at = app(3, FILE).run()
+    other = pd.DataFrame({'comment_id': ['c004'], 'label': ['1'], 'source': ['reviewer (another tab)'],
+                          'labeled_on': ['2026-12-10'], 'waypoint': ['XX Shelter 01'], 'text': [''], 'note': ['']})
+    (world / 'state').mkdir(exist_ok=True)
+    other.to_csv(world / 'state' / 'labels.csv', index=False)  # saved by another tab after this session started
+    mine = pd.DataFrame({'comment_id': ['c001'], 'label': ['0'], 'source': ['reviewer (this session)'],
+                         'labeled_on': ['2026-12-10'], 'waypoint': ['XX Shelter 01'], 'text': [''], 'note': ['']})
+    at.session_state['labels'] = mine
+    at.session_state['session_ids'] = ['c001']
+    at.session_state['saved'] = False
+    at.run()
+    at = click(at, next(b.label for b in at.button if b.label.startswith('Save ')))
+    assert not at.exception, at.exception
+    stored = dict(pd.read_csv(world / 'state' / 'labels.csv', dtype=str)[['comment_id', 'label']].values)
+    assert stored == {'c004': '1', 'c001': '0'}
+    assert at.session_state['saved'] is True
+
+
+def test_a_label_store_that_cannot_be_written_is_said_and_left_unsaved(world, monkeypatch):
+    def refuse(labels, changed_ids=None):
+        raise PermissionError(13, 'Permission denied')
+    monkeypatch.setattr(A, 'save_labels', refuse)
+    at = app(3, FILE, saved=False, session_ids=['c001']).run()
+    at.session_state['labels'] = pd.DataFrame({'comment_id': ['c001'], 'label': ['0'], 'source': ['reviewer (this session)'],
+                                               'labeled_on': ['2026-12-10'], 'waypoint': [''], 'text': [''], 'note': ['']})
+    at.run()
+    at = click(at, next(b.label for b in at.button if b.label.startswith('Save ')))
+    assert not at.exception, at.exception
+    assert any('could not be written' in e.value for e in at.error)
+    assert at.session_state['saved'] is False

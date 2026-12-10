@@ -88,5 +88,3 @@ def test_a_name_mile_far_from_where_the_site_is_drawn_is_a_typo():
     assert (s.trail_mile.iloc[0], s.placed_by.iloc[0]) == (10.0, 'map position')
 
 
-def test_the_no_match_wording_says_user_created():
-    assert csi.BAND_LABEL['none'] == 'No user-created site within 0.1 mi'

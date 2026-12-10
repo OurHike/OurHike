@@ -375,14 +375,21 @@ def new_file(data, name):
 def step1():
     st.markdown(look.step_label(1), unsafe_allow_html=True)
     st.header('🎒 Upload a comment export')
-    st.write("Drop in a FarOut comment export from ATC. We'll match its columns, check the data, then flag "
-             'comments that point hikers to stealth sites.')
-    up = st.file_uploader('Drag a CSV or Excel file here', type=['csv', 'xlsx'])
+    st.write("Drop in ATC's FarOut comment exports, one file or several. We'll match their columns, check the data, "
+             'then flag comments that point hikers to stealth sites.')
+    ups = st.file_uploader('Drag one or more CSV or Excel files here, or a zip of them', type=['csv', 'xlsx', 'zip'],
+                           accept_multiple_files=True)
     # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
-    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun
-    if up is not None and ss.get('upload_id') != up.file_id:
-        ss.upload_id = up.file_id
-        new_file(up.getvalue(), up.name)
+    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun.
+    # Several files are one review (the maintainer's choice, 2026-12-10, #2095): they go into one zip, which
+    # atc_export.read_bundle reads back as one export with a Source file column.
+    ids = tuple(u.file_id for u in ups or [])
+    if ids and ss.get('upload_id') != ids:
+        ss.upload_id = ids
+        if len(ups) == 1:
+            new_file(ups[0].getvalue(), ups[0].name)
+        else:
+            new_file(atc_export.bundle([(u.name, u.getvalue()) for u in ups]), f'{len(ups)} files.zip')
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
     link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
     if c2.button('Load', width='stretch') and link:
@@ -418,22 +425,28 @@ def step1():
     if raw.empty:  # step 2's checks need at least one row
         st.error(f'{name} has column headers but no rows, so there are no comments to check.')
         return
-    guess = atc_export.guess_mapping(list(raw.columns))
+    columns = [c for c in raw.columns if c != atc_export.SOURCE_COL]  # the bundle's own column is not the export's
+    guess = atc_export.guess_mapping(columns)
     saved = A.load_mapping()
-    use_saved = bool(saved) and all(c is None or c in raw.columns for c in saved.values())
+    use_saved = bool(saved) and all(c is None or c in columns for c in saved.values())
     dates = pd.to_datetime(raw[guess['date'][0]], errors='coerce') if guess['date'][0] else pd.Series(dtype='datetime64[ns]')
     span = f' · {dates.min():%b %Y} – {dates.max():%b %Y}' if dates.notna().any() else ''
     with st.container(border=True, key='loaded'):
         a, b = st.columns([4, 1])
-        a.markdown(f'**{name}**  \n{len(raw):,} comments · {raw.shape[1]} columns{span}')
+        a.markdown(f'**{name}**  \n{len(raw):,} comments · {len(columns)} columns{span}')
         b.markdown(':gray-badge[ATC export]' if guess['comment_id'][1] == 'Exact' else ':gray-badge[spreadsheet]')
         if use_saved:
             st.caption('✓ Saved mapping from your last run applied')
+        # filled in below, once the column picks are known: the per-file table reads them, not a guess
+        per_file_box = st.container() if atc_export.is_bundle(raw) else None
+        if raw.attrs.get('left_out'):
+            st.warning('Not read, as not a CSV or Excel (.xlsx) file, or empty: ' + ', '.join(raw.attrs['left_out']) +
+                       '.')
 
     with st.container(border=True, key='card_map'):
         st.subheader('Match your columns')
         st.caption('If ATC renames a column, just pick the new name here.')
-        cols = ['(none)'] + list(raw.columns)
+        cols = ['(none)'] + columns
         h = st.columns([1.3, 1.7, 1.9, 0.8, 2])
         for col, t in zip(h, ['Field', 'Used for', 'Column in your file', 'Match', 'First value']):
             col.caption(t.upper())
@@ -469,12 +482,30 @@ def step1():
             chosen[f] = (pick, match)
         matched = counts['Exact'] + counts.get('Saved', 0) + counts.get('Chosen', 0)
         st.caption(f'{matched} matched · {counts["Guessed"]} guessed · {counts["Missing"]} missing')
+    if per_file_box is not None:
+        per_file = atc_export.bundle_summary(raw, chosen)
+        per_file_box.dataframe(per_file, width='stretch')
+        per_file_box.caption(f'{len(per_file)} files, reviewed together. Each comment keeps its file: step 3 can '
+                             'filter by it, and the hide list says which file each comment came from.')
+        empty = per_file.index[per_file.Comments.eq(0)].tolist()
+        if empty:
+            per_file_box.warning('No comments in ' + ', '.join(empty) + ': only its column headers were read.')
+        short = per_file[per_file['Missing columns'].ne('') & per_file.Comments.gt(0)]
+        if len(short):
+            per_file_box.warning('Some files lack columns the others have, so their comments go without them: ' +
+                                 '; '.join(f'{f} has no {m}' for f, m in short['Missing columns'].items()) + '.')
     remember = st.checkbox('Remember this mapping for the next run', value=True, key='remember')
     ok = chosen['text'][0] is not None
     if not ok:
         st.error('Pick the column that holds the comment text: every rule reads it.')
 
     def run():
+        if ss.get('mapping') not in (None, chosen):
+            # another Date or mile column makes other ranges: a range kept from the last mapping could fall outside
+            # the new one (Streamlit raises) or sit inside it and quietly narrow the hide list (#2094)
+            for k in [k for k in ss.keys() if k.startswith((f'f_dates_{name}', f'f_miles_{name}'))]:
+                del ss[k]
+            ss.filter_full_ranges = {}
         ss.mapping = chosen
         if remember:
             A.save_mapping({f: c for f, (c, _) in chosen.items()})
@@ -596,7 +627,7 @@ def step3():
     m[3].metric('✏️ Your corrections', len(corrections))
     m[3].caption('Not saved yet' if not ss.saved else 'Saved')
 
-    # filters narrow the tabs, the table and the map; the metrics above and the hide list below stay whole
+    # the filters narrow the tabs, the table, the map and the hide list below; the metrics above stay whole
     with timed('filters'):
         keep, filtered = draw_filters(d)
         shown = keep(d)
@@ -637,18 +668,27 @@ def step3():
             draw_table(rows, tab, search, n_tab, filtered or bool(search) or bool(ss.focus))
 
     _bar_t = time.perf_counter()
-    unticked = int((vis.rule_says & ~vis.stealth).sum())
-    added = int((~vis.rule_says & vis.stealth).sum())
-    hide = vis[vis.stealth]
+    # The hide list is the checked comments that pass the filter box (the maintainer, 2026-12-10, #2094), so a
+    # reviewer who narrows step 3 to one club or one state downloads what they reviewed there. The tab, the search
+    # and a map cluster only change what is shown (the maintainer's choice, the same day): search is for finding
+    # one comment, and would quietly shrink the list. With no filter set, `shown` is the whole export.
+    fvis = shown[shown.hidden.eq(0)]
+    unticked = int((fvis.rule_says & ~fvis.stealth).sum())
+    added = int((~fvis.rule_says & fvis.stealth).sum())
+    hide = fvis[fvis.stealth]
+    left_out = int(vis.stealth.sum()) - len(hide)  # checked comments the filters leave out of the list
     bar = st.container(key='bar')
     a, btns = bar.columns([1.1, 2], vertical_alignment='center')
     x = y = z = btns.container(horizontal=True, horizontal_alignment='right', gap='small')  # one row, three buttons
     a.markdown(f'#### 🧹 {len(hide):,} comments to pack out')
-    a.caption(f'{n_flag} flagged − {unticked} you unticked + {added} you added' +
-              (' · filters do not narrow this list' if filtered else ''))
+    a.caption(f'{int(fvis.rule_says.sum()):,} flagged − {unticked} you unticked + {added} you added' +
+              ((f' · your filters leave out {left_out:,} more' if left_out else ' · your filters leave none out')
+               if filtered else ''))
+    # with several files loaded, each row says which one it came from (#2095); one file's CSVs are as they were
+    by_file = ['source_file'] if 'source_file' in d.columns else []
     cols_out = ['comment_id', 'waypoint', 'mile', 'est_mile', 'category', 'date', 'score', 'text', 'group',
                 'classification', 'why', 'confidence', 'matched_terms', 'camping_rule', 'land_unit', 'land_manager',
-                'club', 'rule_says', 'stealth', 'hidden']
+                'club', 'rule_says', 'stealth', 'hidden'] + by_file
     # each download's CSV is written when its button is clicked (a callable `data`), not on every rerun: encoding
     # them took 0.07 s of each 0.13-0.18 s step-3 rerun (measured 2026-12-10)
     x.download_button('Download all results', data=lambda d=d: d[cols_out].to_csv(index=False).encode(), width='content',
@@ -657,28 +697,40 @@ def step3():
     def save():
         save_corrections()
 
-    def packed_out(n):
+    tag = filter_tag() if filtered else ''
+
+    def packed_out(n, which, tag):
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
         # run then reproduces the same list instead of losing the corrections when the browser tab closes.
         if not ss.saved:
             save_corrections()
-        ss.packed = (ss.file[1], n)
+        ss.packed = {**(ss.get('packed') or {}), (ss.file[1], which): (n, tag)}
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
-    done = ss.get('packed') is not None and ss.packed[0] == ss.file[1]
+    # "downloaded" means this very file was: a filter changed since then, or the rules arriving and filling in its
+    # camping rule, makes another file, which is offered again. Every list downloaded is remembered, so a reviewer
+    # going file by file or state by state sees each one done, not only the last.
+    hide_cols = ['comment_id', 'waypoint', 'mile', 'category', 'text', 'why', 'camping_rule', 'land_unit'] + by_file
+    which = int(pd.util.hash_pandas_object(hide[hide_cols], index=False).sum()) if len(hide) else 0
+    p = ss.get('packed') if isinstance(ss.get('packed'), dict) else {}
+    done = (ss.file[1], which) in p
     n_c = len(corrections)
     y.button('Corrections saved' if ss.saved and n_c else f'Save {n_c} correction{"" if n_c == 1 else "s"}',
              icon='💾', on_click=save, width='content', disabled=ss.saved)
+    # a filter that leaves nothing checked is not offered an empty file, which would read as done; with no filter an
+    # empty list is a true answer (nothing to hide) and can be downloaded
+    empty_filtered = filtered and not len(hide)
     z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
-                      args=(len(hide),),
-                      data=lambda hide=hide: hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
-                                                   'camping_rule', 'land_unit']].to_csv(index=False).encode(),
-                      type='secondary' if done else 'primary', width='content',
-                      file_name=f'hide_list_{dt.date.today()}.csv')
+                      args=(len(hide), which, tag),
+                      data=lambda hide=hide: hide[hide_cols].to_csv(index=False).encode(),
+                      type='secondary' if done or empty_filtered else 'primary', width='content',
+                      disabled=empty_filtered, help='No comment is checked within your filters.' if empty_filtered else None,
+                      file_name=f'hide_list_{dt.date.today()}{"_" + tag if tag else ""}.csv')
 
     if done:
-        st.success(f'🧹 Hide list downloaded: {ss.packed[1]:,} comments, and your corrections are saved. Next, see '
-                   'how the rules did against them and what changes.')
+        n_done, tag_done = p[(ss.file[1], which)]
+        st.success(f'🧹 Hide list downloaded: {n_done:,} comments{f" ({tag_done})" if tag_done else ""}, and your '
+                   'corrections are saved. Next, see how the rules did against them and what changes.')
     else:
         st.caption('Download the hide list when you are done reviewing; your corrections are saved with it. '
                    'Then go on to step 4.')
@@ -691,7 +743,8 @@ def step3():
 
 
 FILTERS = [('Confidence', 'confidence'), ('State', 'state'), ('Camping rule', 'camping_rule'), ('Club', 'club'),
-           ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band')]
+           ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band'),
+           ('File', 'source_file')]  # only with several files loaded (#2095): one export has no source_file
 PILLS = {'confidence', 'camping_rule', 'csi_band'}  # few options each, so they show as buttons; the rest dropdowns
 CSI_PILL = {'poor': f'🟥 Poor (CSI ≤ {csi.POOR_MAX})', 'middle': f'Middle ({csi.POOR_MAX + 1}–{csi.GOOD_MIN - 1})',
             'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No user-created site within {csi.WINDOW_MI} mi'}
@@ -718,6 +771,34 @@ def all_clubs():
     trail = (ss.get('data_status') or {}).get('ourhike')
     f = os.path.join(trail.path, 'club_sections.json') if trail and trail.usable else None
     return club_list(str(trail.path), os.path.getmtime(f)) if f and os.path.exists(f) else {}
+
+
+TAG = {'confidence': 'conf', 'state': 'state', 'camping_rule': 'rule', 'club': 'club', 'land_manager': 'land',
+       'csi_band': 'csi', 'source_file': 'file'}  # each filter's prefix in filter_tag, so its picks cannot be confused
+
+
+def filter_tag(limit=80):
+    """The filters set, as a file name's last part: hide_list_<date>_state-NY.csv rather than one more
+    hide_list_<date>_filtered.csv that the browser saves as (1) and (2). Each filter is named by its TAG prefix, its
+    picks sorted (two orders of the same picks are one tag, and conf-none is not csi-none), file names keep their
+    extension, mile ranges their decimals. Past `limit` characters each filter's picks become their count
+    (state-3) rather than being cut off, so a range is never the part that goes."""
+    whole = ss.get('filter_full_ranges') or {}
+    ranges = []
+    for key, fmt in ((f'f_miles_{ss.file[1]}', 'mi{:g}-{:g}'), (f'f_dates_{ss.file[1]}', 'written{:%Y%m%d}-{:%Y%m%d}')):
+        v = ss.get(key)
+        if isinstance(v, (tuple, list)) and len(v) == 2 and key in whole and tuple(v) != tuple(whole[key]):
+            ranges.append(fmt.format(*v))
+    picks = {k: sorted(str(v) for v in ss.get(f'f_{k}') or []) for _, k in FILTERS}
+
+    def clean(part):  # letters, digits and dots, which a Windows file name takes, the rest one '-'
+        return re.sub(r'[^A-Za-z0-9.]+', '-', part).strip('-.')
+    picks['source_file'] = [v.replace('.', '-') for v in picks['source_file']]  # south-csv: no second extension
+    full = [clean(f'{TAG[k]}-{"-".join(v)}') for k, v in picks.items() if v] + [clean(r) for r in ranges]
+    tag = '_'.join(full)
+    if len(tag) > limit:
+        tag = '_'.join([f'{TAG[k]}-{len(v)}' for k, v in picks.items() if v] + [clean(r) for r in ranges])
+    return tag[:limit].rstrip('-_.') or 'filtered'
 
 
 def as_option(col):
@@ -750,7 +831,8 @@ def draw_filters(d):
     # request, 2026-12-10); a value the export has outside these lists (and "(none)") follows them
     whole = {'state': AT_STATES, 'club': list(clubs)}
     show = SHOW | {'club': lambda v: f'{v} · {clubs[v]}' if v in clubs else v}
-    for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0]]):
+    r5 = box.columns([2.2, 4.75], vertical_alignment='bottom') if 'source_file' in d.columns else [None]
+    for (label, k), col in zip(FILTERS, [r1[0], r1[1], r2[0], r3[0], r3[1], r4[0], r5[0]]):
         if k not in d.columns:
             continue
         opts = sorted(as_option(d[k]).unique(), key=lambda v: (v == NONE, ORDER.get(v, 9), v))
@@ -769,10 +851,15 @@ def draw_filters(d):
     m_lo, m_hi = 0.0, float(np.ceil(10 * max(trail_end_mile(), miles.max() if len(miles) else 0.0)) / 10)
     span = (m_lo, m_hi)
     kept = ss.get(f'f_miles_{ss.file[1]}')
+    was_whole = (ss.get('filter_full_ranges') or {}).get(f'f_miles_{ss.file[1]}')  # last run's full range
     if kept is not None and not m_lo <= kept[0] <= kept[1] <= m_hi:
         # a range kept from an earlier visit that the trail's end no longer reaches (it moves when ATC's land
         # managers arrive, trail_end_mile): Streamlit raises on a value past a slider's max, so it goes back to whole
         del ss[f'f_miles_{ss.file[1]}']
+    elif kept is not None and was_whole is not None and tuple(kept) == tuple(was_whole) != (m_lo, m_hi):
+        # a range nobody narrowed stays the whole trail when the trail's end moves: kept as it was, it would become a
+        # filter by itself, and the hide list (#2094) would quietly lose the comments with no trail mile
+        ss[f'f_miles_{ss.file[1]}'] = (m_lo, m_hi)
     if m_hi > m_lo:
         # the full range is the default only for a first draw: a range already in session state (Clear filters,
         # or a filter kept across steps) is the value, and passing both makes Streamlit log a warning
@@ -789,6 +876,12 @@ def draw_filters(d):
     if d.date.notna().any():
         lo, hi = d.date.min().date(), d.date.max().date()
         dkey = f'f_dates_{ss.file[1]}'  # the full range is the default only for a first draw, as for the slider
+        kept_d, whole_d = ss.get(dkey), (ss.get('filter_full_ranges') or {}).get(dkey)
+        if isinstance(kept_d, (tuple, list)) and len(kept_d) == 2:
+            if not lo <= kept_d[0] <= kept_d[1] <= hi:  # past the dates this export has: the widget would raise
+                del ss[dkey]
+            elif whole_d is not None and tuple(kept_d) == tuple(whole_d) != (lo, hi):  # never narrowed: stays whole
+                ss[dkey] = (lo, hi)
         dates = r3[2].date_input('Date written', **({} if dkey in ss else {'value': (lo, hi)}), min_value=lo,
                                  max_value=hi, format='MM/DD/YYYY', key=dkey)
         # while a range is half-picked the widget returns one date: keep the full range until the second click

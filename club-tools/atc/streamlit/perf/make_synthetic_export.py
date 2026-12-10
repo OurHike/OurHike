@@ -1,6 +1,7 @@
 """Write an invented comment export in the shape of ATC's FarOut export, for timing and trying the app without one.
 
-usage:  python perf/make_synthetic_export.py [--rows 9500] [--from-mile 1300] [--to-mile 1520] [--out out/synthetic_export.xlsx]
+usage:  python perf/make_synthetic_export.py [--rows 9500] [--from-mile 1300] [--to-mile 1520] [--id-prefix synthetic]
+                                             [--out out/synthetic_export.xlsx]
 
 Nothing in it comes from FarOut or from any hiker: the comments are filled in from the templates below, the comment
 IDs are counters, and the waypoints are named the way the export names them ('<ST> <Type> <nn>') but numbered here.
@@ -37,7 +38,7 @@ TYPES = ['Water', 'Viewpoint', 'Road', 'Trail Junction', 'Parking', 'Stream']
 
 
 def state_at(mile):
-    return [s for m, s in STATES if m <= mile][-1]
+    return [s for m, s in STATES if m <= max(mile, 0)][-1]  # a site near Springer, moved by its offset, can fall below 0
 
 
 def ourhike_sites(cache):
@@ -56,6 +57,9 @@ def main():
     ap.add_argument('--to-mile', type=float, default=1520.0)
     ap.add_argument('--cache', default=os.environ.get('SCREENER_CACHE', str(HERE / 'cache')))
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--id-prefix', default='synthetic',
+                    help='comment IDs are <prefix>-00001 and up: give each file of a set its own, or step 2 drops them as '
+                         'duplicates')
     ap.add_argument('--out', default='out/synthetic_export.xlsx')
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
@@ -89,7 +93,7 @@ def main():
             text, cat = str(rng.choice(OTHER)), None
         year = 2025 if rng.random() < 0.55 else 2026
         when = pd.Timestamp(f'{year}-04-01') + pd.Timedelta(days=int(rng.integers(0, 200)))
-        rows.append({'Comment Id': f'synthetic-{i + 1:05d}', 'Waypoint ID': wid,
+        rows.append({'Comment Id': f'{a.id_prefix}-{i + 1:05d}', 'Waypoint ID': wid,
                      'Trail Distance (miles)': round(mile - (0.4 if year == 2025 else 0.0), 1),
                      'Date Written': when.date().isoformat(), 'Text': text, 'Category': cat,
                      'Hidden': int(rng.random() < 0.008), 'Score': int(rng.integers(0, 6))})

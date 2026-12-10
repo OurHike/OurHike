@@ -121,6 +121,11 @@ class Rules:
         self.off_n = s.name.values
         self.OFF_PHRASES = [(m, ph) for m, ph in ((m, norm_name(n)) for m, n in zip(self.off_m, self.off_n)) if len(ph) >= 3]
         self.OFF_CORE = [(m, c) for m, c in ((m, core_name(n)) for m, n in zip(self.off_m, self.off_n)) if len(c) >= 4]
+        # Compiled once here, not per sentence: re caches only 512 patterns (re._MAXCACHE), and OurHike's 512 sites
+        # make 1,010. Measured on the sample export (2026-12-10, best of 3): classify with every OurHike site took
+        # 3.50 s built per call and 1.12 s compiled here, with identical output.
+        self.PHRASE_RE = [(m, re.compile(r"\b" + re.escape(ph) + r"\b")) for m, ph in self.OFF_PHRASES]
+        self.CORE_RE = [(m, re.compile(r"\b" + re.escape(c) + r"(?:'s)?" + FILL + r"\s+" + KIND + r"\b")) for m, c in self.OFF_CORE]
         all_names = sorted({x for n in self.off_n for x in name_variants(n)}, key=len, reverse=True)
         self.NAMEREF = re.compile(r"\b(?:" + '|'.join([re.escape(x) for x in all_names] + EXTRA) + r")(?:'s)?" + FILL + r"\s+" + KIND
                                   + r"(?:\s*(?:and|/|&|or)\s*" + KIND + r")?\b")
@@ -131,9 +136,9 @@ class Rules:
         else:
             mile_ok = lambda m: abs(m - mile) <= 8  # noqa: E731
         s2 = sent.replace('mtn', 'mountain')
-        if any(mile_ok(m) and re.search(r"\b" + re.escape(ph) + r"\b", s2) for m, ph in self.OFF_PHRASES):
+        if any(mile_ok(m) and p.search(s2) for m, p in self.PHRASE_RE):
             return True
-        return any(mile_ok(m) and re.search(r"\b" + re.escape(c) + r"(?:'s)?" + FILL + r"\s+" + KIND + r"\b", sent) for m, c in self.OFF_CORE)
+        return any(mile_ok(m) and p.search(sent) for m, p in self.CORE_RE)
 
     def nearest_official(self, m):
         if m is None or np.isnan(m) or not len(self.off_m):

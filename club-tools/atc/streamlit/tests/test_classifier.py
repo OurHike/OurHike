@@ -46,6 +46,16 @@ def test_a_comment_that_cites_a_trail_mile_is_placed_there():
     assert out.loc['c0', 'est_mile'] == 1312.4
 
 
+def test_rules_names_official_matches_a_named_site_within_8_mi_or_anywhere_without_a_mile():
+    # Pins names_official across the change that compiles its patterns once in Rules.__init__.
+    rules = classifier.Rules(SITES)
+    assert rules.names_official('we tented at bravo campsite', 525.0)
+    assert rules.names_official("stayed at bravo's tent sites", 535.0)
+    assert not rules.names_official('we tented at bravo campsite', 545.0)  # 15 mi from Bravo Campsite
+    assert rules.names_official('we tented at bravo campsite', np.nan)
+    assert not rules.names_official('we tented at a flat spot', 530.0)
+
+
 def test_a_cited_mile_outside_the_old_1200_to_1699_band_is_placed():
     # MILE_CITE read only 1200.0-1699.9; an export from anywhere else on the trail had every cite ignored.
     d = export([('Flat tent spot at 512.3, room for 2', 'XX Water 01', 511.0, 'Camping'),

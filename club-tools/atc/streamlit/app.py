@@ -517,7 +517,7 @@ FILTERS = [('Confidence', 'confidence'), ('State', 'state'), ('Camping rule', 'c
            ('Land manager', 'land_manager'), ('Nearest CSI site', 'csi_band')]
 PILLS = {'confidence', 'camping_rule', 'csi_band'}  # few options each, so they show as buttons; the rest dropdowns
 CSI_PILL = {'poor': f'🟥 Poor (CSI ≤ {csi.POOR_MAX})', 'middle': f'Middle ({csi.POOR_MAX + 1}–{csi.GOOD_MIN - 1})',
-            'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No site within {csi.WINDOW_MI} mi'}
+            'good': f'🟩 Good (≥ {csi.GOOD_MIN})', 'none': f'No user-created site within {csi.WINDOW_MI} mi'}
 SHOW = {'camping_rule': look.rule, 'csi_band': CSI_PILL.get}  # a rule pill wears the table chip's icon
 NONE = '(none)'
 # pill order: confidence high to low; states south to north; camping rules strictest first
@@ -640,7 +640,7 @@ def csi_line(r):
     both = ' · looked both ways' if getattr(r, 'csi_both_ways', False) else ''
     if r.csi_n == 0:
         far = f' · nearest {r.csi_far_mi:.2f} mi' if pd.notna(r.csi_far_mi) else ''
-        return {'band': 'none', 'score': '', 'text': f'No CSI site within {csi.WINDOW_MI} mi{far}{both}'}
+        return {'band': 'none', 'score': '', 'text': f'No user-created CSI site within {csi.WINDOW_MI} mi{far}{both}'}
     score = f'CSI {r.csi_low:.0f} · {r.csi_band}'
     if r.csi_n == 1:
         return {'band': r.csi_band, 'score': score,

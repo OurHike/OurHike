@@ -221,7 +221,14 @@ def csi_columns(c, ref, sites):
         out = np.asarray(ref.scale.to_raw(np.nan_to_num(m, nan=0.0)), float)
         out[np.isnan(m)] = np.nan
         return out
-    r = csi.near(to_trail(est), sites, other_miles=to_trail(other))
+    # user-created sites only, placed at the FarOut mile in their name where they carry one (the maintainer's
+    # choice by poll, 2026-12-10, after the match research): a poor club or agency campsite no longer marks a
+    # comment near it as Poor
+    mine = sites[sites.kind.eq('user-created')] if 'kind' in sites.columns else sites
+    shift = csi.edition_shift(c) if {'mile_raw', 'mile_edition', 'waypoint'} <= set(c.columns) else None
+    if shift is not None and len(mine):
+        mine = csi.place_by_name_mile(mine, ref.scale, shift)
+    r = csi.near(to_trail(est), mine.reset_index(drop=True), other_miles=to_trail(other))
     r.index = c.index
     return r
 

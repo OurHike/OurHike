@@ -39,7 +39,7 @@ WINDOW_MI = 0.1   # @unvalidated as a cut: the measurement in the docstring show
 # 2026-12-10), so poor is below 15 and good above 18. They describe where a site sits among A.T. sites, not an ATC
 # standard; ATC publishes no band.
 POOR_MAX, GOOD_MIN = 14, 19
-BAND_LABEL = {'poor': 'Poor', 'middle': 'Middle', 'good': 'Good', 'none': 'No site within 0.1 mi'}
+BAND_LABEL = {'poor': 'Poor', 'middle': 'Middle', 'good': 'Good', 'none': 'No user-created site within 0.1 mi'}
 TYPE_SHORT = {'User Created Campsite': 'user-created', 'A.T. Club or Agency Created Campsite': 'club/agency',
               'Shelter': 'shelter'}
 
@@ -89,6 +89,44 @@ def place(route, rows):
     s['kind'] = [TYPE_SHORT.get((t or '').strip(), 'type not given') for t in s.Site_Type]
     return s.sort_values('trail_mile').reset_index(drop=True)[
         ['trail_mile', 'name', 'kind', 'score', 'Inventory_Status', 'Proximity_AT_ft']]
+
+
+NAME_MILE = r'(?<![\d.])(\d{3,4}\.\d)(?!\d)'  # 'NoBo NNNN.N tent sites' -> NNNN.N, a FarOut mile in a site's name
+TYPO_MI = 1.0  # a name mile further than this from where the site is drawn is a typo, and the drawing wins (the
+               # result held for cuts of 0.25-2 mi in the match research, 2026-12-10)
+
+
+def edition_shift(c, from_year=2025, to_year=2026):
+    """The export's own FarOut mile shift between two editions: per waypoint that has comments in both, the newer
+    mile minus the older, smoothed as a rolling median of 5 along the trail. Returns (older miles, shift) for
+    np.interp, or None when the export has no waypoint in both editions. This is the shift atc_export's
+    normalize_miles applies to old comments, kept here for the CSI names' miles."""
+    have = c.dropna(subset=['mile_raw'])
+    new = have[have.mile_edition == to_year].groupby('waypoint').mile_raw.agg(lambda v: v.mode().iloc[0])
+    old = have[have.mile_edition == from_year].groupby('waypoint').mile_raw.agg(lambda v: v.mode().iloc[0])
+    pair = pd.concat([old.rename('o'), new.rename('n')], axis=1).dropna().sort_values('o')
+    if pair.empty:
+        return None
+    return pair.o.to_numpy(float), (pair.n - pair.o).rolling(5, center=True, min_periods=1).median().to_numpy(float)
+
+
+def place_by_name_mile(sites, scale, shift):
+    """User-created sites whose name carries a FarOut mile ('NoBo NNNN.N tent sites') are placed at that mile.
+
+    The match research (2026-12-10, the maintainer chose it by poll): those name miles are FarOut's 2025 edition
+    (median 0.03 mi from the site's 2025 position, measured), so moved to 2026 by the export's own edition_shift
+    they sit on the comments' own scale, which a lat/lon projection through the mile scale does not. On the sample
+    export this and matching user-created sites only took matched comments from 110 to 119 of 266 and the
+    estimated share of chance matches from about 0.32 to 0.26 (a model estimate; no pairing has been reviewed).
+    A site with no name mile, or one more than TYPO_MI from where it is drawn, keeps its projected mile."""
+    s = sites.copy()
+    s['name_mile'] = pd.to_numeric(s.name.astype(str).str.extract(NAME_MILE, expand=False), errors='coerce')
+    drawn = np.asarray(scale.to_farout(s.trail_mile.to_numpy(float)), float)
+    f26 = np.where(s.name_mile.notna(), s.name_mile + np.interp(s.name_mile.fillna(0), *shift), drawn)
+    use = s.name_mile.notna().to_numpy() & (np.abs(f26 - drawn) <= TYPO_MI)
+    s['trail_mile'] = np.where(use, np.asarray(scale.to_raw(f26), float), s.trail_mile.to_numpy(float))
+    s['placed_by'] = np.where(use, 'name mile', 'map position')
+    return s.sort_values('trail_mile').reset_index(drop=True)  # near() searches by position: unsorted rows miss
 
 
 def band(score):

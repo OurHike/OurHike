@@ -512,6 +512,27 @@ def test_a_pick_on_the_camping_rules_page_is_answered_in_one_run(ruled, monkeypa
     assert drawn['strip']['picked']
 
 
+def test_the_camping_rules_csv_names_its_miles_as_ourhike_s(ruled, monkeypatch):
+    """The Camping rules page's CSV called its mile columns first_mile, last_mile and stretches. They are OurHike's
+    miles, the rows' own axis, while step 3 shows FarOut's, and the CSV alone did not say which."""
+    from streamlit.delta_generator import DeltaGenerator
+    made, real = {}, DeltaGenerator.download_button
+
+    def spy(self, label, data, *a, **k):
+        made[label] = data
+        return real(self, label, data, *a, **k)
+    monkeypatch.setattr(DeltaGenerator, 'download_button', spy)
+    at = app(5, FILE).run()
+    assert not at.exception, at.exception
+    csv = pd.read_csv(io.BytesIO(made['⬇ Download as CSV']()))
+    assert {'first_mile_ourhike', 'last_mile_ourhike', 'stretches_ourhike_miles'} <= set(csv.columns)
+    assert not {'first_mile', 'last_mile', 'stretches'} & set(csv.columns)
+    # the invented ruleset's first row, the first manager's land: OurHike miles 1300 to 1310, to within the tenth of a
+    # mile write_lands' np.arange grid puts the change of manager in
+    alpha = csv.set_index('area').loc['Alpha Forest']
+    assert alpha.first_mile_ourhike == 1300.0 and abs(alpha.last_mile_ourhike - 1310.0) <= 0.1
+
+
 def classified(world):
     """Step 3's classified comments, worked out here the way app.run_pipeline does, for the counts tests compare."""
     raw = pd.read_csv(io.BytesIO(FILE[0]))

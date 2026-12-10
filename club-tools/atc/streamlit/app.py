@@ -1407,9 +1407,12 @@ def page_rules():
     tables = sorted({r['table'] for r in rows}, key=lambda t: min(r['start'] for r in rows if r['table'] == t))
     pick_t = c1.selectbox('Table on ATC\'s page', ['All'] + tables, key='rules_table_f')
     shown = [r for r in rows if pick_t == 'All' or r['table'] == pick_t]
-    out = pd.DataFrame([{'table': r['table'], 'area': r['area'], 'states': r['state'], 'first_mile': r['sections'][0][0]
-                         if r['sections'] else None, 'last_mile': r['sections'][-1][1] if r['sections'] else None,
-                         'stretches': ' ; '.join(f'{a:.1f}-{b:.1f}' for a, b in r['sections']),
+    # the miles are OurHike's, the axis the rows are placed on, and the column names say so: step 3 shows FarOut's,
+    # and a mile in this file read as FarOut's would put a rule's ends in the wrong place
+    out = pd.DataFrame([{'table': r['table'], 'area': r['area'], 'states': r['state'],
+                         'first_mile_ourhike': r['sections'][0][0] if r['sections'] else None,
+                         'last_mile_ourhike': r['sections'][-1][1] if r['sections'] else None,
+                         'stretches_ourhike_miles': ' ; '.join(f'{a:.1f}-{b:.1f}' for a, b in r['sections']),
                          'where_it_applies': r['where'], 'rule': atc_rules.LABEL[r['rule']], 'atc_words': r['words'],
                          'atc_changed_since_placed': r['changed']} for r in rows])
     c2.download_button('⬇ Download as CSV', lambda out=out: out.to_csv(index=False).encode(), 'atc_camping_rules.csv', 'text/csv',

@@ -774,8 +774,11 @@ def draw_filters(d):
         # managers arrive, trail_end_mile): Streamlit raises on a value past a slider's max, so it goes back to whole
         del ss[f'f_miles_{ss.file[1]}']
     if m_hi > m_lo:
-        span = r1[2].slider('Trail mile', m_lo, m_hi, (m_lo, m_hi), step=0.1, format='%.1f',
-                            key=f'f_miles_{ss.file[1]}',
+        # the full range is the default only for a first draw: a range already in session state (Clear filters,
+        # or a filter kept across steps) is the value, and passing both makes Streamlit log a warning
+        mkey = f'f_miles_{ss.file[1]}'
+        span = r1[2].slider('Trail mile', m_lo, m_hi, **({} if mkey in ss else {'value': (m_lo, m_hi)}), step=0.1,
+                            format='%.1f', key=mkey,
                             help='FarOut 2026 miles, as the table shows them. Narrowing the range leaves out the '
                                  'comments that have no trail mile.')
     by_mile = span[0] > m_lo or span[1] < m_hi
@@ -785,8 +788,9 @@ def draw_filters(d):
     by_date, full = False, {}
     if d.date.notna().any():
         lo, hi = d.date.min().date(), d.date.max().date()
-        dates = r3[2].date_input('Date written', value=(lo, hi), min_value=lo, max_value=hi, format='MM/DD/YYYY',
-                                 key=f'f_dates_{ss.file[1]}')
+        dkey = f'f_dates_{ss.file[1]}'  # the full range is the default only for a first draw, as for the slider
+        dates = r3[2].date_input('Date written', **({} if dkey in ss else {'value': (lo, hi)}), min_value=lo,
+                                 max_value=hi, format='MM/DD/YYYY', key=dkey)
         # while a range is half-picked the widget returns one date: keep the full range until the second click
         a, b = (dates[0], dates[1]) if isinstance(dates, (tuple, list)) and len(dates) == 2 else (lo, hi)
         by_date = a > lo or b < hi

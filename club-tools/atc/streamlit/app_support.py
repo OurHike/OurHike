@@ -89,8 +89,9 @@ def fit_mile_scale(ex, oh, rounds=3):
     closest pairs first), first within MATCH_MI of its own mile, then within REMATCH_MI of where the offset curve
     of the previous pass puts it. An anchor whose offset strays more than STRAY_MI from the median of its neighbours
     within SPAN_MI is dropped. On the sample export (NJ-MA, measured 2026-12-10) this finds the same 38 anchors as the
-    hand-checked scale it replaces (reference/mile_scale.json, built with names read in comments), so every
-    comment's trail mile, camping rule, club and CSI match is unchanged.
+    hand-checked scale it replaces (reference/mile_scale.json, built with names read in comments): every comment's
+    camping rule and club is unchanged, and the CSI band changes for 52 comments at one waypoint, where two shelters
+    0.085 mi apart now pair the other way (none of the 52 is flagged).
 
     Returns (scale, anchors). With fewer than two anchors the scale is the identity, FarOut mile = OurHike mile:
     the two agree within 0.50 mi wherever the sample export could compare them."""

@@ -927,7 +927,9 @@ def draw_map(rows, d, tab):
         clusters['radius'] = 500 * np.sqrt(clusters.n)  # metres; clamped to 9–26 px below
         clusters['label'] = look.TAB_ICON.get(tab, '') + ' ' + clusters.n.astype(str) + ' ' + tab.lower() + ' near ' + clusters.waypoint
         clusters['line2'] = clusters.rule_label.map(look.rule) + ' · ' + clusters.unit
-        clusters['line3'] = '“' + clusters.text.map(html.escape) + '”'
+        # not html.escape'd: Streamlit 1.68's deck tooltip escapes every {field} it fills into the html (its bundle's
+        # DeckGlJsonChart passes each value through a replace of & < > " '), so escaping here showed &#x27; on screen
+        clusters['line3'] = '“' + clusters.text.fillna('') + '”'
         layers.append(pdk.Layer('ScatterplotLayer', clusters, id='clusters', get_position=['lon', 'lat'],
                                 get_fill_color='color', get_line_color=[255, 255, 255], stroked=True,
                                 line_width_min_pixels=2, get_radius='radius', radius_min_pixels=9, radius_max_pixels=26,

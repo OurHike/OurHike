@@ -360,6 +360,18 @@ def test_each_map_cluster_carries_the_bin_its_focus_opens(ruled):
         assert q['n'] == len(tab[tab.lon.notna() & (tab.est_mile // CLUSTER_MI).eq(q['bin'])])
 
 
+def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
+    """quality-presentation-2: Streamlit 1.68's deck tooltip HTML-escapes every {field} it fills in, so text
+    escaped here as well showed '&#x27;' and '&quot;' on screen."""
+    said = 'It\'s a "quiet" spot & <b>flat</b>.'
+    frame = export_frame()
+    frame.loc[frame.Category.eq('Stealth Camping'), 'Text'] = said
+    at = app(3, (as_csv(frame), 'quoted.csv'), view='Map').run()
+    assert not at.exception, at.exception
+    tips = [q['line3'] for q in layer(at, 'clusters')]
+    assert tips and all(t == f'“{said}”' for t in tips)
+
+
 @pytest.mark.parametrize('tab, name', [('Flagged', 'invented.csv'), ('Not flagged', 'other.csv')])
 def test_a_map_cluster_is_let_go_on_another_tab_or_file(world, tab, name):
     """quality-app-5: the focus outlived a tab switch and a new file; a cluster belongs to one tab of one file."""

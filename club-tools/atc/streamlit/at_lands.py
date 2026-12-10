@@ -122,10 +122,18 @@ def fetch_states(timeout=60):
 
 
 def _polygon(rings):
-    """Esri rings (outer rings clockwise, holes counter-clockwise) as a GeoJSON MultiPolygon."""
+    """Esri rings (outer rings clockwise, holes counter-clockwise) as a GeoJSON MultiPolygon.
+
+    Where no ring is clockwise, every ring is read as an outline rather than a hole: 3 of the 2,540 parcels saved
+    on 2026-12-10 came out empty here, so the trail across them found no manager. A hole read as an outline at
+    worst names that parcel's manager over land another parcel also covers, where per_mile's ESTATE order decides."""
     from shapely.geometry import LinearRing, MultiPolygon, Polygon, mapping
-    outers = [Polygon(r) for r in rings if not LinearRing(r).is_ccw]
-    for h in (r for r in rings if LinearRing(r).is_ccw):
+    ccw = [LinearRing(r).is_ccw for r in rings]
+    outers = [Polygon(r) for r, c in zip(rings, ccw) if not c]
+    holes = [r for r, c in zip(rings, ccw) if c]
+    if not outers:
+        outers, holes = [Polygon(r) for r in rings], []
+    for h in holes:
         hp = Polygon(h)
         for i, p in enumerate(outers):
             if p.contains(hp.representative_point()):

@@ -374,7 +374,9 @@ def step1():
                   'date': 'Comment date', 'category': 'Category', 'hidden': 'Already hidden', 'score': 'Score'}
         for f, (used_for, _) in atc_export.FIELDS.items():
             g_col, g_match = guess[f]
-            start = saved.get(f) if use_saved else g_col
+            # a field saved as (none) does not override a column whose header matches exactly: the saved mapping
+            # came from another file, which may simply not have had that column
+            start = saved.get(f) if use_saved and (saved.get(f) is not None or g_match != 'Exact') else g_col
             r = st.columns([1.3, 1.7, 1.9, 0.8, 2], vertical_alignment='center')
             r[0].markdown(f'**{labels[f]}**' + (' :red[*]' if f == 'text' else ''))
             r[1].caption(used_for + (' · type read from the ID' if f == 'waypoint' else ''))

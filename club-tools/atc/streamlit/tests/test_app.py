@@ -175,3 +175,28 @@ def test_step3_with_no_date_column_draws_no_date_filter(world):
     assert not at.exception, at.exception
     assert not at.date_input
     assert at.metric[0].value == '15'
+
+
+def saved_mapping(world, **fields):
+    """Writes a mapping.json as Remember this mapping would, from MAPPING with `fields` replaced."""
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'mapping.json').write_text(json.dumps({f: c for f, (c, _) in MAPPING.items()} | fields))
+
+
+def test_a_field_saved_as_none_does_not_override_an_exact_header(world):
+    """quality-app-3: a mapping saved with Trail mile as (none) used to open the next file's Trail mile on (none),
+    though the file has the exact header 'Trail Distance (miles)'."""
+    saved_mapping(world, mile=None)
+    at = app(1, FILE, mapping=None).run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='map_mile_invented.csv').value == 'Trail Distance (miles)'
+    assert at.selectbox(key='map_date_invented.csv').value == 'Date Written'
+    assert at.selectbox(key='map_score_invented.csv').value == '(none)'  # no Score column: the saved (none) stands
+
+
+def test_a_saved_column_still_wins_over_an_exact_header(world):
+    """A saved choice that names a column of the file is kept, even where another column's header matches exactly."""
+    frame = export_frame().assign(**{'Trail Mile': 1.0})
+    saved_mapping(world, mile='Trail Mile')
+    at = app(1, (as_csv(frame), 'invented.csv'), mapping=None).run()
+    assert at.selectbox(key='map_mile_invented.csv').value == 'Trail Mile'

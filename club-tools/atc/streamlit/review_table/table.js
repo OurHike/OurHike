@@ -16,15 +16,21 @@ function el(tag, cls, text) {
 }
 
 function marked(text, spans, hl) {
-  // the comment as text nodes, with <mark> around each place the rules matched
+  // the comment as text nodes, with <mark> around each place the rules matched. The spans are Python's
+  // (classifier.highlight_spans), which count code points; a JS string counts UTF-16 units, where an emoji outside
+  // the Basic Multilingual Plane takes two, so slicing the string would move every mark after one a unit left (3 of
+  // the sample export's 628 highlighted comments, measured 2026-12-10). Array.from splits by code point, as Python
+  // does.
+  const cp = Array.from(text);
+  const part = (a, b) => cp.slice(a, b).join('');
   const f = document.createDocumentFragment();
   let last = 0;
   for (const [a, b] of hl ? spans || [] : []) {
-    if (a > last) f.appendChild(document.createTextNode(text.slice(last, a)));
-    f.appendChild(el('mark', null, text.slice(a, b)));
+    if (a > last) f.appendChild(document.createTextNode(part(last, a)));
+    f.appendChild(el('mark', null, part(a, b)));
     last = b;
   }
-  f.appendChild(document.createTextNode(text.slice(last)));
+  f.appendChild(document.createTextNode(part(last)));
   return f;
 }
 

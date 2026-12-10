@@ -107,6 +107,47 @@ def test_a_highlight_after_an_emoji_marks_the_matched_words_in_the_table_and_the
     assert out == {'table': ['camp', 'big rock'], 'tip': ['camp', 'big rock'], 'words': text}
 
 
+def test_each_stealth_box_names_the_comment_it_is_for(tmp_path):
+    rows = [comment(1), comment(2, mile=''), comment(3)]
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review(rows))});
+        return $$('input').map((b) => b.getAttribute('aria-label'));''')
+    assert out == ['Stealth site, mile 101.0, Invented waypoint 1', 'Stealth site, no trail mile, Invented waypoint 2',
+                   'Stealth site, mile 103.0, Invented waypoint 3']
+
+
+def test_a_comment_opens_and_closes_from_the_keyboard_as_a_click_does(tmp_path):
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review(SIX))});
+        const q = $$('.quote')[2];
+        const seen = () => [q.getAttribute('role'), q.getAttribute('aria-expanded'), q.classList.contains('open')];
+        q.focus();
+        const states = [seen()];
+        press(q, 'Enter'); states.push(seen());
+        press(q, ' '); states.push(seen());
+        q.click(); states.push(seen());
+        return states;''')
+    assert out == [['button', 'false', False], ['button', 'true', True], ['button', 'false', False],
+                   ['button', 'true', True]]
+
+
+def test_only_the_mile_column_says_it_is_sorted_and_the_date_button_says_its_own_order(tmp_path):
+    # aria-sort on a header says that column's cells are in order; the date's button sits in the Comment header,
+    # whose cells are not ordered by their text
+    out = run(tmp_path, 'review_table', f'''
+        const seen = () => ({{sorted: $$('th[aria-sort]').map((t) => [t.textContent, t.getAttribute('aria-sort')]),
+                              date: $$('button.sort')[1].getAttribute('aria-label')}});
+        render({lit(review(SIX, sort={'key': 'date', 'dir': 'desc'}))});
+        const byDate = seen();
+        render({lit(review(SIX, sort={'key': 'date', 'dir': 'asc'}))});
+        const byDateUp = seen();
+        render({lit(review(SIX, sort={'key': 'mile', 'dir': 'asc'}))});
+        return [byDate, byDateUp, seen()];''')
+    assert out == [{'sorted': [], 'date': 'Date, sorted newest first'},
+                   {'sorted': [], 'date': 'Date, sorted oldest first'},
+                   {'sorted': [['Mile ▲', 'ascending']], 'date': 'Sort by date'}]
+
+
 # ------------------------------------------------------------------ review table: focus across a rerun
 
 

@@ -79,9 +79,15 @@ export default function (component) {
   const sort = data.sort || null;
   const sortButton = (th, key, label, firstDir, title) => {
     const on = !!sort && sort.key === key;
-    if (on) th.setAttribute('aria-sort', sort.dir === 'asc' ? 'ascending' : 'descending');
+    // aria-sort says a column is ordered by its own cells. That is true of Mile; the date's button sits in the
+    // Comment header, and the comments are not in order of their text, so the date's state goes on its button.
+    if (on && key === 'mile') th.setAttribute('aria-sort', sort.dir === 'asc' ? 'ascending' : 'descending');
     const btn = el('button', 'sort' + (on ? ' on' : ''), label + ' ');
     btn.dataset.k = 'sort:' + key;
+    if (key === 'date') {
+      btn.setAttribute('aria-label', on ? `Date, sorted ${sort.dir === 'asc' ? 'oldest' : 'newest'} first`
+        : 'Sort by date');
+    }
     btn.appendChild(el('span', 'arrow', on ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'));
     btn.title = title;
     btn.addEventListener('click', () =>
@@ -110,7 +116,8 @@ export default function (component) {
     box.type = 'checkbox';
     box.checked = !!r.stealth;
     box.dataset.k = 'box:' + r.id;
-    box.setAttribute('aria-label', 'Stealth site');
+    // which comment the box is for, so a screen reader moving down the column hears 50 different boxes
+    box.setAttribute('aria-label', `Stealth site, ${r.mile ? 'mile ' + r.mile : 'no trail mile'}, ${r.wp}`);
     box.addEventListener('change', () => setTriggerValue('toggle', { id: r.id, value: box.checked }));
     tr.appendChild(el('td')).appendChild(box);
     // a comment with no trail mile shows a dash: the rule chip beside it says "No trail mile"
@@ -120,12 +127,22 @@ export default function (component) {
     const q = el('div', 'quote');
     q.tabIndex = 0;
     q.dataset.k = 'q:' + r.id;
+    // opens in place on a click, or on Enter or Space from the keyboard, like the button it is announced as
+    q.setAttribute('role', 'button');
+    q.setAttribute('aria-expanded', 'false');
     q.appendChild(marked(r.text, r.spans, hl));
     q.addEventListener('mouseenter', () => { if (!q.classList.contains('open')) showTip(q, r); });
     q.addEventListener('mouseleave', hideTip);
     q.addEventListener('focus', () => showTip(q, r));
     q.addEventListener('blur', hideTip);
-    q.addEventListener('click', () => { q.classList.toggle('open'); hideTip(); });
+    const openClose = () => { q.setAttribute('aria-expanded', String(q.classList.toggle('open'))); hideTip(); };
+    q.addEventListener('click', openClose);
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openClose();
+      }
+    });
     c.appendChild(q);
     if (r.date) c.appendChild(el('div', 'sub', r.date));
     if (r.note) c.appendChild(el('div', 'note', r.note));

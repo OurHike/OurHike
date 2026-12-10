@@ -278,6 +278,17 @@ def test_atlands_downloads_again_on_a_new_release_when_the_parcels_were_not_kept
     assert layer.fetches == 2
 
 
+def test_atlands_downloads_again_when_the_saved_copy_has_no_state_outlines(trail, tmp_path):
+    """Same edit date, same OurHike release, states.geojson gone: before, nothing fetched it again until ATC next
+    edited the layer, and the map drew no state outlines meanwhile."""
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    (tmp_path / 'atlands' / 'states.geojson').unlink()
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.word, layer.fetches) == ('Up to date', 2)
+    assert (tmp_path / 'atlands' / 'states.geojson').exists()
+
+
 def test_csi_downloads_again_on_a_new_ourhike_release(trail, tmp_path):
     layer = FakeCsi()
     s = dc.csi(cache=tmp_path, ourhike_dir=trail, layer=layer)

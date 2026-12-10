@@ -230,8 +230,11 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
         return Status(name, 'bad', 'Not loaded', f"Couldn't reach ATC's map server ({_reason(e)}). Camping rules "
                       "read 'Rule not confirmed' until it loads; flags still work.", extra={'retry': True})
     moved = have and saved.get('release') != release  # OurHike's miles may have moved under the saved table
-    kept = (folder / 'parcels.geojson').exists() and (folder / 'states.geojson').exists()
-    if not have or saved.get('edited') != edited or (moved and not kept):
+    # states.geojson is only the map's state outlines (per_mile.json already carries each tenth-mile's state), but
+    # nothing else would ever fetch it again: a saved copy without it is downloaded again rather than drawn without
+    outlines = (folder / 'states.geojson').exists()
+    kept = (folder / 'parcels.geojson').exists() and outlines
+    if not have or saved.get('edited') != edited or not outlines or (moved and not kept):
         try:
             import geo
             route = geo.Route.from_ourhike(str(ourhike_dir))

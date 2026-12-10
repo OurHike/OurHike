@@ -13,14 +13,16 @@ OurHike trail data
 ATC land managers
     ATC's AT_Lands layer (at_lands.py): the manager (ADMIN) of the land under every 0.1 mi of the trail, which the
     camping rules hang on. It carries no release number but publishes when its data was last edited, so it is
-    downloaded again whenever that date moves (checked once per app start, like OurHike's files).
+    downloaded again whenever that date moves (checked once per app start, like OurHike's files). The table is in
+    OurHike's miles, so a new OurHike release places the saved parcels again on the new release's miles.
 
 ATC camping rules
     ATC's camping-regulations page (atc_rules.parse_page), read every start and checked against the placed rules:
     a row whose words changed reads 'Rule not confirmed' until the rules file is updated.
 
 ATC campsite index
-    ATC's Campsite Sustainability Index (csi.py), downloaded again when the layer's edit date moves.
+    ATC's Campsite Sustainability Index (csi.py), downloaded again when the layer's edit date moves or OurHike
+    publishes a new release (the saved sites keep only the OurHike mile each was placed at, not where it is).
 
 Nothing is ever written back to any source. The cache folder (default `cache/` beside this file,
 or $SCREENER_CACHE) is listed in .gitignore; on a hosted copy it is the server's temporary disk and
@@ -185,16 +187,21 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
     The layer carries no release number, but it publishes when its data was last edited (editingInfo); a copy
     saved under an older edit date is downloaded again. The download needs OurHike's trail to know which
     polygons the trail crosses, so it runs after ourhike() and is skipped while that has no usable copy.
+
+    per_mile.json is keyed by OurHike mile, so it belongs to one OurHike release. A copy placed on another release
+    is placed again from the saved parcels and state outlines, with nothing downloaded: app_support.TrailRules
+    looks the table up by the current release's miles, so a stale one would put each manager beside the wrong mile.
     """
     import at_lands  # here, not at the top: the tests pass their own `layer`
     layer = layer or at_lands
     name, folder = 'ATC land managers', cache / 'atlands'
-    saved = _read_json(folder / 'saved.json')  # {edited, saved_at}, written last, so it names a complete set
+    saved = _read_json(folder / 'saved.json')  # {edited, release, saved_at}, written last: it names a complete set
     have = saved and (folder / 'per_mile.json').exists()
     tell = progress or (lambda s: None)
     when = _day
     if ourhike_dir is None:
         return Status(name, 'wait', 'Waiting', 'Needs the OurHike trail first.')
+    release = (_read_json(Path(ourhike_dir) / 'saved.json') or {}).get('release')  # whose miles per_mile is on
     tell(Status(name, 'busy', 'Checking', "Asking ATC's map server when the layer was last edited"))
     try:
         edited = layer.last_edited()
@@ -205,7 +212,9 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
                           extra={'retry': True})
         return Status(name, 'bad', 'Not loaded', f"Couldn't reach ATC's map server ({_reason(e)}). Camping rules "
                       "read 'Rule not confirmed' until it loads; flags still work.", extra={'retry': True})
-    if not have or saved.get('edited') != edited:
+    moved = have and saved.get('release') != release  # OurHike's miles may have moved under the saved table
+    kept = (folder / 'parcels.geojson').exists() and (folder / 'states.geojson').exists()
+    if not have or saved.get('edited') != edited or (moved and not kept):
         try:
             import geo
             route = geo.Route.from_ourhike(str(ourhike_dir))
@@ -218,7 +227,7 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
             _write_json(folder / 'parcels.geojson', fc)
             _write_json(folder / 'per_mile.json', rows)
             _write_json(folder / 'states.geojson', states)  # the map draws the states the comments are in
-            _write_json(folder / 'saved.json', {'edited': edited, 'saved_at': time.time()})
+            _write_json(folder / 'saved.json', {'edited': edited, 'release': release, 'saved_at': time.time()})
         except Exception as e:  # noqa: BLE001 - a failed update leaves the saved copy as it was
             if have:
                 return Status(name, 'warn', 'Saved copy', f'Download of the {when(edited)} edit failed '
@@ -226,6 +235,18 @@ def atlands(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: 
                               extra={'retry': True})
             return Status(name, 'bad', 'Not loaded', f"Download failed ({_reason(e)}). Camping rules read 'Rule not "
                           "confirmed' until it loads; flags still work.", extra={'retry': True})
+    elif moved:
+        try:
+            import geo
+            tell(Status(name, 'busy', 'Placing', f'the saved parcels on OurHike release {release}', fraction=1.0))
+            route = geo.Route.from_ourhike(str(ourhike_dir))
+            rows = layer.per_mile(route, _read_json(folder / 'parcels.geojson'), _read_json(folder / 'states.geojson'))
+            _write_json(folder / 'per_mile.json', rows)
+            _write_json(folder / 'saved.json', {**saved, 'release': release})
+        except Exception as e:  # noqa: BLE001 - a failed placing leaves the saved copy as it was
+            return Status(name, 'warn', 'Saved copy', f'Placing the saved parcels on OurHike release {release} failed '
+                          f"({_reason(e)}). Using them on the miles of release {saved.get('release') or 'unknown'}.",
+                          path=folder, extra={'retry': True})
     return Status(name, 'ok', 'Up to date', f'edited {when(edited)} · checked {dt.datetime.now():%H:%M}',
                   path=folder, extra={'edited': edited})
 
@@ -240,12 +261,13 @@ def csi(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path
     import csi as csi_layer  # here, not at the top: the tests pass their own `layer`
     layer = layer or csi_layer
     name, folder = 'ATC campsite index', cache / 'csi'
-    saved = _read_json(folder / 'saved.json')  # {edited, saved_at, sites}, written last
+    saved = _read_json(folder / 'saved.json')  # {edited, release, saved_at, sites}, written last
     have = saved and (folder / 'sites.json').exists()
     tell = progress or (lambda s: None)
     when = _day
     if ourhike_dir is None:
         return Status(name, 'wait', 'Waiting', 'Needs the OurHike trail first.')
+    release = (_read_json(Path(ourhike_dir) / 'saved.json') or {}).get('release')  # whose miles the sites are on
     tell(Status(name, 'busy', 'Checking', "Asking ATC's map server when the index was last edited"))
     try:
         edited = layer.last_edited()
@@ -255,7 +277,9 @@ def csi(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path
                           f"{saved['sites']:,} sites of {when(saved['edited'])}.", path=folder, extra={'retry': True})
         return Status(name, 'bad', 'Not loaded', f"Couldn't reach ATC's map server ({_reason(e)}). Comments show "
                       'no CSI site until it loads.', extra={'retry': True})
-    if not have or saved.get('edited') != edited:
+    # sites.json keeps each site's OurHike mile but not where the site is, so a new OurHike release means a fresh
+    # download (about 1 s, csi.fetch) rather than placing the saved sites again
+    if not have or saved.get('edited') != edited or saved.get('release') != release:
         try:
             import geo
             rows = layer.fetch(lambda n: tell(Status(name, 'busy', 'Downloading', f'{n:,} sites')))
@@ -263,7 +287,7 @@ def csi(progress: Progress | None = None, cache: Path = CACHE, ourhike_dir: Path
             placed = layer.place(route, rows)
             folder.mkdir(parents=True, exist_ok=True)
             _write_json(folder / 'sites.json', json.loads(placed.to_json(orient='records')))
-            saved = {'edited': edited, 'saved_at': time.time(), 'sites': len(placed)}
+            saved = {'edited': edited, 'release': release, 'saved_at': time.time(), 'sites': len(placed)}
             _write_json(folder / 'saved.json', saved)
         except Exception as e:  # noqa: BLE001 - a failed update leaves the saved copy as it was
             if have:

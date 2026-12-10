@@ -147,7 +147,7 @@ class FakeLayer:
     """Stands in for at_lands: an edit date, polygons and a per-mile table, with no network."""
 
     def __init__(self, edited=1776282384698):
-        self.edited, self.down, self.broken, self.fetches = edited, False, False, 0
+        self.edited, self.down, self.broken, self.fetches, self.placings = edited, False, False, 0, 0
 
     def last_edited(self):
         if self.down:
@@ -165,6 +165,7 @@ class FakeLayer:
         return {'type': 'FeatureCollection', 'features': []}
 
     def per_mile(self, route, fc, states):
+        self.placings += 1
         return [{'mile': 0.0, 'admin': 'UNITED STATES FOREST SERVICE - CHATTAHOOCHEE', 'state': 'GA'}]
 
 
@@ -225,6 +226,44 @@ def test_atlands_a_failed_update_keeps_the_saved_copy(trail, tmp_path):
     s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
     assert (s.state, s.word) == ('warn', 'Saved copy') and 'failed (timed out)' in s.detail
     assert (tmp_path / 'atlands' / 'per_mile.json').read_bytes() == before
+
+
+def _new_ourhike_release(folder, release='2026-12-01-1'):
+    """What ourhike() leaves after a new release: saved.json names it (the files themselves are synthetic here)."""
+    saved = json.loads((folder / 'saved.json').read_text())
+    (folder / 'saved.json').write_text(json.dumps({**saved, 'release': release}))
+
+
+def test_atlands_places_the_saved_parcels_again_on_a_new_ourhike_release_without_downloading(trail, tmp_path):
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (layer.fetches, layer.placings) == (1, 1)
+    _new_ourhike_release(trail)
+    s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.state, s.word, layer.fetches, layer.placings) == ('ok', 'Up to date', 1, 2)
+    assert json.loads((tmp_path / 'atlands' / 'saved.json').read_text())['release'] == '2026-12-01-1'
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (layer.fetches, layer.placings) == (1, 2)   # placed once per release, not every start
+
+
+def test_atlands_downloads_again_on_a_new_release_when_the_parcels_were_not_kept(trail, tmp_path):
+    layer = FakeLayer()
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    (tmp_path / 'atlands' / 'parcels.geojson').unlink()
+    _new_ourhike_release(trail)
+    dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert layer.fetches == 2
+
+
+def test_csi_downloads_again_on_a_new_ourhike_release(trail, tmp_path):
+    layer = FakeCsi()
+    s = dc.csi(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    dc.csi(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert (s.word, s.detail.split(' · ')[0], layer.fetches) == ('Up to date', '2 sites', 1)
+    _new_ourhike_release(trail)
+    dc.csi(cache=tmp_path, ourhike_dir=trail, layer=layer)
+    assert layer.fetches == 2
+    assert json.loads((tmp_path / 'csi' / 'saved.json').read_text())['release'] == '2026-12-01-1'
 
 
 def test_downloads_run_in_the_background_and_report_progress_meanwhile(monkeypatch):

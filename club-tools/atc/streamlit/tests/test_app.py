@@ -10,6 +10,7 @@ Skipped where Streamlit is not installed. CI installs requirements-dev.txt, whic
 import datetime as dt
 import io
 import json
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -26,6 +27,7 @@ import atc_rules  # noqa: E402
 import classifier  # noqa: E402
 import data_cache  # noqa: E402
 import geo  # noqa: E402
+import look  # noqa: E402
 
 APP = str(Path(__file__).resolve().parent.parent / 'app.py')
 MILE0 = 1300.0  # the invented trail's first OurHike mile; MILE_CITE reads cited miles from 1200.0 to 1699.9
@@ -282,32 +284,38 @@ def test_a_second_upload_with_the_same_name_replaces_the_first(world):
 
 
 class Answer(io.BytesIO):
-    """What urllib.request.urlopen hands back, as far as step 1 reads it: the body and its Content-Type."""
+    """What urllib.request.urlopen hands back, as far as step 1 reads it: the body, its Content-Type and the
+    Content-Disposition that names the sheet."""
 
-    def __init__(self, body, kind):
+    def __init__(self, body, kind, title=None):
         super().__init__(body)
         self.headers = {'Content-Type': kind}
+        if title:  # the shape Google sends (seen on its public sample sheet, 2026-12-10)
+            self.headers['Content-Disposition'] = (f'attachment; filename="{title.replace(" ", "")}"; '
+                                                   f"filename*=UTF-8''{urllib.parse.quote(title)}")
 
 
-def load_sheet(at, monkeypatch, body, kind='text/csv'):
+def load_sheet(at, monkeypatch, body, kind='text/csv', sheet='INVENTED_sheet-id', title=None):
     """Pastes an invented Google Sheets link and clicks Load, with the download answered by `body`."""
     import urllib.request
-    monkeypatch.setattr(urllib.request, 'urlopen', lambda url, timeout=None: Answer(body, kind))
-    at.text_input[0].input('https://docs.google.com/spreadsheets/d/INVENTED_sheet-id/edit#gid=0')
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda url, timeout=None: Answer(body, kind, title))
+    at.text_input(key='sheet_link').input(f'https://docs.google.com/spreadsheets/d/{sheet}/edit#gid=0')
     next(b for b in at.button if b.label == 'Load').click()
     return at.run()
 
 
-def test_a_loaded_sheet_is_not_replaced_by_the_file_still_in_the_uploader(world, monkeypatch):
-    """With a file in the uploader, a loaded Google Sheet was swapped back for that file on the next
-    rerun, because the sheet's name ('google-sheet.csv') differed from the upload's."""
+def test_a_loaded_sheet_joins_the_file_in_the_uploader_and_stays(world, monkeypatch):
+    """A file in the uploader and a loaded Google Sheet are one review (the maintainer's choice, #2098), and it holds
+    on the next rerun: before, the sheet replaced the file, and earlier still the file swapped back in."""
     sheet = as_csv(export_frame().iloc[:12])
     at = app(1, mapping=None).run()
     at.file_uploader[0].set_value(('up.csv', FILE[0], 'text/csv')).run()
     load_sheet(at, monkeypatch, sheet)
+    first = at.session_state['file']
     at.run()
     assert not at.exception, at.exception
-    assert at.session_state['file'] == (sheet, 'google-sheet.csv')
+    assert at.session_state['file'] == first and first[1] == '2 files.zip'
+    assert sorted(at.dataframe[0].value.index) == ['google-sheet.csv', 'up.csv']
 
 
 PAGE = b'<!DOCTYPE html><html><head><title>Sign in</title></head>\n<body><p>An invented page, not a sheet.</p>\n</body></html>'
@@ -1045,3 +1053,90 @@ def test_the_file_name_tag_is_the_same_whichever_order_the_picks_were_made_in(wo
     first = made['Download hide list'][1]
     at.multiselect(key='f_source_file').set_value(['north.csv', 'south.csv']).run()
     assert made['Download hide list'][1] == first and first.endswith('_file-north-csv-south-csv.csv')
+
+
+def cards(at):
+    """Step 4's three cards: [(value, caption)]."""
+    caps = [c.value for c in at.caption]
+    return [(m.value, next((c for c in caps if c.startswith(('Precision', 'Recall'))) if i < 2 else None))
+            for i, m in enumerate(at.metric)][:3]
+
+
+def test_downloading_the_hide_list_labels_what_the_reviewer_kept_and_step_4_measures_it(world, monkeypatch):
+    """#2097: step 4 read 0% precision and 0% recall, because the only labels were corrections, each one a case where
+    the reviewer disagreed. Downloading the hide list now labels the flags kept in it; a label already given (here an
+    uploaded one on c002) is left as it was. The invented world flags 15: the reviewer unticks c001 and ticks c004."""
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'labels.csv').write_text('comment_id,label,source\nc001,0,reviewer (this session)\n'
+                                                 'c004,1,reviewer (this session)\nc002,1,reviewer (uploaded)\n')
+    before = app(4, FILE).run()
+    assert [m.value for m in before.metric][:2] == ['50.0%', '50.0%']  # only c002's label agrees with a flag yet
+    at = app(3, FILE).run()
+    next(b for b in at.get('download_button') if b.label == 'Download hide list').click().run()
+    assert not at.exception, at.exception
+    lab = at.session_state['labels'].set_index('comment_id')
+    kept = lab[lab.source.eq('kept in the hide list')]
+    assert len(kept) == 13 and set(kept.label) == {'1'} and 'c002' not in kept.index
+    assert lab.loc['c001', 'label'] == '0' and lab.loc['c002', 'source'] == 'reviewer (uploaded)'
+    saved = pd.read_csv(world / 'state' / 'labels.csv', dtype=str)
+    assert saved.source.eq('kept in the hide list').sum() == 13
+    visit(at, 4)
+    assert not at.exception, at.exception
+    assert [m.value for m in at.metric][:2] == ['93.3%', '93.3%']
+    caps = [c.value for c in at.caption]
+    assert 'Precision · 14 of 15 flags you reviewed were stealth · 1 marked not stealth' in caps
+    assert any(c.startswith('Recall · 14 of 15 stealth comments you found were flagged · 1 it missed') for c in caps)
+
+
+def test_an_uploaded_labels_file_reaches_step_4_s_cards_at_once(world):
+    """The upload was read below the cards, so the cards counted the new labels only on the next click."""
+    at = app(4, FILE).run()
+    assert [m.value for m in at.metric][:2] == ['–', '–']
+    at.file_uploader(key='labels_upload').set_value(('l.csv', b'comment_id,label\nc001,1\nc004,0\n', 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert [m.value for m in at.metric][:2] == ['100.0%', '100.0%']
+    assert any(s.value.startswith('Added 2 labels') for s in at.success)
+
+
+def test_sheets_load_one_at_a_time_named_by_their_titles(world, monkeypatch):
+    """#2098: one sheet at a time, each joining a list; Google's title names each, and loading a link again
+    refreshes its sheet rather than adding it twice."""
+    south, north = two_files()
+    at = app(1, mapping=None).run()
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='Trail comments - South')
+    assert at.session_state['file'][1] == 'Trail comments - South.csv'  # .csv added: a bundle reads by type
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='Trail comments - North')
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='Trail comments - North')
+    assert not at.exception, at.exception
+    assert at.session_state['file'][1] == '2 files.zip'
+    assert sorted(at.dataframe[0].value.index) == ['Trail comments - North.csv', 'Trail comments - South.csv']
+    assert [m.value for m in at.markdown if m.value.startswith('📄')] == [
+        f'📄 **{look.md_literal(n)}** · {r} rows' for n, r in (('Trail comments - South.csv', 13),
+                                                              ('Trail comments - North.csv', 17))]
+    assert at.text_input(key='sheet_link').value == ''
+
+
+def test_a_sheet_s_remove_button_reads_the_review_again_and_the_last_one_empties_step_1(world, monkeypatch):
+    south, north = two_files()
+    at = app(1, mapping=None).run()
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='South')
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='North')
+    next(b for b in at.button if b.key == 'rm_sheet_INVENTED_a-0').click().run()
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == (north[1], 'North.csv')
+    next(b for b in at.button if b.key == 'rm_sheet_INVENTED_b-0').click().run()
+    assert not at.exception, at.exception
+    assert 'file' not in at.session_state
+
+
+def test_a_visit_to_another_step_keeps_the_files_and_sheets_loaded(world, monkeypatch):
+    """The uploader comes back empty after another step: that must not drop the files from the review."""
+    south, north = two_files()
+    at = app(1, mapping=None).run()
+    at.file_uploader[0].set_value([south]).run()
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='North')
+    loaded = at.session_state['file']
+    at.session_state['mapping'] = MAPPING
+    visit(at, 2, 1)
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == loaded and loaded[1] == '2 files.zip'

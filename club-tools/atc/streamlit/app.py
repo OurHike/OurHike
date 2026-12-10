@@ -259,6 +259,26 @@ def set_label(rows, value):
     ss.packed = None  # the hide list already downloaded no longer matches
 
 
+KEPT = 'kept in the hide list'  # the source of a label made by downloading the hide list (#2097)
+
+
+def keep_as_labels(rows):
+    """Label 1 for each flagged comment the reviewer left ticked in the hide list they download (#2097, the
+    maintainer's choice 2026-12-10). What they kept is what they agreed with; without it step 4 measured only the
+    corrections, every one a case where they disagreed, and read 0% both ways. A comment already labeled keeps its
+    label, as the reviewer's own answer always wins. Returns the IDs labeled, which count as this run's."""
+    have = set(ss.labels.comment_id)
+    rows = rows[~rows.comment_id.isin(have)]
+    if not len(rows):
+        return []
+    new = pd.DataFrame({'comment_id': rows.comment_id, 'label': '1', 'source': KEPT,
+                        'labeled_on': dt.date.today().isoformat(), 'waypoint': rows.waypoint, 'text': rows.text,
+                        'note': ''})
+    ss.labels = A.merge_labels(ss.labels, new)
+    ss.session_ids = list(dict.fromkeys(ss.session_ids + new.comment_id.tolist()))
+    return new.comment_id.tolist()
+
+
 def decisions(c):
     """rule_says: the rules' answer. stealth: the answer that goes in the hide list (a label wins)."""
     out = c.copy()
@@ -372,6 +392,62 @@ def new_file(data, name):
         del ss[k]
 
 
+SHEET_FALLBACK = 'google-sheet.csv'  # a sheet's name when Google's answer carries none
+
+
+def sheet_name(disposition):
+    """The name Google gives a sheet's CSV export, '<spreadsheet> - <tab>.csv', from its Content-Disposition (measured
+    2026-12-10 on Google's public sample sheet: filename*=UTF-8''Example%20Spreadsheet%20-%20Class%20Data.csv)."""
+    m = re.search(r"filename\*=UTF-8''([^;]+)", disposition or '', re.I)
+    name = urllib.parse.unquote(m.group(1)).strip() if m else ''
+    if not name:
+        m = re.search(r'filename="([^"]+)"', disposition or '')
+        name = m.group(1).strip() if m else ''
+    name = os.path.basename(name)  # a name is never a path
+    # always .csv: a bundle reads only names it knows the type of (atc_export.EXPORT_TYPES), and the export is a CSV
+    return (name if name.lower().endswith('.csv') else f'{name}.csv') if name else SHEET_FALLBACK
+
+
+def load_sheet():
+    """Load's callback: fetch the sheet the link names and add it to ss.sheets, or say why not in ss.sheet_note. The
+    same link loaded again replaces its sheet. The answer is read before it is added: a web page (a sign-in or error
+    page) or anything that does not parse as a table goes to the note, with its sharing hint, and nothing changes."""
+    link = (ss.get('sheet_link') or '').strip()
+    if not link:
+        return
+    m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
+    gid = re.search(r'gid=(\d+)', link)
+    if not m:
+        ss.sheet_note = 'That does not look like a Google Sheets link.'
+        return
+    url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + (f'&gid={gid.group(1)}' if gid else '')
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            body, kind = r.read(), r.headers.get('Content-Type') or ''
+            name = sheet_name(r.headers.get('Content-Disposition'))
+        if kind.startswith('text/html'):
+            raise ValueError('Google answered with a web page, not a CSV')
+        rows = len(read_file(body, name))
+    except Exception as e:  # shown to the reviewer as is
+        ss.sheet_note = f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?'
+        return
+    key = f'{m.group(1)}-{gid.group(1) if gid else 0}'
+    ss.sheet_loads = ss.get('sheet_loads', 0) + 1
+    ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key] + [
+        {'key': key, 'name': name, 'data': body, 'rows': rows, 'loaded': ss.sheet_loads}]
+    ss.sheet_link = ''
+
+
+def remove_sheet(key):
+    """A sheet's ✕: the review is read again without it. Removing the last source empties step 1, as asked; an
+    uploader emptied by a visit to another step does not, since nobody asked for that."""
+    ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key]
+    if not ss.sheets and not ss.get('uploads'):
+        for k in ('file', 'mapping', 'source_key'):
+            ss.pop(k, None)
+        ss.packed = None
+
+
 def step1():
     st.markdown(look.step_label(1), unsafe_allow_html=True)
     st.header('🎒 Upload a comment export')
@@ -380,39 +456,33 @@ def step1():
     ups = st.file_uploader('Drag one or more CSV or Excel files here, or a zip of them', type=['csv', 'xlsx', 'zip'],
                            accept_multiple_files=True)
     # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
-    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun.
-    # Several files are one review (the maintainer's choice, 2026-12-10, #2095): they go into one zip, which
-    # atc_export.read_bundle reads back as one export with a Source file column.
+    # same name was ignored. The uploader comes back empty after a visit to another step, so an empty one changes
+    # nothing: the files last dropped stay, as the export did before several sources (#2095).
     ids = tuple(u.file_id for u in ups or [])
     if ids and ss.get('upload_id') != ids:
         ss.upload_id = ids
-        if len(ups) == 1:
-            new_file(ups[0].getvalue(), ups[0].name)
-        else:
-            new_file(atc_export.bundle([(u.name, u.getvalue()) for u in ups]), f'{len(ups)} files.zip')
+        ss.uploads = [(u.name, u.getvalue()) for u in ups]
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
-    link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
-    if c2.button('Load', width='stretch') and link:
-        m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
-        gid = re.search(r'gid=(\d+)', link)
-        if not m:
-            st.error('That does not look like a Google Sheets link.')
+    c1.text_input('Or add a Google Sheet by its link', placeholder='https://docs.google.com/spreadsheets/d/…',
+                  key='sheet_link')
+    c2.button('Load', width='stretch', on_click=load_sheet)
+    if ss.get('sheet_note'):
+        st.error(ss.pop('sheet_note'))
+    st.caption('Each sheet must be shared as "Anyone with the link can view". Sheets and files dropped above are read '
+               'together.')
+    for sh in ss.get('sheets', []):  # one at a time, each removable (the maintainer's choice, 2026-12-10, #2098)
+        a, b = st.columns([12, 1], vertical_alignment='center')
+        a.markdown(f'📄 **{look.md_literal(sh["name"])}** · {sh["rows"]:,} rows')
+        b.button('✕', key=f'rm_sheet_{sh["key"]}', on_click=remove_sheet, args=(sh['key'],), help='Remove this sheet')
+    # every file and sheet is one review (the maintainer's choice, #2098): read again whenever the set changes
+    sources = list(ss.get('uploads', [])) + [(sh['name'], sh['data']) for sh in ss.get('sheets', [])]
+    key = (ss.get('upload_id'), tuple((sh['key'], sh['loaded']) for sh in ss.get('sheets', [])))
+    if sources and ss.get('source_key') != key:
+        ss.source_key = key
+        if len(sources) == 1:
+            new_file(sources[0][1], sources[0][0])
         else:
-            url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + \
-                  (f'&gid={gid.group(1)}' if gid else '')
-            try:
-                with urllib.request.urlopen(url, timeout=30) as r:
-                    body, kind = r.read(), r.headers.get('Content-Type') or ''
-                # checked before it replaces the loaded export: an answer that is a web page (a sign-in or error page;
-                # what Google sends for a sheet that is not shared was not observed here) or does not parse as a table
-                # goes to the message below, with its sharing hint, and the export already loaded stays
-                if kind.startswith('text/html'):
-                    raise ValueError('Google answered with a web page, not a CSV')
-                read_file(body, 'google-sheet.csv')
-                new_file(body, 'google-sheet.csv')
-            except Exception as e:  # shown to the reviewer as is
-                st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
-    st.caption('The sheet must be shared as "Anyone with the link can view".')
+            new_file(atc_export.bundle(sources), f'{len(sources)} files.zip')
     if 'file' not in ss:
         return
 
@@ -701,9 +771,11 @@ def step3():
 
     def packed_out(n, which, tag):
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
-        # run then reproduces the same list instead of losing the corrections when the browser tab closes.
-        if not ss.saved:
-            save_corrections()
+        # run then reproduces the same list instead of losing the corrections when the browser tab closes. The flags
+        # the reviewer kept are labeled too (keep_as_labels), which is what step 4 measures agreement on.
+        kept = keep_as_labels(hide[hide.rule_says])
+        if kept or not ss.saved:
+            save_corrections(kept)
         ss.packed = {**(ss.get('packed') or {}), (ss.file[1], which): (n, tag)}
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
@@ -1289,8 +1361,9 @@ def step4():
     c, _, _ = pipeline()
     st.markdown(look.step_label(4, ss.file[1]), unsafe_allow_html=True)
     st.header('🪓 Improve the classifier')
-    st.write("Every correction you make is kept as a label. Labeled comments keep your answer from then on, and "
-             "they're the test set the accuracy below is measured on.")
+    st.write("Every correction you make is kept as a label, and so is every flagged comment you leave ticked in a "
+             "hide list you download. Labeled comments keep your answer from then on, and they're the test set the "
+             "accuracy below is measured on.")
 
     def label_set(include_session=True):
         lab = ss.labels if include_session else ss.labels[~ss.labels.comment_id.isin(ss.session_ids)]
@@ -1300,20 +1373,26 @@ def step4():
     now, before = label_set(True), label_set(False)
     s_now = evaluate.score(evaluate.attach(c, now)[0])
     s_before = evaluate.score(evaluate.attach(c, before)[0])
-    pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.0%}'
+    # one decimal: on a few hundred labels one untick is 0.2 points, and 99.8% shown as 100% would claim none
+    pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.1%}'
     delta = lambda a, b: None if any(isinstance(v, float) and np.isnan(v) for v in (a, b)) or a == b \
-        else f'{(a - b) * 100:+.0f} pts'
+        else f'{(a - b) * 100:+.1f} pts'
     m = [c.container(border=True, key=f'card_s4_{i}') for i, c in enumerate(st.columns(3))]
-    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']))
-    m[0].caption(f'Precision · was {pct(s_before["precision"])} before this run · '
-                 f'{s_now["tp"]} of {s_now["tp"] + s_now["fp"]} flagged labels')
-    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']))
-    new_miss = s_now['fn'] - s_before['fn']
-    m[1].caption(f'Recall · {new_miss} new misses this run' if new_miss else
-                 f'Recall · {s_now["tp"]} of {s_now["tp"] + s_now["fn"]} stealth labels')
-    by_src = now.src.value_counts()
+    tp, fp, fn = s_now['tp'], s_now['fp'], s_now['fn']
+    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']),
+                help='Of the flagged comments with a label, the share labeled stealth: kept in a hide list you '
+                     'downloaded, or marked so in a labels file.')
+    m[0].caption(f'Precision · {tp:,} of {tp + fp:,} flags you reviewed were stealth · {fp:,} marked not stealth')
+    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']),
+                help='Of the comments labeled stealth, the share the rules flagged. Only the misses you found count: '
+                     'a stealth comment nobody looked at is not in the sum, so the true share can be lower.')
+    new_miss = fn - s_before['fn']
+    m[1].caption(f'Recall · {tp:,} of {tp + fn:,} stealth comments you found were flagged · {fn:,} it missed' +
+                 (f', {new_miss} new this run' if new_miss > 0 else ''))
+    by_src = now.src.fillna('other labels').replace(
+        {'reviewer (this session)': 'corrections', KEPT: 'kept in the hide list you downloaded'}).value_counts()
     m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{len(ss.session_ids)} this run' if ss.session_ids else None)
-    m[2].caption(' · '.join(f'{v} {k}' for k, v in by_src.items()))
+    m[2].caption(' · '.join(f'{v:,} {k}' for k, v in by_src.items()))
     if ss.labels.empty:
         st.info('No labels yet, so there is nothing to measure against. Correct a few flags on step 3, or upload a '
                 'labels file below (any CSV with a comment ID and a 0/1 label).')
@@ -1353,23 +1432,35 @@ def step4():
                 '(`out/evaluation.md`).')
     b.download_button('Download labels', data=lambda labels=ss.labels: labels.to_csv(index=False).encode(), width='stretch',
                       file_name=f'stealth_labels_{dt.date.today()}.csv', icon='🏷️', type='primary')
-    up = st.file_uploader('Upload saved labels', type=['csv'],
-                         help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
-    if up is not None and ss.get('_last_upload') != (up.name, up.size):
-        try:
-            new, unmatched = A.labels_from_upload(up, c)
-        except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
-            st.error(f'Could not read labels from {up.name}: {e}')
-        else:
-            # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload),
-            # so an older file uploaded again does not undo a later correction
-            ss.labels, kept_out = A.merge_upload(ss.labels, new)
-            ss._last_upload = (up.name, up.size)
-            save_corrections(new.comment_id.tolist())  # this session's corrections are written too
-            ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
-            st.success(f'Added {len(new) - kept_out:,} labels' +
-                       (f'; {kept_out} kept the later label already stored' if kept_out else '') +
-                       (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
+    # read in a callback, before the script runs: read below the cards, an upload reached them only on the next click
+    st.file_uploader('Upload saved labels', type=['csv'], key='labels_upload', on_change=labels_uploaded,
+                     help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
+    kind, text = ss.pop('labels_note', (None, None))
+    if kind == 'error':
+        st.error(text)
+    elif kind == 'success':
+        st.success(text)
+
+
+def labels_uploaded():
+    """Step 4's labels upload, read as it arrives, so the cards above it count the new labels on this very run."""
+    up = ss.get('labels_upload')
+    if up is None or ss.get('_last_upload') == (up.name, up.size):
+        return
+    try:
+        new, unmatched = A.labels_from_upload(up, pipeline()[0])
+    except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
+        ss.labels_note = ('error', f'Could not read labels from {up.name}: {e}')
+        return
+    # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload), so an older
+    # file uploaded again does not undo a later correction
+    ss.labels, kept_out = A.merge_upload(ss.labels, new)
+    ss._last_upload = (up.name, up.size)
+    save_corrections(new.comment_id.tolist())  # this session's corrections are written too
+    ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
+    ss.labels_note = ('success', f'Added {len(new) - kept_out:,} labels' +
+                      (f'; {kept_out} kept the later label already stored' if kept_out else '') +
+                      (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
 
 
 def what_rules_did(r):

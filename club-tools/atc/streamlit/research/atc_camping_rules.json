@@ -1096,7 +1096,6 @@
    "rules": [
     {
      "kind": "admin",
-     "state": "PA",
      "admin": [
       "NATIONAL PARK SERVICE - DEWA"
      ],
@@ -1106,22 +1105,24 @@
       "admin_runs.tsv: 1294.4\t1296.8\tPA\tNATIONAL PARK SERVICE - DEWA",
       "admin_runs.tsv: 1297.4\t1297.5\tPA\tNATIONAL PARK SERVICE - DEWA",
       "admin_runs.tsv: 1298.9\t1299.2\tPA\tNATIONAL PARK SERVICE - DEWA",
-      "gazetteer.tsv: 1291.47\tPA\tshelter\tKirkridge Shelter"
+      "gazetteer.tsv: 1291.47\tPA\tshelter\tKirkridge Shelter",
+      "admin_runs.tsv: 1306.4\t1321.8\tNJ\tNATIONAL PARK SERVICE - DEWA"
      ],
-     "category": "allowed_with_conditions"
+     "category": "allowed_with_conditions",
+     "ruling": "maintainer 2026-12-10, shown NJ reading all no-camping: \"B: Water Gap row on NJ\". ATC lists this row under Pennsylvania with PA landmarks, but its own no-camping zone (0.5 mi south of Blue Mountain Lake Road to the Buttermilk Falls Trail) lies in New Jersey, so the row covers the recreation area on both sides of the river. On NJ park land (AT_Lands ADMIN) it decides instead of ATC's statewide New Jersey row."
     },
     {
      "kind": "span",
      "state": "NJ",
      "from_mile": 1315.25,
-     "to_mile": 1321.8,
+     "to_mile": 1318.78,
      "from_landmark": "0.5 mi south of Blue Mountain Lakes Rd",
-     "to_landmark": "Buttermilk Falls Trail intersection",
+     "to_landmark": "Buttermilk Falls Trail junction",
      "evidence": [
       "gazetteer.tsv: 1315.68\tNJ\tparking\tDEWA - Blue Mtn Lakes Rd Pull-off Parking Area",
       "gazetteer.tsv: 1315.75\tNJ\tparking\tDEWA - Blue Mtn Lakes Rd Parking Area",
       "gazetteer.tsv: 1318.08\tNJ\tparking\tDEWA - Crater Lake Parking Area",
-      "admin_runs.tsv: 1306.4\t1321.8\tNJ\tNATIONAL PARK SERVICE - DEWA"
+      "NPS Public Trails (mapservices.nps.gov NationalDatasets/NPS_Public_Trails, UNITCODE DEWA, TRLNAME Buttermilk Falls Trail, queried 2026-12-10): its end 1 m from OurHike's centerline, at OurHike mile 1318.78"
      ],
      "category": "prohibited",
      "from_at": [
@@ -1129,10 +1130,11 @@
       41.084557
      ],
      "to_at": [
-      -74.852783,
-      41.145097
+      -74.885194,
+      41.11964
      ],
-     "label": "sub-area"
+     "label": "sub-area",
+     "ruling": "maintainer 2026-12-10: \"Find a public source\" for the Buttermilk Falls Trail junction; until then the zone ran to the end of park land at 1321.8, about 3 mi too far."
     }
    ]
   },
@@ -3304,7 +3306,8 @@
   "maintainer 2026-12-10: \"For PA, the centerline is not a side trail. That counts as allowed.\"",
   "maintainer 2026-12-10: \"NH doesn't allow dispersed camping in the white mountains.\" ATC's WMNF row allows camping only a set distance off the trail; a site a FarOut comment points to is beside the trail, so along the A.T. it reads as no dispersed camping.",
   "maintainer 2026-12-10, asked whether the White Mountains reading extends to the other rows that keep camps a set distance off the trail (Green Mountain NF, Cherokee NF, Pisgah and Nantahala NF, Shenandoah NP, Michaux SF): \"Only the White Mountains\". Those rows stay allowed with conditions.",
-  "maintainer 2026-12-10: \"it shouldnt be ALL of NH, only within the [national forest]\". Limited to White Mountain NF land (AT_Lands ADMIN) inside the row's span; the state, town and county stretches inside it keep their own rules."
+  "maintainer 2026-12-10: \"it shouldnt be ALL of NH, only within the [national forest]\". Limited to White Mountain NF land (AT_Lands ADMIN) inside the row's span; the state, town and county stretches inside it keep their own rules.",
+  "maintainer 2026-12-10, shown NJ reading all no-camping: \"B: Water Gap row on NJ\". ATC lists this row under Pennsylvania with PA landmarks, but its own no-camping zone (0.5 mi south of Blue Mountain Lake Road to the Buttermilk Falls Trail) lies in New Jersey, so the row covers the recreation area on both sides of the river. On NJ park land (AT_Lands ADMIN) it decides instead of ATC's statewide New Jersey row."
  ],
  "miles_as_of": "OurHike release 2026-11-04-2",
  "anchors": "Each from_mile/to_mile is also kept as the point on the trail it named then (from_at/to_at, lon/lat). At each start the app projects those points onto the current trail (atc_rules.resolve), so a re-measured or renumbered trail keeps each span on the same ground; the miles here are the ones of miles_as_of."

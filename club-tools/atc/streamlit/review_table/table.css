@@ -1,4 +1,9 @@
-/* Step 3's review table, drawn as the wireframe's (Results.dc.html). Colours are look.py's tokens. */
+/* Step 3's review table, drawn as the wireframe's (Results.dc.html). A component's stylesheet cannot read Python, so
+   seven colours here repeat look.py's by hand: #1B2A22 INK, #4A5751 MUTED, #E2E1D9 LINE, #2F5D46 GREEN, #1F3A2E
+   FOREST, and #9A5212 and #2A5180 from STRIPE. The blue note and the green "allowed" chip repeat the blue and green
+   pills of .streamlit/config.toml's theme, also by hand. The rest are this table's own, from the wireframe
+   (.claude/skills/screener-look/SKILL.md lists #5A6660, #F7F7F3 and #FCE3BF), #5A6660 among them: a second muted
+   grey beside look.MUTED. */
 .rt { font-family: Inter, system-ui, sans-serif; color: #1B2A22; font-size: 14px; }
 .rt .card { background: #FFFFFF; border: 1px solid #E2E1D9; border-radius: 14px; overflow: hidden; }
 .rt table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }

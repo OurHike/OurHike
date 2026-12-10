@@ -1,5 +1,8 @@
-/* The Camping rules page (the owner-approved mock, rulesmock/camping_rules_review.png, 2026-12-10). Colours are
-   look.py's tokens; the rule colours are app_support.RULE_COLOR's. */
+/* The Camping rules page (the owner-approved mock, rulesmock/camping_rules_review.png, 2026-12-10). A component's
+   stylesheet cannot read Python, so colours are repeated by hand: #1B2A22 INK, #4A5751 MUTED, #E2E1D9 LINE and
+   #2F5D46 GREEN are look.py's, and the rule colours #B4471C, #2F7D57 and #8C958F are app_support.RULE_COLOR's (also
+   rules_table/table.js's COLOR). The rest are this page's own, #5A6660 among them: a second muted grey beside
+   look.MUTED. */
 .rules { font-family: Inter, system-ui, sans-serif; color: #1B2A22; font-size: 14px; }
 .rules .stripbox { background: #FFFFFF; border: 1px solid #E2E1D9; border-radius: 14px; padding: 16px 18px 12px;
   margin-bottom: 14px; }

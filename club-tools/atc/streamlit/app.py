@@ -319,15 +319,30 @@ def need_file():
 
 # ------------------------------------------------------------------ step 1
 
+def new_file(data, name):
+    """Make (data, name) the loaded export. What belonged to the last one goes with it: its mapping, its column picks
+    and filters (keyed by file name, so a file of the same name would inherit them, and an option the old file had
+    may not exist in this one), the map cluster opened from it, and the hide list downloaded for it."""
+    ss.file = (data, name)
+    ss.pop('mapping', None)
+    ss.packed = None
+    ss.focus = None
+    old = ('f_',) + tuple(f'map_{f}_' for f in atc_export.FIELDS)  # not map_<tab>: those are the map's own selections
+    for k in [k for k in ss.keys() if k.startswith(old)]:
+        del ss[k]
+
+
 def step1():
     st.markdown(look.step_label(1), unsafe_allow_html=True)
     st.header('🎒 Upload a comment export')
     st.write("Drop in a FarOut comment export from ATC. We'll match its columns, check the data, then flag "
              'comments that point hikers to stealth sites.')
     up = st.file_uploader('Drag a CSV or Excel file here', type=['csv', 'xlsx'])
-    if up is not None and ss.get('file', (None, None))[1] != up.name:
-        ss.file = (up.getvalue(), up.name)
-        ss.pop('mapping', None)
+    # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
+    # same name was ignored, and a loaded Google Sheet was replaced by the file still in the uploader on the next rerun
+    if up is not None and ss.get('upload_id') != up.file_id:
+        ss.upload_id = up.file_id
+        new_file(up.getvalue(), up.name)
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
     link = c1.text_input('Or paste a Google Sheets link', placeholder='https://docs.google.com/spreadsheets/d/…')
     if c2.button('Load', width='stretch') and link:
@@ -340,8 +355,7 @@ def step1():
                   (f'&gid={gid.group(1)}' if gid else '')
             try:
                 with urllib.request.urlopen(url, timeout=30) as r:
-                    ss.file = (r.read(), 'google-sheet.csv')
-                    ss.pop('mapping', None)
+                    new_file(r.read(), 'google-sheet.csv')
             except Exception as e:  # shown to the reviewer as is
                 st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
     st.caption('The sheet must be shared as "Anyone with the link can view".')

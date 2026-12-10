@@ -233,6 +233,61 @@ def test_a_windows_encoded_csv_does_not_raise(world):
     assert not at.exception, at.exception
 
 
+def test_a_second_upload_with_the_same_name_replaces_the_first(world):
+    """quality-app-8: step 1 recognised the loaded export by its name only, so a corrected file uploaded under the
+    same name was ignored, and the first file's hide-list banner and column picks carried over to it."""
+    first, second = as_csv(export_frame()), as_csv(export_frame().iloc[:10])
+    at = app(1, mapping=None).run()
+    at.file_uploader[0].set_value(('same.csv', first, 'text/csv')).run()
+    assert at.session_state['file'] == (first, 'same.csv')
+    at.selectbox(key='map_mile_same.csv').set_value('(none)').run()
+    at.session_state['packed'] = ('same.csv', 999)  # a hide list downloaded for the first file
+    at.file_uploader[0].set_value(('same.csv', second, 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == (second, 'same.csv')
+    assert at.session_state['packed'] is None
+    assert at.selectbox(key='map_mile_same.csv').value == 'Trail Distance (miles)'  # the first file's pick is gone
+
+
+def load_sheet(at, monkeypatch, body):
+    """Pastes an invented Google Sheets link and clicks Load, with the download answered by `body`."""
+    import urllib.request
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda url, timeout=None: io.BytesIO(body))
+    at.text_input[0].input('https://docs.google.com/spreadsheets/d/INVENTED_sheet-id/edit#gid=0')
+    next(b for b in at.button if b.label == 'Load').click()
+    return at.run()
+
+
+def test_a_loaded_sheet_is_not_replaced_by_the_file_still_in_the_uploader(world, monkeypatch):
+    """quality-app-8: with a file in the uploader, a loaded Google Sheet was swapped back for that file on the next
+    rerun, because the sheet's name ('google-sheet.csv') differed from the upload's."""
+    sheet = as_csv(export_frame().iloc[:12])
+    at = app(1, mapping=None).run()
+    at.file_uploader[0].set_value(('up.csv', FILE[0], 'text/csv')).run()
+    load_sheet(at, monkeypatch, sheet)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == (sheet, 'google-sheet.csv')
+
+
+def test_a_second_sheet_does_not_inherit_the_first_sheet_s_hide_list(world, monkeypatch):
+    """quality-app-8: every sheet is named 'google-sheet.csv', so step 3 called a new sheet's hide list downloaded."""
+    at = app(1, (FILE[0], 'google-sheet.csv'), packed=('google-sheet.csv', 999)).run()
+    load_sheet(at, monkeypatch, as_csv(export_frame().iloc[:12]))
+    assert not at.exception, at.exception
+    assert at.session_state['packed'] is None
+
+
+def test_a_rerun_with_the_same_upload_keeps_the_mapping(world):
+    """The uploader hands back the same file on every rerun; only a new upload starts the export afresh."""
+    at = app(1, mapping=None).run()
+    at.file_uploader[0].set_value(('one.csv', FILE[0], 'text/csv')).run()
+    at.session_state['mapping'] = MAPPING
+    at.run()
+    assert at.session_state['file'] == (FILE[0], 'one.csv')
+    assert 'mapping' in at.session_state
+
+
 def classified(world):
     """Step 3's classified comments, worked out here the way app.run_pipeline does, for the counts tests compare."""
     raw = pd.read_csv(io.BytesIO(FILE[0]))

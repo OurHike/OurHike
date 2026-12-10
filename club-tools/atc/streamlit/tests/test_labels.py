@@ -1,5 +1,6 @@
 """app_support's label store: state/labels.csv, and a reviewer's uploaded labels file. Every comment ID, waypoint,
 text, note and date here is invented."""
+import io
 import os
 
 import pandas as pd
@@ -72,3 +73,40 @@ def test_a_save_cut_short_leaves_the_last_complete_labels_file(state, monkeypatc
     # Was a labels.csv holding 'comment_id,lab': save_labels wrote over the file in place.
     assert (state / 'labels.csv').read_bytes() == before
     assert os.listdir(state) == ['labels.csv']  # and the half-written file beside it is gone
+
+
+# ------------------------------------------------------------------ uploads
+
+CLASSIFIED = pd.DataFrame({'comment_id': ['c1', 'c2', 'c3', 'c4', 'c5'],
+                           'waypoint': ['XX Shelter 01', 'XX Shelter 02', 'XX Shelter 03', 'XX Shelter 04',
+                                        'XX Shelter 05'],
+                           'text': ['Flat spot by the brook', 'Nice view', 'Same words twice', 'Same words twice',
+                                    'Water low']})
+
+
+def upload(text, encoding='utf-8', name='my_labels.csv'):
+    """What st.file_uploader hands app.py: a bytes buffer carrying the file's name."""
+    f = io.BytesIO(text.encode(encoding))
+    f.name = name
+    return f
+
+
+def test_an_upload_with_no_label_column_is_a_value_error_naming_the_file_and_writes_nothing(state):
+    # Was a ValueError naming state/_upload.csv, with that copy of the upload left behind in state/.
+    with pytest.raises(ValueError, match=r'^my_labels\.csv: no label column'):
+        A.labels_from_upload(upload('comment_id,verdict\nc1,1\n'), CLASSIFIED)
+    assert os.listdir(state) == []
+
+
+def test_an_empty_upload_is_a_value_error_naming_the_file(state):
+    with pytest.raises(ValueError, match=r'^my_labels\.csv: '):
+        A.labels_from_upload(upload(''), CLASSIFIED)
+
+
+def test_an_upload_excel_saved_as_cp1252_is_read(state):
+    # Was UnicodeDecodeError on the curly apostrophe.
+    new, unmatched = A.labels_from_upload(upload('comment_id,label,note\nc1,1,it’s past the brook\n', 'cp1252'),
+                                          CLASSIFIED)
+    assert new[['comment_id', 'label']].values.tolist() == [['c1', '1']]
+    assert unmatched == 0
+    assert os.listdir(state) == []

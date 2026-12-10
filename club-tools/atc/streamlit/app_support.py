@@ -378,13 +378,24 @@ def save_labels(labels):
 
 
 def labels_from_upload(file, classified):
-    """A reviewer's labels file in any shape evaluate.read_labels accepts, resolved to comment IDs."""
-    tmp = pd.read_csv(file, dtype=str)
-    path = os.path.join(STATE_DIR, '_upload.csv')
-    os.makedirs(STATE_DIR, exist_ok=True)
-    tmp.to_csv(path, index=False)
-    lab = evaluate.read_labels(path)
-    os.remove(path)
+    """A reviewer's labels file (Streamlit's upload, or any buffer with getvalue()) in any shape evaluate.read_labels
+    accepts, resolved to comment IDs: (labels, unmatched).
+
+    Read in memory, in UTF-8 or cp1252 (csv_text); nothing is written to disk. Raises ValueError naming the file when
+    it cannot be read as labels: empty, not CSV, in neither encoding, or with no label column or no comment ID and
+    no text column. pandas' EmptyDataError and ParserError are ValueErrors, so a caller catches the one class."""
+    name = getattr(file, 'name', None) or 'the labels file'
+    try:
+        text = csv_text(file.getvalue())
+    except UnicodeDecodeError as e:
+        raise ValueError(f'{name}: neither UTF-8 nor cp1252 text') from e
+    buf = io.StringIO(text)
+    try:
+        tmp = pd.read_csv(io.StringIO(text), dtype=str)
+        lab = evaluate.read_labels(buf)
+    except ValueError as e:
+        # read_labels starts its message with what it read, which is buf here: put the file's name in its place
+        raise ValueError(f'{name}: {str(e).removeprefix(f"{buf}: ")}') from e
     j, unmatched = evaluate.attach(classified, lab)
     src = tmp['source'].reindex(j.index) if 'source' in tmp.columns else None
     out = pd.DataFrame({'comment_id': j.comment_id, 'label': j.label,

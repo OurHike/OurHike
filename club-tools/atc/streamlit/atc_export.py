@@ -10,11 +10,14 @@ FarOut waypoint types. What the export has instead:
     mile with a 2026 shelter mile would be off by that much, so every comment is moved onto the
     newest edition's scale before any distance rule runs (normalize_miles).
 """
+import datetime as dt
 import io
 import re
 
 import numpy as np
 import pandas as pd
+
+from at_lands import AT_STATES
 
 # canonical field -> (what it is used for, header spellings that match exactly)
 FIELDS = {
@@ -35,6 +38,8 @@ GUESS = {  # loose fallbacks, used only when no exact header matched
 }
 
 WP_RE = re.compile(r'^(?P<state>[A-Z]{2})\s+(?P<wtype>.+?)\s+(?P<seq>\d+)$')
+# a state inside a temporary ID ('TEMP2026_XX_<name>01'): only the 14 A.T. states, Georgia to Maine
+TEMP_STATE_RE = re.compile(r'_(' + '|'.join(AT_STATES) + r')_')
 # waypoint types that are towns and services rather than places on the trail
 BUSINESS_TYPES = {'Town', 'Church', 'Shuttle', 'Transportation', 'Welcome Center'}
 SITE_TYPES = {'Shelter', 'Campsite'}
@@ -83,7 +88,7 @@ def parse_waypoint(wid):
     if m:
         return m['state'], m['wtype'], int(m['seq']), False
     st = re.match(r'^([A-Z]{2})\b', s)
-    st2 = re.search(r'_(NJ|NY|CT|MA|PA)_', s)
+    st2 = TEMP_STATE_RE.search(s)
     state = st[1] if st else (st2[1] if st2 else '')
     if re.search(r'detour|temp|washout', s, re.I):
         return state, 'Temporary', None, True
@@ -115,7 +120,9 @@ def _as_text(v):
     """Excel turns a comment like '6-8' into a date; read every cell back as text."""
     if v is None or (isinstance(v, float) and np.isnan(v)):
         return ''
-    if isinstance(v, pd.Timestamp):
+    if v is pd.NaT:  # a datetime subclass whose strftime raises: an empty cell
+        return ''
+    if isinstance(v, (dt.datetime, dt.date)):  # pandas 3's read_excel gives datetime.datetime here, not pd.Timestamp
         return v.strftime('%Y-%m-%d')
     return str(v)
 

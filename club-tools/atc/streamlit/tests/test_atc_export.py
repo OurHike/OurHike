@@ -2,6 +2,7 @@
 
 Every waypoint ID, comment ID, mile and comment text here is made up; only the column headers are ATC's.
 """
+import datetime as dt
 import io
 
 import pandas as pd
@@ -53,3 +54,26 @@ def test_guess_mapping_reads_a_pandas_index_as_the_column_list():
     got = atc_export.guess_mapping(pd.Index(['Comment Id', 'Text', 'Notes']))
     assert got['comment_id'] == ('Comment Id', 'Exact') and got['text'] == ('Text', 'Exact')
     assert got['hidden'] == (None, 'Missing')
+
+
+def test_a_temporary_id_finds_its_state_anywhere_on_the_trail():
+    # invented temporary IDs; the old five-state list (NJ NY CT MA PA) found no state in the first two
+    assert atc_export.parse_waypoint('TEMP2026_VA_Footbridge01') == ('VA', 'Temporary', None, True)
+    assert atc_export.parse_waypoint('TEMP2026_ME_Washout02')[0] == 'ME'
+    assert atc_export.parse_waypoint('TEMP2026_NY_Reroute01')[0] == 'NY'
+
+
+def test_a_temporary_id_with_two_capitals_that_are_no_state_gets_no_state():
+    assert atc_export.parse_waypoint('TEMP2026_ZZ_Reroute01')[0] == ''
+
+
+def test_a_comment_excel_turned_into_a_date_reads_as_the_date_alone():
+    # pandas 3.1's read_excel hands back datetime.datetime for such a cell, not pd.Timestamp
+    assert atc_export._as_text(dt.datetime(2026, 6, 8)) == '2026-06-08'
+    assert atc_export._as_text(pd.Timestamp('2026-06-08')) == '2026-06-08'
+    assert atc_export._as_text(dt.date(2026, 6, 8)) == '2026-06-08'
+
+
+def test_an_empty_cell_reads_as_no_text():
+    assert [atc_export._as_text(v) for v in (None, float('nan'), pd.NaT)] == ['', '', '']
+    assert atc_export._as_text('6-8 tents') == '6-8 tents'

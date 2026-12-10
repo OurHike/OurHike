@@ -381,6 +381,10 @@ def labels_from_upload(file, classified):
     """A reviewer's labels file (Streamlit's upload, or any buffer with getvalue()) in any shape evaluate.read_labels
     accepts, resolved to comment IDs: (labels, unmatched).
 
+    Each comment keeps the source, labeled_on and note of the uploaded row it matched, where the file has those
+    columns. With no labeled_on the date is left blank, not today's: nobody knows when those labels were made, and
+    merge_upload must not take them for newer than a correction already stored.
+
     Read in memory, in UTF-8 or cp1252 (csv_text); nothing is written to disk. Raises ValueError naming the file when
     it cannot be read as labels: empty, not CSV, in neither encoding, or with no label column or no comment ID and
     no text column. pandas' EmptyDataError and ParserError are ValueErrors, so a caller catches the one class."""
@@ -391,22 +395,46 @@ def labels_from_upload(file, classified):
         raise ValueError(f'{name}: neither UTF-8 nor cp1252 text') from e
     buf = io.StringIO(text)
     try:
-        tmp = pd.read_csv(io.StringIO(text), dtype=str)
-        lab = evaluate.read_labels(buf)
+        rows = pd.read_csv(io.StringIO(text), dtype=str)
+        lab = evaluate.read_labels(buf)  # one row per row of `rows`, on the same index
     except ValueError as e:
         # read_labels starts its message with what it read, which is buf here: put the file's name in its place
         raise ValueError(f'{name}: {str(e).removeprefix(f"{buf}: ")}') from e
-    j, unmatched = evaluate.attach(classified, lab)
-    src = tmp['source'].reindex(j.index) if 'source' in tmp.columns else None
-    out = pd.DataFrame({'comment_id': j.comment_id, 'label': j.label,
-                        'source': src.fillna('reviewer (uploaded)') if src is not None else 'reviewer (uploaded)',
-                        'labeled_on': dt.date.today().isoformat(), 'waypoint': j.waypoint, 'text': j.text, 'note': ''})
-    return out[out.label.isin(['0', '1'])], unmatched
+    # evaluate.attach copies each matched label row's `label` onto its comments and nothing else of the row, and
+    # renumbers what it returns. So the row's own index goes in as its label, and each comment's label, source, date
+    # and note are then read from the uploaded row it matched, not from whichever row sits at the same position.
+    j, unmatched = evaluate.attach(classified, lab.assign(label=lab.index))
+    row = j.label.to_numpy()
+
+    def from_file(col, blank):
+        v = rows[col].fillna(blank) if col in rows.columns else pd.Series(blank, index=rows.index)
+        return v.loc[row].to_numpy()
+    out = pd.DataFrame({'comment_id': j.comment_id.to_numpy(), 'label': lab.label.loc[row].to_numpy(),
+                        'source': from_file('source', 'reviewer (uploaded)'), 'labeled_on': from_file('labeled_on', ''),
+                        'waypoint': j.waypoint.to_numpy(), 'text': j.text.to_numpy(), 'note': from_file('note', '')})
+    return out[out.label.isin(['0', '1'])].reset_index(drop=True), unmatched
 
 
 def merge_labels(old, new):
+    """new's labels over old's, comment by comment, whatever their dates: for the reviewer's own clicks on step 3
+    (app.set_label), which always win. An uploaded file's labels go through merge_upload."""
     both = pd.concat([old, new], ignore_index=True)
     return both.drop_duplicates('comment_id', keep='last').reset_index(drop=True)
+
+
+def merge_upload(old, new):
+    """An uploaded file's labels (labels_from_upload) merged into the stored ones: (labels, kept_out).
+
+    An uploaded row replaces the stored label for its comment only when its labeled_on is the same day or later. A
+    row with no labeled_on, or one not written YYYY-MM-DD, counts as older than any dated label, so re-uploading an
+    older file never undoes a later correction. kept_out counts the uploaded rows that lost to a later label."""
+    both = pd.concat([old.assign(_up=False), new.assign(_up=True)], ignore_index=True)
+    when = pd.to_datetime(both.labeled_on, errors='coerce', format='%Y-%m-%d')
+    # oldest first and undated before all, stable so that on the same day the upload still comes after what is stored
+    order = when.sort_values(kind='stable', na_position='first').index
+    out = both.loc[order].drop_duplicates('comment_id', keep='last').sort_index()
+    kept_out = len(new) - int(out._up.sum())
+    return out.drop(columns='_up').reset_index(drop=True), kept_out
 
 
 def load_mapping():

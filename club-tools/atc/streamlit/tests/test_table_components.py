@@ -148,6 +148,26 @@ def test_only_the_mile_column_says_it_is_sorted_and_the_date_button_says_its_own
                    {'sorted': [['Mile ▲', 'ascending']], 'date': 'Sort by date'}]
 
 
+def test_a_long_unbroken_link_stays_inside_its_cell_and_inside_the_tooltip(tmp_path):
+    # 260 characters with no space: the longest such run in the sample export, where 17 comments hold a run over 40
+    # characters (measured 2026-12-10)
+    token = 'https://example.invalid/' + 'x' * 236
+    assert len(token) == 260
+    text = f'Directions at {token} then walk on.'
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review([comment(1, text=text)]))});
+        const q = $('.quote'), tip = $('.tip');
+        hover(q);  // shows the tooltip
+        const shut = [q.scrollWidth, q.clientWidth], shown = [tip.hidden, tip.scrollWidth, tip.clientWidth];
+        q.click();  // opens the comment in place
+        return {{shut, shown, open: [q.scrollWidth, q.clientWidth]}};''')
+    for name in ('shut', 'open'):
+        scroll, client = out[name]
+        assert scroll <= client, (name, out)
+    hidden, scroll, client = out['shown']
+    assert not hidden and scroll <= client, out
+
+
 # ------------------------------------------------------------------ review table: focus across a rerun
 
 

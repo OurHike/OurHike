@@ -21,6 +21,8 @@
 .rt .quote { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   cursor: help; border-radius: 4px; }
 .rt .quote.open { -webkit-line-clamp: unset; }
+/* a run with no spaces (a pasted link) breaks rather than running out of the cell or past the tooltip's edge */
+.rt .quote, .rt .tip { overflow-wrap: anywhere; }
 .rt .quote:focus-visible { outline: 2px solid #2F5D46; outline-offset: 2px; }
 .rt mark { background: #FCE3BF; color: inherit; border-radius: 3px; padding: 0 2px; }
 .rt .sub { font-size: 12px; color: #5A6660; margin-top: 3px; }

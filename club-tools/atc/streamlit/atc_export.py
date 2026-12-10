@@ -173,7 +173,7 @@ def normalize_miles(d):
     d['mile_edition'] = yr
     if ref is None:
         return d, {}
-    have = d.dropna(subset=['mile_raw'])
+    have = d[d.mile_raw.notna() & d.waypoint.ne('')]  # a blank waypoint is no waypoint, never one shared group
     new = have[yr[have.index] == ref].groupby('waypoint').mile_raw.agg(lambda s: s.mode().iloc[0])
     report = {'reference_year': ref}
     for y in sorted(set(yr.dropna().astype(int)) - {ref}):

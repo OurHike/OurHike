@@ -136,6 +136,20 @@ def test_without_an_id_column_a_repeated_comment_gets_a_numbered_id_and_is_kept(
     assert len(clean) == 3 and checks[1]['level'] == 'PASS'
 
 
+def _dated(rows):
+    """An invented export frame, mapped, from (waypoint or None, ISO date, mile) rows."""
+    raw = pd.DataFrame({'Waypoint ID': [w for w, _, _ in rows], 'Date Written': [t for _, t, _ in rows],
+                        'Trail Distance (miles)': [m for _, _, m in rows], 'Text': [f'c{i}' for i in range(len(rows))]})
+    return _mapped(raw, text='Text', waypoint='Waypoint ID', date='Date Written', mile='Trail Distance (miles)')
+
+
+def test_without_a_waypoint_column_each_newest_year_comment_keeps_its_own_mile():
+    d = _dated([(None, '2026-05-01', m) for m in (10.0, 12.5, 15.0, 15.0)] + [(None, '2025-05-01', 11.0)])
+    out, report = atc_export.normalize_miles(d)
+    assert out.mile.tolist() == [10.0, 12.5, 15.0, 15.0, 11.0]
+    assert report == {'reference_year': 2026}
+
+
 def test_rows_with_a_blank_id_get_an_id_and_are_not_counted_as_duplicates():
     raw = pd.DataFrame({'Comment Id': ['c1', None, ' ', 'c1'], 'Text': ['a', 'b', 'c', 'a again']})
     clean, checks = atc_export.data_checks(_mapped(raw, text='Text', comment_id='Comment Id'))

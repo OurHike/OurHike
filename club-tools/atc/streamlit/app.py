@@ -100,7 +100,7 @@ def reference():
 def run_pipeline(data, name, mapping_items, okey):
     d, checks, edition = prepared(data, name, mapping_items)
     ref = reference_for(data, name, mapping_items, okey)
-    c = classifier.classify(d, ref.sites, stealth_tag_rule=True)
+    c = classifier.classify(d, ref.sites_near(d), stealth_tag_rule=True)
     return A.enrich(c, ref), checks, edition
 
 
@@ -842,7 +842,7 @@ def draw_map(rows, d, tab):
         return
     lo, hi = map_range(rows, ref)
     # trail, always: the plain line under everything, over the comments' stretch with 3 miles either side
-    trail = [{'path': tr.route.substring_ll(lo, hi)}]
+    trail = [{'path': map_path(tr.route, lo, hi)}]
     layers.append(pdk.Layer('PathLayer', trail, id='trail', get_path='path', get_color=[120, 120, 120],
                             width_min_pixels=2, joint_rounded=True, cap_rounded=True))
     states, labels = map_states(trail[0]['path'])
@@ -853,7 +853,7 @@ def draw_map(rows, d, tab):
     if 'Club sections' in layers_on:
         # OurHike publishes clubs as mile ranges on the trail, not polygons: drawn as a wide band under
         # the rule lines, one colour per club; runs OurHike leaves unattributed get no band
-        clubs = [{'path': tr.route.substring_ll(max(a, lo), min(b, hi)), 'club': acr, 'label': name,
+        clubs = [{'path': map_path(tr.route, max(a, lo), min(b, hi)), 'club': acr, 'label': name,
                   'line2': 'Maintaining club (OurHike club sections)',
                   'line3': 'mile {:.1f}–{:.1f}'.format(*ref.scale.to_farout([max(a, lo), min(b, hi)])),
                   'color': CLUB_COLOR.get(acr, [60, 90, 160, 90])}
@@ -861,7 +861,7 @@ def draw_map(rows, d, tab):
         layers.append(pdk.Layer('PathLayer', clubs, id='clubs', get_path='path', get_color='color',
                                 width_min_pixels=14, joint_rounded=True, cap_rounded=True, pickable=True))
     if 'Camping rules' in layers_on:
-        segs = [{'path': tr.route.substring_ll(s['start'], s['end']), 'color': A.RULE_COLOR[s['rule']],
+        segs = [{'path': map_path(tr.route, s['start'], s['end']), 'color': A.RULE_COLOR[s['rule']],
                  'label': A.RULE_LABEL[s['rule']], 'line2': s['land_unit'] or s['land_manager'],
                  'line3': 'mile {:.1f}–{:.1f}'.format(*ref.scale.to_farout([s['start'], s['end']]))}
                 for s in tr.stretches(lo, hi)]
@@ -898,11 +898,11 @@ def draw_map(rows, d, tab):
                                 get_fill_color='color', get_line_color=[255, 255, 255], stroked=True,
                                 line_width_min_pixels=2, get_radius='radius', radius_min_pixels=9, radius_max_pixels=26,
                                 pickable=True))
-        layers.append(pdk.Layer('TextLayer', clusters, id='counts', get_position=['lon', 'lat'], get_text='count',
+        layers.append(pdk.Layer('TextLayer', clusters[['lon', 'lat', 'count']], id='counts', get_position=['lon', 'lat'], get_text='count',
                                 get_size=12, get_color=[255, 255, 255], font_weight=700))
     tooltip = {'html': '<b>{label}</b><br/>{line2}<br/>{line3}',
                'style': {'fontSize': '12px', 'maxWidth': '320px'}}
-    deck = pdk.Deck(layers=layers, initial_view_state=map_view(trail[0]['path']),
+    deck = CompactDeck(layers=layers, initial_view_state=map_view(trail[0]['path']),
                     map_provider='carto', map_style='light' if basemap else NO_BASEMAP,
                     tooltip=tooltip)
     with a:
@@ -942,6 +942,34 @@ def trail_end_mile():
     return float(reference().scale.to_farout([end])[0])
 
 
+class CompactDeck(pdk.Deck):
+    """pydeck's Deck, serialised without whitespace: pydeck writes its JSON with indent=2, which puts every coordinate
+    on a line of its own. The browser parses the same object either way."""
+
+    def to_json(self):
+        from pydeck.bindings.json_tools import default_serialize
+        return json.dumps(self, sort_keys=True, default=default_serialize, separators=(',', ':'))
+
+
+MAP_STEP_M = 160  # the map's trail lines are simplified to a quarter of this, 40 m: about a pixel at zoom 12, the
+                  # deepest map_view opens at, and half the points of the 15 m the strip and rules page use
+MAP_DIGITS = 5    # lon/lat decimals sent to the browser: 1e-5 degree is about 1 m. With the outlines rounded too,
+                  # this took the map's JSON for the sample export from 929 kB to 560 kB, and CompactDeck's
+                  # whitespace-free JSON from there to 166 kB (measured 2026-12-10)
+
+
+def map_path(route, a, b):
+    """The route between two OurHike miles as the map draws it: simplified to MAP_STEP_M / 4, rounded to MAP_DIGITS."""
+    return np.round(np.asarray(route.substring_ll(a, b, step_m=MAP_STEP_M), float), MAP_DIGITS).tolist()
+
+
+def _rounded(geometry, digits):
+    """A GeoJSON geometry with every coordinate rounded, for drawing only."""
+    def r(c):
+        return [round(c[0], digits), round(c[1], digits)] if isinstance(c[0], (int, float)) else [r(x) for x in c]
+    return {**geometry, 'coordinates': r(geometry['coordinates'])}
+
+
 def map_range(rows, ref, pad=3.0):
     """The OurHike miles the map and strip cover: the comments' own stretch, with `pad` miles either side."""
     est = pd.to_numeric(rows.est_mile, errors='coerce').dropna()
@@ -953,8 +981,9 @@ def map_range(rows, ref, pad=3.0):
 
 @st.cache_resource(show_spinner=False)
 def state_shapes(f, mtime):
-    """[(feature, outline, outline buffered 0.05°)] for the Census states, read and buffered once per download:
-    buffering the 14 outlines on every map draw took 0.38 s (measured 2026-12-10)."""
+    """[(feature for drawing, outline)] for the Census states, read once per download and prepared for map_states'
+    distance test. It used to buffer each outline by 0.05° instead: 0.38-0.39 s on the first map of a server
+    (measured 2026-12-10), where a prepared outline and shapely.dwithin answer the same question without one."""
     import shapely
     from shapely.geometry import shape
     if f is None:  # ATC's land managers not loaded yet: no outlines to draw
@@ -964,9 +993,9 @@ def state_shapes(f, mtime):
     out = []
     for x in fc['features']:
         g = shape(x['geometry'])
-        near = g.buffer(0.05)
-        shapely.prepare(near)
-        out.append((x, g, near))
+        shapely.prepare(g)
+        # drawn with coordinates to 4 decimals (about 10 m); map_states tests the outline as downloaded
+        out.append(({**x, 'geometry': _rounded(x['geometry'], 4)}, g))
     return out
 
 
@@ -977,7 +1006,8 @@ def map_states(path):
     f = os.path.join(lands.path, 'states.geojson') if lands and lands.usable else None
     f = f if f and os.path.exists(f) else None
     line = LineString(path)
-    keep = [(x, g) for x, g, near in state_shapes(f, os.path.getmtime(f) if f else 0) if near.intersects(line)]
+    import shapely
+    keep = [(x, g) for x, g in state_shapes(f, os.path.getmtime(f) if f else 0) if shapely.dwithin(g, line, 0.05)]
     labels = []
     # the band is buffered around a simplified line: buffering every drawn vertex took 0.22 s for 240 miles and
     # 2.76 s for the whole trail; simplified, 0.007 s and 0.053 s, and the labels move 0.024° at most
@@ -1147,6 +1177,48 @@ def placed_rules(grid_file, grid_mtime, page_file, page_mtime, ruleset_mtime, tr
     return placed, entries, page, [g.get('state') for g in grid], check
 
 
+@st.cache_data(show_spinner=False)
+def rules_page_rows(key):
+    """The Camping rules page's rows, one per ATC row, sorted by where each first applies. Cached on the rules' key:
+    working out each row's stretches and states walks every tenth of a mile once per row (72 x 21,979), about 0.15 s
+    of every visit before (measured 2026-12-10)."""
+    placed, entries, page, states, _check = placed_rules(*key)
+    live = {f"{r['table']}#{r['row']}": r for r in page or []}
+    miles = placed.miles
+    rows = []
+    for e in entries:
+        k = atc_rules.row_key(e)
+        hit = [k in m for m in placed.matched]
+        secs = atc_rules.sections(miles, hit)
+        total = sum(b - a for a, b in secs)
+        cat = e['rules'][0]['category'] if e['rules'] else 'unknown'
+        rows.append({
+            'key': k, 'table': e['table'], 'area': e['area'], 'where': where_text(e), 'rule': cat,
+            'changed': k in placed.changed,
+            'sections': [[round(a, 1), round(b, 1)] for a, b in secs],
+            'miles': (f'{secs[0][0]:.1f} – {secs[-1][1]:.1f}' if secs else '—'),
+            'miles_sub': (f'{total:.1f} mi' if len(secs) == 1 else f'{len(secs)} stretches · {total:.1f} mi' if secs
+                          else 'not on the trail'),
+            'state': ' · '.join(dict.fromkeys(s for s, keep in zip(states, hit) if keep and s)) or '',
+            'words': live.get(k, {}).get('camping', ''),
+            'start': secs[0][0] if secs else 1e9})
+    rows.sort(key=lambda r: r['start'])
+    return rows
+
+
+@st.cache_data(show_spinner=False)
+def rules_page_segments(key):
+    """The strip over the whole trail: [start, end, category] for each run of one category."""
+    placed = placed_rules(*key)[0]
+    miles, cat = placed.miles, placed.category
+    segs, start = [], 0
+    for i in range(1, len(miles) + 1):
+        if i == len(miles) or cat[i] != cat[start]:
+            segs.append([float(miles[start]), float(miles[i - 1]) + 0.1, cat[start]])
+            start = i
+    return segs
+
+
 def where_text(e):
     out = []
     for r in e['rules'][:1]:
@@ -1188,7 +1260,7 @@ def page_rules():
     st.markdown('<p class="step-label">CAMPING RULES</p>', unsafe_allow_html=True)
     st.header('📜 What each stretch of the A.T. allows')
     data = ss.get('data_status') or {}
-    lands, regs_ = data.get('atlands'), data.get('regs')
+    lands = data.get('atlands')
     if not (lands and lands.usable):
         st.info("ATC's land managers are not loaded yet (see DATA in the sidebar), so the rows cannot be placed on "
                 'the trail.')
@@ -1196,44 +1268,22 @@ def page_rules():
     if not os.path.exists(atc_rules.RULESET):
         st.error('research/atc_camping_rules.json is missing: no row has been placed.')
         return
-    grid_file = os.path.join(lands.path, 'per_mile.json')
-    page_file = os.path.join(regs_.path, 'page.html') if regs_ and regs_.usable else None
-    trail = data.get('ourhike')
-    if not (trail and trail.usable):
+    key = rules_key()
+    if key is None:
         st.info("OurHike's trail is not loaded yet (see DATA in the sidebar), so the rows cannot be placed.")
         return
-    trails_file = os.path.join(trail.path, 'trails.geojson')
-    placed, entries, page, states, check = placed_rules(
-        grid_file, os.path.getmtime(grid_file), page_file, os.path.getmtime(page_file) if page_file else 0,
-        os.path.getmtime(atc_rules.RULESET), str(trail.path), os.path.getmtime(trails_file))
+    # the same key as step 3's trail_rules, so a visit here after step 3 finds the rows already placed (it used the
+    # trail file's time while step 3 used saved.json's, and placed every row a second time: 0.5 s, measured 2026-12-10)
+    placed, entries, page, states, check = placed_rules(*key)
+    rows = rules_page_rows(key)
+    miles = placed.miles
     if check:
         st.warning(f'The trail has moved near {len(check)} span end(s) since the rules were placed, so check '
                    'these rows: ' + '; '.join(f"{c['area']} ({c['end']}, {c['moved_m']} m off the trail now)"
                                               for c in check))
-    live = {f"{r['table']}#{r['row']}": r for r in page or []}
     st.write(f"{len(entries)} rows from ATC's camping-regulations page, each placed on OurHike's trail miles. Where "
              'rows overlap, the most restrictive wins, as the page itself asks. To review the rows, download them '
              'as a CSV.')
-
-    miles = placed.miles
-    rows = []
-    for e in entries:
-        k = atc_rules.row_key(e)
-        secs = atc_rules.sections(miles, [k in m for m in placed.matched])
-        total = sum(b - a for a, b in secs)
-        cat = e['rules'][0]['category'] if e['rules'] else 'unknown'
-        rows.append({
-            'key': k, 'table': e['table'], 'area': e['area'], 'where': where_text(e), 'rule': cat,
-            'changed': k in placed.changed,
-            'sections': [[round(a, 1), round(b, 1)] for a, b in secs],
-            'miles': (f'{secs[0][0]:.1f} – {secs[-1][1]:.1f}' if secs else '—'),
-            'miles_sub': (f'{total:.1f} mi' if len(secs) == 1 else f'{len(secs)} stretches · {total:.1f} mi' if secs
-                          else 'not on the trail'),
-            'state': ' · '.join(dict.fromkeys(s for s, keep in zip(states, [k in m for m in placed.matched]) if keep
-                                              and s)) or '',
-            'words': live.get(k, {}).get('camping', ''),
-            'start': secs[0][0] if secs else 1e9})
-    rows.sort(key=lambda r: r['start'])
 
     c1, c2 = st.columns([2, 1.4], vertical_alignment='bottom')
     tables = sorted({r['table'] for r in rows}, key=lambda t: min(r['start'] for r in rows if r['table'] == t))
@@ -1248,13 +1298,8 @@ def page_rules():
                        width='stretch')
 
     picked = ss.get('rule_pick')
-    for r in shown:
-        r['picked'] = r['key'] == picked
-    segs, start = [], 0
-    for i in range(1, len(miles) + 1):
-        if i == len(miles) or placed.category[i] != placed.category[start]:
-            segs.append([float(miles[start]), float(miles[i - 1]) + 0.1, placed.category[start]])
-            start = i
+    shown = [r | {'picked': r['key'] == picked} for r in shown]  # rules_page_rows' list is cached: not changed here
+    segs = rules_page_segments(key)
     pick_secs = next((r['sections'] for r in rows if r['key'] == picked), [])
     res = rules_table()(key='rules_tbl', on_pick_change=lambda: None, data=dict(
                             strip={'segments': segs, 'ticks': state_ticks(miles, states), 'hi': float(miles[-1]) + 0.1,

@@ -29,7 +29,7 @@ def run(export_path, ourhike_dir=None, stealth_tag_rule=True):
     ourhike_dir = ourhike_dir or str(data_cache.CACHE / 'ourhike')
     d, checks, edition, mapping = prepare(export_path)
     ref = app_support.Reference.build(d, ourhike_dir, geo.Route.from_ourhike(ourhike_dir))
-    return classifier.classify(d, ref.sites, stealth_tag_rule=stealth_tag_rule), checks, edition, mapping
+    return classifier.classify(d, ref.sites_near(d), stealth_tag_rule=stealth_tag_rule), checks, edition, mapping
 
 
 if __name__ == '__main__':

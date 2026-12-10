@@ -44,6 +44,12 @@ STRAY_MI = 0.6    # an anchor whose offset strays this far from its neighbours' 
                   # all 38 anchors of the hand-checked scale it replaces and scores the same. @unvalidated as a guard:
                   # no wrong pairing has been seen yet for it to catch.
 SPAN_MI = 15      # the neighbours an anchor is compared with, either side
+NEAR_EXPORT_MI = 10  # the official sites the classifier reads: the export's own stretch and this much either side.
+                     # Reasoned: classifier.Rules matches a site's name only within 8 mi of a comment's mile, so 10
+                     # leaves nothing out for a comment with a mile. A comment without one matched a name anywhere
+                     # on the list, and the hand-kept list this replaces held only the export's stretch, so this
+                     # keeps that reading. Measured on the sample export (2026-12-10): 57 of OurHike's 512 sites,
+                     # identical classifications, and classify() takes 0.40 s instead of 3.63 s.
 
 
 def ourhike_sites(folder):
@@ -142,6 +148,14 @@ class Reference:
         oh = ourhike_sites(ourhike_dir)
         scale, anchors = fit_mile_scale(export_sites(d), oh)
         return cls(oh, scale, route, anchors)
+
+    def sites_near(self, d):
+        """The official sites within NEAR_EXPORT_MI of the export's own miles: the list the classifier reads. An
+        export with no miles at all gets every site."""
+        m = pd.to_numeric(d.mile, errors='coerce').dropna()
+        if m.empty:
+            return self.sites
+        return self.sites[self.sites.mile.between(m.min() - NEAR_EXPORT_MI, m.max() + NEAR_EXPORT_MI)].reset_index(drop=True)
 
     def position(self, miles):
         """lon, lat on the route for FarOut 2026 miles (NaN stays NaN)."""

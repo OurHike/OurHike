@@ -105,3 +105,10 @@ def test_the_official_sites_carry_their_farout_mile_through_the_scale():
     scale, anchors = A.fit_mile_scale(ex, OH)
     ref = A.Reference(OH, scale, FakeRoute(), anchors)
     assert ref.sites.set_index('name').mile['Charlie Shelter'] == pytest.approx(30.5)
+
+
+def test_the_classifier_reads_only_the_sites_near_the_export_s_own_miles():
+    ref = A.Reference(OH, A.fit_mile_scale(ex_sites([]), OH)[0], FakeRoute(), pd.DataFrame())
+    near = ref.sites_near(pd.DataFrame({'mile': [24.0, 26.0, np.nan]}))
+    assert set(near.name) == {'Bravo Shelter', 'Charlie Shelter', 'Echo Campsite'}  # 14-36: Alpha (10) and Delta (40) are out
+    assert len(ref.sites_near(pd.DataFrame({'mile': [np.nan]}))) == len(OH)  # no mile at all: every site

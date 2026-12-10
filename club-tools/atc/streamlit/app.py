@@ -43,6 +43,8 @@ import look  # noqa: E402
 st.set_page_config(page_title='Stealth Site Screener', page_icon='⛺', layout='wide', initial_sidebar_state=300)
 st.html(look.CSS)  # the wireframes' cards and action bar; the theme is in .streamlit/config.toml
 
+# order matters: look.CSS sets the fifth item (Camping rules) apart by position ([data-testid="stRadioGroup"] >
+# div:nth-child(5)), so a step added before it would move that rule line; How it works comes after it
 STEPS = {1: 'Upload & map', 2: 'Data checks', 3: 'Review flags', 4: 'Improve classifier', 5: 'Camping rules',
          6: 'How it works'}
 TABS = ['Flagged', 'Needs a look', 'Not flagged', 'Already hidden']

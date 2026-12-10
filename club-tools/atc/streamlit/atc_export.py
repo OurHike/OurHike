@@ -7,8 +7,9 @@ FarOut waypoint types. What the export has instead:
     Measured on AT07NJNYCT.xlsx (9,546 rows): 414 waypoints carry two miles, a 2025 one on
     comments written in 2025 and a 2026 one on comments written from 2026 on; the 2026 value is
     +0.4 to +0.6 mi higher in NJ/NY/MA and up to +1.5 in western CT. Comparing a 2025 comment's
-    mile with a 2026 shelter mile would be off by that much, so every comment is moved onto the
-    newest edition's scale before any distance rule runs (normalize_miles).
+    mile with a 2026 shelter mile would be off by that much, so every comment is moved onto one
+    edition's scale before any distance rule runs (normalize_miles): the newest edition, once its
+    comments cover enough waypoints (reference_year).
 """
 import datetime as dt
 import hashlib
@@ -44,6 +45,14 @@ TEMP_STATE_RE = re.compile(r'_(' + '|'.join(AT_STATES) + r')_')
 # waypoint types that are towns and services rather than places on the trail
 BUSINESS_TYPES = {'Town', 'Church', 'Shuttle', 'Transportation', 'Welcome Center'}
 SITE_TYPES = {'Shelter', 'Campsite'}
+# @unvalidated: a year becomes the reference edition (reference_year) once its comments reach at least this share of
+# the waypoints the best-covered year's reach. Picked, not measured. Taking the newest year whatever its size let one
+# or two comments dated in a new year move the rest: on the sample export plus 1 or 2 of its 2026 rows re-dated to
+# January 2027, 4,301 of its 9,139 rows changed mile, by up to 1.50 mi (measured 2026-12-10). The sample's 2025
+# comments reach 475 waypoints and its 2026 ones 458, so any share up to 0.96 keeps 2026 there. What would settle
+# it: exports cut at several dates early in a new year, and the coverage at which taking that year as the reference
+# stops moving the older comments' miles as more of its comments arrive.
+REF_SHARE = 0.5
 
 
 def read_any(file_or_path, name=None):
@@ -160,15 +169,33 @@ def _as_text(v):
     return str(v)
 
 
-def normalize_miles(d):
-    """Add mile (newest edition's scale) and mile_edition.
+def reference_year(d):
+    """The year whose FarOut edition every comment's mile is moved onto: the newest year whose comments reach, with
+    a trail mile, at least REF_SHARE as many waypoints as the best-covered year's do. With no waypoint carrying a
+    mile, the newest year; with no dates, None."""
+    yr = d.date.dt.year
+    if not yr.notna().any():
+        return None
+    have = d.mile_raw.notna() & d.waypoint.ne('') & yr.notna()
+    per_year = d[have].groupby(yr[have].astype(int)).waypoint.nunique()
+    if per_year.empty:
+        return int(yr.max())
+    return int(max(y for y, n in per_year.items() if n >= REF_SHARE * per_year.max()))
 
-    The newest edition is the latest year with comments. Per waypoint, its mile on that edition
-    is the most common mile among that year's comments. A waypoint seen only in older years is
-    moved by interpolating the old->new difference measured on waypoints seen in both."""
+
+def normalize_miles(d):
+    """Add mile (the reference edition's scale) and mile_edition.
+
+    The reference edition is reference_year's: the newest year once its comments cover enough waypoints, so the
+    first few comments of a new year do not move every other comment onto a scale measured on a handful of
+    waypoints. Per waypoint, its mile on that edition is the most common mile among that year's comments.
+    Comments from any other year, older or newer, are moved onto it: at a waypoint seen in both years they take
+    its reference mile; elsewhere they are moved by interpolating the difference measured on waypoints seen in
+    both. A year that shares fewer than 3 waypoints with the reference year keeps its own miles, and is left out
+    of the report: step 2's caption (app.py) reads median_shift from every year the report lists."""
     d = d.copy()
     yr = d.date.dt.year
-    ref = int(yr.max()) if yr.notna().any() else None
+    ref = reference_year(d)
     d['mile'] = d.mile_raw
     d['mile_edition'] = yr
     if ref is None:

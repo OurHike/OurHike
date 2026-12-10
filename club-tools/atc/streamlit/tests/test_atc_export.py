@@ -150,6 +150,39 @@ def test_without_a_waypoint_column_each_newest_year_comment_keeps_its_own_mile()
     assert report == {'reference_year': 2026}
 
 
+TEN = [(f'XX Shelter {i:02d}', 100.0 + 3 * i) for i in range(10)]  # invented waypoints and their 2025 miles
+
+
+def _two_editions(extra=()):
+    """Every waypoint in TEN with a 2025 comment and a 2026 comment 0.5 mi further on, plus extra rows."""
+    return _dated([(w, '2025-06-01', m) for w, m in TEN] + [(w, '2026-06-01', m + 0.5) for w, m in TEN] + list(extra))
+
+
+def test_older_comments_move_onto_the_newest_edition():
+    out, report = atc_export.normalize_miles(_two_editions())
+    assert report['reference_year'] == 2026 and report[2025]['waypoints_in_both'] == 10
+    assert out.mile.tolist() == [m + 0.5 for _, m in TEN] * 2
+
+
+def test_the_first_comment_of_a_new_year_does_not_move_every_other_comment():
+    w, m = TEN[0]
+    out, report = atc_export.normalize_miles(_two_editions([(w, '2027-01-05', m + 1.5)]))
+    assert report['reference_year'] == 2026 and 2025 in report
+    assert out.mile.tolist()[:20] == [m + 0.5 for _, m in TEN] * 2
+    assert out.mile.iloc[20] == m + 1.5  # one waypoint shared with 2026, 3 needed: it keeps its own mile
+
+
+def test_a_new_year_moves_onto_the_older_edition_until_it_covers_half_the_waypoints():
+    four = [(w, '2027-03-01', m + 1.0) for w, m in TEN[:4]]  # 4 of 10 waypoints: 2026 stays the reference
+    out, report = atc_export.normalize_miles(_two_editions(four))
+    assert report['reference_year'] == 2026 and report[2027]['waypoints_in_both'] == 4
+    assert out.mile.iloc[20:].tolist() == [m + 0.5 for _, m in TEN[:4]]
+    five = [(w, '2027-03-01', m + 1.0) for w, m in TEN[:5]]  # 5 of 10: 2027 becomes the reference
+    out, report = atc_export.normalize_miles(_two_editions(five))
+    assert report['reference_year'] == 2027 and report[2026]['waypoints_in_both'] == 5
+    assert out.mile.iloc[:5].tolist() == [m + 1.0 for _, m in TEN[:5]]
+
+
 def test_rows_with_a_blank_id_get_an_id_and_are_not_counted_as_duplicates():
     raw = pd.DataFrame({'Comment Id': ['c1', None, ' ', 'c1'], 'Text': ['a', 'b', 'c', 'a again']})
     clean, checks = atc_export.data_checks(_mapped(raw, text='Text', comment_id='Comment Id'))

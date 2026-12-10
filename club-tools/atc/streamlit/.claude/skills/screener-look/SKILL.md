@@ -142,16 +142,19 @@ component (the owner chose it by poll on 2026-12-10, from `table_mock_hover.png`
 2. **Change** `config.toml`, `look.py` or a container key in `app.py`.
 3. **Restart** the app (`streamlit run app.py`), then run
    `python .claude/skills/screener-look/shoot.py --url http://localhost:8501 --upload <export.xlsx> --out out/look_shots`.
-   It walks steps 1→4 and writes full-page PNGs. It exits 1 on any Streamlit exception, console error, request
-   to a non-local host, missing font, or a computed style that no longer matches a token (`LOOK` at the top of
-   the file; add a line when you add a styled element). A deliberately wrong stripe colour was run through it
+   It walks steps 1→4, then the sidebar's Camping rules and How it works pages, and writes full-page PNGs. It
+   exits 1 on any Streamlit exception, console error, request to a non-local host, missing font, a page too tall
+   to photograph whole, or a computed style that no longer matches a token (`LOOK` at the top of the file; add a
+   line when you add a styled element). A `LOOK` selector is also looked for inside the three components' shadow
+   roots, so `.rt th` or `.rules .card` works as written. A deliberately wrong stripe colour was run through it
    on 2026-12-10 and it exited 1, so a pass means something.
 4. **Compare** each `out/look_shots/stepN.png` with its `wf_*.png`, side by side and at the same width
    (1280px). Look first at what reads at a glance: colour blocks, type scale, card shapes and the bar. Then look
    at spacing. Check that the screenshot's file time is after your change. A stale picture has fooled this
    loop before. So has a cut-off one: Streamlit scrolls inside its `stMain` panel, so a plain full-page
-   capture stops at the window's edge. `shoot.py` grows the window to `stMain`'s height first. Any other
-   capture must do the same.
+   capture stops at the window's edge, and starts wherever the panel was left scrolled. `shoot.py` scrolls
+   `stMain` to the top and grows the window to its height first, up to 16,000 px (step 3's table view on the
+   sample export is 10,446, measured 2026-12-10), and fails on a taller page. Any other capture must do the same.
 5. **Show the owner** the pair before calling a visual change done. A picture beats a description.
 
 ## What "beautiful" means here

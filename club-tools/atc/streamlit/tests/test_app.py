@@ -572,6 +572,23 @@ def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
     assert tips and all(t == f'“{said}”' for t in tips)
 
 
+def chart_columns(at):
+    """The columns of each dataset of each Vega-Lite chart the run drew, as the browser receives them (Arrow)."""
+    import pyarrow as pa
+    return [set(pa.ipc.open_stream(ds.data.data).read_all().column_names) - {'__index_level_0__'}
+            for n in at._tree if type(getattr(n, 'proto', None)).__name__ == 'VegaLiteChart' for ds in n.proto.datasets]
+
+
+def test_the_strip_sends_the_browser_only_the_columns_its_ticks_draw(ruled):
+    """strip() built its ticks from every column of every placed comment, the whole comment text included, though the
+    ticks encode three of them: on the sample export's Flagged tab, a 318 kB chart where 20 kB carries what it draws."""
+    at = app(3, FILE, view='Map').run()
+    assert not at.exception, at.exception
+    columns = chart_columns(at)
+    assert {'waypoint', 'est_mile', 'camping_rule'} in columns
+    assert not any('text' in c for c in columns)
+
+
 def test_neighbouring_club_bands_on_the_map_differ_in_colour(ruled):
     """The map's club bands had colours for four NJ-MA clubs only, and every other club fell back to
     one shared colour, so two clubs meeting anywhere else were drawn as one band."""

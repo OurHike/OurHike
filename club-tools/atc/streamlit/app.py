@@ -1129,7 +1129,10 @@ def strip(pts, tab, tr, lo_oh, hi_oh):
     bars = alt.Chart(s).mark_bar(height=14).encode(
         x=x, x2='mile_end:Q', color=alt.Color('rule:N', scale=alt.Scale(domain=dom, range=rng), legend=None),
         tooltip=['mile_start', 'mile_end', 'rule', 'land_unit', 'land_manager'])
-    ticks = alt.Chart(pts.assign(y=0)).mark_tick(color='black', thickness=1, size=22).encode(
+    # only the columns the ticks encode: with every column of every comment (the whole text included) the chart took
+    # 26 ms and 318 kB on the sample export's 210 placed Flagged comments, and 37 ms and 776 kB on its 481 Not flagged;
+    # with these three, 9 ms and 20 kB, and 9 ms and 44 kB (measured 2026-12-10)
+    ticks = alt.Chart(pts[['waypoint', 'est_mile', 'camping_rule']]).mark_tick(color='black', thickness=1, size=22).encode(
         x=alt.X('est_mile:Q', scale=alt.Scale(domain=[lo, hi])), tooltip=['waypoint', 'est_mile', 'camping_rule'])
     st.altair_chart((bars + ticks).properties(height=40), width='stretch')
     runs = pd.DataFrame([{'a': float(ref.scale.to_farout([max(a, lo_oh)])[0]), 'b': float(ref.scale.to_farout([min(b, hi_oh)])[0]),

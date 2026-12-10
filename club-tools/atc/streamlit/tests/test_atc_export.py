@@ -39,3 +39,17 @@ def test_read_any_still_reads_xlsx():
     pd.DataFrame({'Comment Id': ['c1'], 'Text': [TEXT]}).to_excel(buf, index=False)
     buf.seek(0)
     assert atc_export.read_any(buf, name='x.xlsx').Text.tolist() == [TEXT]
+
+
+def test_guess_mapping_prefers_fields_own_spelling_order_over_the_files_column_order():
+    # 'Waypoint' and 'Trail Mile' sit left of the ATC spellings FIELDS lists first; the ATC ones still win
+    got = atc_export.guess_mapping(['Waypoint', 'Waypoint ID', 'Text', 'Trail Mile', 'Trail Distance (miles)'])
+    assert got['waypoint'] == ('Waypoint ID', 'Exact')
+    assert got['mile'] == ('Trail Distance (miles)', 'Exact')
+    assert got['text'] == ('Text', 'Exact')
+
+
+def test_guess_mapping_reads_a_pandas_index_as_the_column_list():
+    got = atc_export.guess_mapping(pd.Index(['Comment Id', 'Text', 'Notes']))
+    assert got['comment_id'] == ('Comment Id', 'Exact') and got['text'] == ('Text', 'Exact')
+    assert got['hidden'] == (None, 'Missing')

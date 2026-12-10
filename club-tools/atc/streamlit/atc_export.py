@@ -58,8 +58,11 @@ def read_any(file_or_path, name=None):
 def guess_mapping(columns):
     """{field: (column or None, 'Exact' | 'Guessed' | 'Missing')}"""
     out, used = {}, set()
+    columns = list(columns)
     for f, (_, names) in FIELDS.items():
-        hit = next((c for c in columns if c in names and c not in used), None)
+        # FIELDS' spellings in their order of preference, not the file's column order: a file with both 'Waypoint'
+        # and 'Waypoint ID' gets 'Waypoint ID', wherever it sits
+        hit = next((n for n in names if n in columns and n not in used), None)
         if hit:
             out[f] = (hit, 'Exact'); used.add(hit)
     for f in FIELDS:

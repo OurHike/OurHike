@@ -193,7 +193,7 @@ scope_for_suite_workflows() {
 # every PR" is "run it whenever anything changed", and the suite is cheap
 # enough to carry that.
 
-suite_names=(client backend pipeline dbt settings)
+suite_names=(client backend pipeline dbt settings club-tools)
 
 scope_for_suite() {
   scope_for_suite_workflows "$1"
@@ -367,7 +367,7 @@ generate_dbt_once() {
 # package when the problem is an interpreter, and the fix it suggests makes
 # things worse. Only the Python suites need this - a hypothetical client-only
 # selection runs without any Python at all.
-if [ -z "$PY" ] && { selected_has pipeline || selected_has backend || selected_has settings; }; then
+if [ -z "$PY" ] && { selected_has pipeline || selected_has backend || selected_has settings || selected_has club-tools; }; then
   echo "!! no interpreter here can run the suites: \`python\` is $(python --version 2>&1)," >&2
   echo "   and neither it, \`python3\`, nor the newest python3.N on this machine can" >&2
   echo "   import ruff and pytest. The suites are installed under some interpreter -" >&2
@@ -445,6 +445,11 @@ if selected_has settings; then
   step "settings ruff check"   "$PY" -m ruff check .github/tests
   step "settings ruff format"  "$PY" -m ruff format --check .github/tests
 fi
+# The Stealth Site Screener's lint is its own ruff.toml (errors only), and it has no format check yet: see that
+# file. club-tools-tests.yml runs the same two steps.
+if selected_has club-tools; then
+  step "club-tools ruff check" env -C club-tools/atc/streamlit "$PY" -m ruff check .
+fi
 if selected_has client; then
   step "client lint"           npm --prefix client run lint
   step "client format:check"   npm --prefix client run format:check
@@ -461,6 +466,11 @@ if selected_has pipeline; then
 fi
 if selected_has backend; then
   step "backend tests"  env -C backend "$PY" -m pytest -q "${PYTEST_PARALLEL[@]}" "${PYTEST_COVERAGE[@]}"
+fi
+# Serial and without coverage, as club-tools-tests.yml runs it: the suite takes about 6 s, and it has no
+# coverage configuration to report against.
+if selected_has club-tools; then
+  step "club-tools tests" env -C club-tools/atc/streamlit "$PY" -m pytest -q -p no:cacheprovider
 fi
 
 # pipeline-tests.yml's `dbt` job, in its order, with four differences and

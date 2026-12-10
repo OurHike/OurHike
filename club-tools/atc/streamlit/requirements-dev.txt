@@ -1,0 +1,11 @@
+# The screener's test suite, as CI installs it (.github/workflows/club-tools-tests.yml): what tests/ imports, pinned.
+# Streamlit, pydeck and altair are left out on purpose: no test imports app.py, and they are most of the install.
+# The versions are the ones the suite was run with on 2026-12-10, beside the pipeline's pins where it has the
+# same package.
+numpy==2.5.4
+openpyxl==3.1.5
+pandas==3.1.2
+pyproj==3.7.2
+pytest==9.2.0
+ruff==0.17.3
+shapely==2.2.0

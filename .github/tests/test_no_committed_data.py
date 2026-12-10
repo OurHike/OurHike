@@ -180,6 +180,31 @@ REFERENCE_DIR = "pipeline/reference/"
 MAX_REFERENCE_LINES = 12_000
 
 
+# Site Remediation's analysis job (apps/remediation/pipeline/, #1901) writes JSON:
+# summary.json, and sites.json holding the location of every user-created
+# campsite in ATC's inventory. Those files are public by the maintainer's choice
+# (2026-10-27), but public is not committed: they are rebuilt weekly and
+# published beside the web app by remediation-analysis.yml, and CONTRIBUTING.md's
+# "Data does not go in commits" holds for them as for everything else. Both
+# places they land are gitignored (apps/remediation/pipeline/.gitignore, and
+# apps/remediation/web/public/data/ in apps/remediation/web/.gitignore); this is the
+# check that nothing was committed anyway. The only JSON under apps/remediation/
+# that is source is the web app's tool configuration, named one by one below.
+REMEDIATION_DIR = "apps/remediation/"
+REMEDIATION_JSON_SOURCE = frozenset(
+    {
+        "apps/remediation/web/package.json",
+        "apps/remediation/web/package-lock.json",
+        "apps/remediation/web/tsconfig.json",
+        "apps/remediation/web/tsconfig.app.json",
+        "apps/remediation/web/tsconfig.node.json",
+        "apps/remediation/web/tsconfig.test.json",
+        "apps/remediation/web/.oxlintrc.json",
+        "apps/remediation/web/.prettierrc.json",
+    }
+)
+
+
 #: The club tools' own local folders (club-tools/<org>/<tool>/...): where a tool keeps its input export, its
 #: downloads, its reviewers' labels and its output. club-tools/atc/streamlit's .gitignore lists them; this is
 #: the check that the ignore was not walked past. Its cache holds ATC's Campsite Sustainability Index, whose
@@ -217,6 +242,12 @@ def is_pipeline_json_outside_the_allowlist(path: str) -> bool:
         and Path(path).suffix.lower() == ".json"
         and not any(path == allowed or path.startswith(allowed) for allowed in PIPELINE_JSON_ALLOWED)
     )
+
+
+def is_remediation_output(path: str) -> bool:
+    if not path.startswith(REMEDIATION_DIR):
+        return False
+    return "/data/" in path or (Path(path).suffix.lower() == ".json" and path not in REMEDIATION_JSON_SOURCE)
 
 
 @pytest.fixture(scope="module")
@@ -298,6 +329,20 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
     )
 
 
+def test_nothing_site_remediation_scored_is_tracked(tracked):
+    """The remediation job's fetched layers and scored sites, including every
+    user-created campsite's location, are rebuilt weekly and published by a
+    deploy. A commit would freeze a copy into every fork's history, permanently,
+    where no later run can correct or withdraw it."""
+    committed = [path for path in tracked if is_remediation_output(path)]
+
+    assert committed == [], (
+        "Site Remediation's fetched and scored data must never be tracked: it carries the "
+        "location of every user-created campsite in ATC's inventory (apps/remediation/PLAN.md, "
+        f"opening section). Tracked: {committed[:5]}"
+    )
+
+
 @pytest.mark.parametrize(
     ("path", "flagged_by"),
     [
@@ -318,6 +363,13 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
         ("ci.duckdb", "suffix"),
         ("pipeline/trail_miles.json", "json"),
         ("pipeline/dbt/manifest.json", "json"),
+        ("apps/remediation/pipeline/data/out/sites/example-trail-club.json", "remediation"),
+        ("apps/remediation/pipeline/data/raw/csi.json", "remediation"),
+        ("apps/remediation/pipeline/data/raw/padus.geojson", "remediation"),
+        ("apps/remediation/pipeline/data/out/sites.json", "remediation"),
+        ("apps/remediation/web/public/data/sites.json", "remediation"),
+        ("apps/remediation/web/dist/data/summary.json", "remediation"),
+        ("apps/remediation/web/src/sites.json", "remediation"),
         # What they must leave alone: the reviewed seeds and joins, the
         # registry, fixtures, and JSON that is source outside pipeline/.
         ("pipeline/dbt/seeds/dbt_project_evaluator_exceptions.csv", None),
@@ -329,6 +381,12 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
         ("pipeline/tests/fixtures/example.json", None),
         ("client/package.json", None),
         ("backend/openapi_baselines/v1.json", None),
+        ("apps/remediation/PLAN.md", None),
+        ("apps/remediation/pipeline/remediation_analysis/build.py", None),
+        ("apps/remediation/pipeline/requirements.txt", None),
+        ("apps/remediation/web/package.json", None),
+        ("apps/remediation/web/tsconfig.app.json", None),
+        ("apps/remediation/web/src/fixtures.ts", None),
         ("club-tools/atc/streamlit/research/atc_camping_rules.json", None),
         ("club-tools/atc/streamlit/app.py", None),
     ],
@@ -341,6 +399,7 @@ def test_each_rule_catches_what_it_names_and_leaves_the_rest(path, flagged_by):
         "dbt": is_dbt_generated(path),
         "suffix": is_data_shaped_outside_the_allowlist(path),
         "json": is_pipeline_json_outside_the_allowlist(path),
+        "remediation": is_remediation_output(path),
         "club": is_club_tool_local(path),
     }
 

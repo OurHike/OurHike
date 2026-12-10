@@ -98,7 +98,9 @@ div[class*="st-key-card_"]:has([data-testid="stMetric"]) {{gap:4px}}
 div[class*="st-key-card_chk"] [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{gap:2px}}
 div[class*="st-key-how"] {{gap:6px}}
 div[class*="st-key-how"] strong {{font-family:'Space Grotesk', Inter, sans-serif; font-size:15px}}
-button[data-testid^="stBaseButton"] {{min-height:44px}}
+/* the 44px touch target for the app's own buttons, not Streamlit's chrome: the sidebar's collapse button
+   (stBaseButton-headerNoPadding) and a chart's toolbar (stBaseButton-elementToolbar) keep their own size */
+button[data-testid^="stBaseButton"]:not([data-testid^="stBaseButton-header"]):not([data-testid="stBaseButton-elementToolbar"]) {{min-height:44px}}
 button[data-testid^="stBaseButton"] p {{font-weight:600}}
 /* the sidebar's step list: the radio drawn as the wireframes' nav pills (1.68 markup: stRadioGroup > div >
    label[stRadioOption] > hidden input + div > [the dot, the label's markdown]) */
@@ -139,7 +141,7 @@ div[class*="st-key-how"] {{background:{PALE}; border-radius:14px; padding:16px 1
 div[class*="st-key-how"] [data-testid="stCaptionContainer"] p {{color:#3D4A43}}
 [data-testid="stFileUploaderDropzone"] {{border:2px dashed #B9C9BF; background:#F5F9F6; border-radius:12px}}
 .st-key-bar {{background:{FOREST}; border-radius:14px; padding:18px 22px}}
-.st-key-bar p, .st-key-bar h3, .st-key-bar h4, .st-key-bar li, .st-key-bar strong {{color:#FFFFFF}}
+.st-key-bar p, .st-key-bar h4, .st-key-bar li, .st-key-bar strong {{color:#FFFFFF}}
 .st-key-bar [data-testid="stCaptionContainer"] p, .st-key-bar code {{color:#C9D6CE}}
 .st-key-bar code {{background:#2F5D46}}
 .st-key-bar button[data-testid="stBaseButton-secondary"] {{background:transparent; color:#FFFFFF;

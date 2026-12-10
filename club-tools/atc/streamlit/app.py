@@ -3,7 +3,8 @@
     cd club-tools/atc/streamlit && streamlit run app.py
 
 Runs on this machine only. The export is uploaded on step 1 and held in memory; what the app writes (labels in
-state/, the downloads in cache/) is kept in this folder's gitignored folders (.gitignore) and goes nowhere else. The map draws no
+state/, the downloads in cache/) is kept in this folder's gitignored folders (.gitignore), and the app sends it
+nowhere (a synced folder, such as OneDrive, copies it as it would any other file). The map draws no
 third-party basemap unless the reviewer turns one on, so viewing a cluster does not ask a tile server for
 that area.
 """
@@ -309,8 +310,10 @@ with st.sidebar:
     st.markdown(''.join(f'<div class="ref-row"><span>{html.escape(k)}</span><b>{html.escape(str(v))}</b></div>'
                         for k, v in rows), unsafe_allow_html=True)
     st.divider()
-    st.caption('🔒 Stealth points never leave this machine. Labels are saved in `state/` here; '
-               'nothing is sent to OurHike.')
+    # what the app does, not where the files end up: it sends them nowhere, but it cannot see whether this folder
+    # sits inside a synced folder, and where the owner unzips it is not known
+    st.caption('🔒 The app sends no stealth point or label anywhere. Labels are saved in `state/` and downloads in '
+               '`cache/`, in this folder; if it sits in OneDrive or another synced folder, they sync with it.')
 
 
 def need_trail():

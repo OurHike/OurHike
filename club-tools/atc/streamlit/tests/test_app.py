@@ -700,6 +700,17 @@ def test_step_2_names_a_year_whose_miles_stay_on_their_own_edition(world):
     assert any('stay on their own edition' in c.value for c in at.caption)
 
 
+def test_the_sidebar_s_privacy_line_says_what_the_app_does_not_where_files_end_up(world):
+    """The sidebar said "Stealth points never leave this machine", which the app cannot promise: state/ and cache/
+    sit in the app's folder, and a folder inside OneDrive syncs them. It now says what the app sends (nothing) and
+    where it saves."""
+    at = app(1).run()
+    assert not at.exception, at.exception
+    line = next(c.value for c in at.sidebar.caption if c.value.startswith('🔒'))
+    assert 'never leave' not in line
+    assert 'sends no stealth point' in line and 'synced folder' in line
+
+
 def test_an_unreadable_label_store_is_set_aside_and_said_not_raised(world):
     """app_support.read_saved_labels renames an unreadable state/labels.csv; the app says so and starts empty."""
     (world / 'state').mkdir(exist_ok=True)

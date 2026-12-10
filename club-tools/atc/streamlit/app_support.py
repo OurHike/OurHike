@@ -5,8 +5,10 @@ Labels live in state/labels.csv on this machine (gitignored by this folder's .gi
 They are stealth-site evidence: never commit them, never upload them anywhere but where ATC keeps them.
 """
 import datetime as dt
+import io
 import json
 import os
+import tempfile
 
 import numpy as np
 import pandas as pd
@@ -319,15 +321,60 @@ def empty_labels():
     return pd.DataFrame(columns=LABEL_COLS, dtype=str)
 
 
+def csv_text(data):
+    """A CSV's bytes as text: UTF-8 (a byte-order mark dropped), else cp1252, which is what Excel's 'CSV (Comma
+    delimited)' writes on Windows; the same reading as atc_export.read_any. Raises UnicodeDecodeError when it is
+    neither."""
+    if isinstance(data, str):
+        return data
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('cp1252')
+
+
+def read_saved_labels():
+    """(labels, moved_to): state/labels.csv, or no labels when there is none.
+
+    A file that cannot be read as labels (empty, not parseable as CSV, in neither encoding csv_text reads, or without
+    comment_id and label columns) is renamed to state/labels.unreadable-<date>-<time>.csv and no labels are returned,
+    with moved_to its new path: the app still starts, and the next save_labels does not write over what the file
+    held. A file cut short between two fields still parses and loads without the rest of its last row; save_labels
+    no longer leaves one behind, but one already on disk is not detected."""
+    try:
+        with open(LABELS_PATH, 'rb') as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        return empty_labels(), None
+    try:
+        lab = pd.read_csv(io.StringIO(csv_text(data)), dtype=str)
+        if not {'comment_id', 'label'} <= set(lab.columns):
+            raise ValueError('no comment_id and label columns')
+    except ValueError:  # pandas' EmptyDataError and ParserError, and UnicodeDecodeError, are all ValueErrors
+        moved_to = f'{STATE_DIR}/labels.unreadable-{dt.datetime.now():%Y%m%d-%H%M%S}.csv'
+        os.replace(LABELS_PATH, moved_to)
+        return empty_labels(), moved_to
+    return lab.reindex(columns=LABEL_COLS), None
+
+
 def load_saved_labels():
-    if os.path.exists(LABELS_PATH):
-        return pd.read_csv(LABELS_PATH, dtype=str).reindex(columns=LABEL_COLS)
-    return empty_labels()
+    """read_saved_labels' labels alone, for app.py's caller, which does not yet say where an unreadable file went."""
+    return read_saved_labels()[0]
 
 
 def save_labels(labels):
+    """Write state/labels.csv whole or not at all: into a new file beside it, then renamed over it, so a write cut
+    short leaves the last complete file in place. Two browser tabs that both save still write over each other: the
+    last save wins, and nothing here merges them."""
     os.makedirs(STATE_DIR, exist_ok=True)
-    labels.reindex(columns=LABEL_COLS).to_csv(LABELS_PATH, index=False)
+    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix='labels.', suffix='.tmp')
+    os.close(fd)
+    try:
+        labels.reindex(columns=LABEL_COLS).to_csv(tmp, index=False)
+        os.replace(tmp, LABELS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def labels_from_upload(file, classified):

@@ -140,10 +140,10 @@ def ourhike(progress: Progress | None = None, cache: Path = CACHE, base: str = O
                       f"Couldn't reach data.ourhike.org ({_reason(e)}). Steps 2 and 3 need it.", extra={'retry': True})
 
     if stale:
-        total = sum(arts[f]['transfer_bytes'] for f in stale) or 1
+        total = sum(arts[f].get('transfer_bytes', 0) for f in stale) or 1
         done, part = 0, folder / '.part'
         shutil.rmtree(part, ignore_errors=True)
-        part.mkdir(parents=True)
+        part.mkdir(parents=True, exist_ok=True)
         try:
             for f in stale:
                 def on_bytes(n, f=f):
@@ -153,10 +153,13 @@ def ourhike(progress: Progress | None = None, cache: Path = CACHE, base: str = O
                 if hashlib.sha256(body).hexdigest() != arts[f]['sha256']:
                     raise ValueError(f'{f} did not match its SHA-256 in latest.json')
                 (part / f).write_bytes(body)
-                done += arts[f]['transfer_bytes']
+                done += arts[f].get('transfer_bytes', 0)
             for f in stale:  # only now that every file arrived whole does any saved file change
                 os.replace(part / f, folder / f)
-        except Exception as e:  # noqa: BLE001 - a failed update leaves the saved copy exactly as it was
+        # A failed download leaves the saved copy as it was. A failure inside the os.replace loop can leave some
+        # of the new release's files in place, but saved.json still names the old release, and the next start's
+        # hash check downloads whatever does not match.
+        except Exception as e:  # noqa: BLE001
             shutil.rmtree(part, ignore_errors=True)
             if have:
                 return Status(name, 'warn', 'Saved copy',
@@ -288,9 +291,9 @@ def regs(progress: Progress | None = None, cache: Path = CACHE, url: str | None 
     tell = progress or (lambda s: None)
     try:
         ruleset = ruleset if ruleset is not None else atc_rules.load_ruleset()
-    except OSError:
-        return Status(name, 'bad', 'Not placed', 'research/atc_camping_rules.json is missing, so no row is placed '
-                      "on the trail and every camping rule reads 'Rule not confirmed'.")
+    except (OSError, ValueError):  # ValueError: JSONDecodeError, a file cut off mid-write
+        return Status(name, 'bad', 'Not placed', 'research/atc_camping_rules.json is missing or unreadable, so no '
+                      "row is placed on the trail and every camping rule reads 'Rule not confirmed'.")
     saved = _read_json(folder / 'saved.json')
     tell(Status(name, 'busy', 'Checking', "Reading ATC's camping-regulations page"))
     try:
@@ -310,7 +313,7 @@ def regs(progress: Progress | None = None, cache: Path = CACHE, url: str | None 
                       f"{len(ruleset)} placed rows still apply; ATC's words and the change check need the page.",
                       extra={'retry': True, 'rows': len(ruleset)})
     live = {f"{r['table']}#{r['row']}": r['camping_sha256'] for r in rows}
-    changed = [e for e in ruleset if live.get(atc_rules.row_key(e)) != e['camping_sha256']]
+    changed = [e for e in ruleset if live.get(atc_rules.row_key(e)) != e.get('camping_sha256')]  # no hash: changed
     new = [k for k in live if k not in {atc_rules.row_key(e) for e in ruleset}]
     if changed or new:
         bits = ([f'reworded {len(changed)} row{"s" * (len(changed) != 1)}'] if changed else []) + \
@@ -338,10 +341,16 @@ def ensure(key: str, progress: Progress | None = None) -> Status:
         if key in _done:
             return _done[key]
         trail = _done.get('ourhike')
-    if key in ('atlands', 'csi'):
-        result = {'atlands': atlands, 'csi': csi}[key](progress, ourhike_dir=trail.path if trail and trail.usable else None)
-    else:
-        result = {'ourhike': ourhike, 'regs': regs}[key](progress)
+    try:
+        if key in ('atlands', 'csi'):
+            result = {'atlands': atlands, 'csi': csi}[key](progress,
+                                                          ourhike_dir=trail.path if trail and trail.usable else None)
+        else:
+            result = {'ourhike': ourhike, 'regs': regs}[key](progress)
+    except Exception as e:  # noqa: BLE001 - an unforeseen failure is a red row with Try again, never a dead thread
+        # Without this, the exception ended _run's thread before _done was set: this source and every one after it
+        # read Waiting for good, with no Try again, and each rerun's start() began a thread that died the same way.
+        result = Status(NAMES.get(key, key), 'bad', 'Failed', f'{type(e).__name__}: {e}'[:200], extra={'retry': True})
     with _lock:
         _done[key] = result
         _live.pop(key, None)

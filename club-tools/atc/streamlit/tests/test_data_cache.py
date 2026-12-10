@@ -308,3 +308,53 @@ def test_try_again_on_the_trail_leaves_a_source_that_already_answered_alone(monk
         assert len(calls) == 1   # a red row has its own Try again; only a Waiting row follows the trail's
     finally:
         dc._done.clear(); dc._live.clear()
+
+
+def test_a_source_that_raises_is_a_red_row_with_try_again_and_the_next_source_still_runs(monkeypatch):
+    def broken(progress=None):
+        raise KeyError('transfer_bytes')
+    monkeypatch.setattr(dc, 'ourhike', broken)
+    monkeypatch.setattr(dc, 'regs', lambda progress=None: dc.Status('ATC camping rules', 'ok', 'Up to date'))
+    dc._done.clear(); dc._live.clear()
+    try:
+        dc.start(['ourhike', 'regs'])
+        dc._thread.join(5)
+        s = dc.current('ourhike')
+        assert (s.state, s.word, s.extra.get('retry')) == ('bad', 'Failed', True)
+        assert s.detail == "KeyError: 'transfer_bytes'"
+        assert dc.current('regs').word == 'Up to date' and dc.finished(['ourhike', 'regs'])
+    finally:
+        dc._done.clear(); dc._live.clear()
+
+
+def _page(tmp_path, n=10):
+    """An invented regulations page with n rows in one table, served as a file:// URL (urllib reads those too)."""
+    import atc_rules
+    rows = ''.join(f'<tr><td>Invented area {i}</td><td>Invented words {i}</td></tr>' for i in range(1, n + 1))
+    f = tmp_path / 'page.html'
+    f.write_text(f'<h3>Invented</h3><table><tr><th>Area</th><th>Camping</th></tr>{rows}</table>', encoding='utf-8')
+    entries = [{'table': 'Invented', 'row': i, 'area': f'Invented area {i}',
+                'camping_sha256': atc_rules.camping_hash(f'Invented words {i}'), 'rules': []} for i in range(1, n + 1)]
+    return f.as_uri(), entries
+
+
+def test_regs_reads_a_page_that_matches_every_row_as_up_to_date(tmp_path):
+    url, entries = _page(tmp_path)
+    s = dc.regs(cache=tmp_path / 'cache', url=url, ruleset=entries)
+    assert (s.state, s.word) == ('ok', 'Up to date')
+
+
+def test_regs_counts_a_ruleset_row_with_no_hash_as_changed_rather_than_crashing(tmp_path):
+    url, entries = _page(tmp_path)
+    del entries[3]['camping_sha256']
+    s = dc.regs(cache=tmp_path / 'cache', url=url, ruleset=entries)
+    assert (s.state, s.word, s.extra['changed']) == ('warn', 'Changed', 1)
+
+
+def test_regs_reads_a_ruleset_cut_off_mid_write_as_not_placed(tmp_path, monkeypatch):
+    import json
+
+    import atc_rules
+    monkeypatch.setattr(atc_rules, 'load_ruleset', lambda: json.loads('{"rows": [{"table": "Invented"'))
+    s = dc.regs(cache=tmp_path, url='http://127.0.0.1:9/never-read')
+    assert (s.state, s.word) == ('bad', 'Not placed') and 'missing or unreadable' in s.detail

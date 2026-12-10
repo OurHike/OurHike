@@ -1,0 +1,16 @@
+# Python 3.11+ (pandas 3 needs it). Versions this was built and tested on, 2026-12-10:
+# streamlit 1.68.0, pydeck 0.9.3, pandas 3.0.5 and 3.1.2 (with pyarrow 26.0.1), numpy 2.5.4, shapely 2.2.0,
+# pyproj 3.7.2, openpyxl 3.1.5, altair 6.4.0. Streamlit's floor is the tested version: step 3's review table, the
+# Camping rules table and the How it works page are st.components.v2 components, app.py passes width='stretch', and
+# look.CSS styles Streamlit's own markup as 1.68 draws it, the sidebar's step list by data-testid and by position.
+# A newer Streamlit that draws that markup differently can undo the sidebar's look without raising an error. Only
+# 1.68.0 has been run (@unvalidated for any later release): check the sidebar's step list after upgrading.
+streamlit>=1.68
+pydeck>=0.9
+# pandas' floor is the first tested major: only 3.0.5 and 3.1.2 have been run, and pandas 2.x never has
+pandas>=3.0
+numpy>=1.26
+shapely>=2.0
+pyproj>=3.6
+openpyxl>=3.1
+altair>=5

@@ -79,6 +79,7 @@ whether it holds credentials, and whether a failure reaches anyone.
 | `settings-manifest.yml` | required check `Manifest agrees with the workflows` |
 | `pr-preview.yml` | builds the pull request and deploys it to `pr-<n>.ourhike-preview.pages.dev` |
 | `build-shells.yml` | jobs `android` and `ios` — compiles the two native shells, which nothing did before #1193. Not a required check |
+| `club-tools-tests.yml` | job `screener` — the Stealth Site Screener's unit tests and lint (`club-tools/atc/streamlit`, #2092 — Add the Stealth Site Screener, ATC's tool for finding FarOut comments that point to stealth campsites, under club-tools/atc/streamlit). Scoped like the three test workflows. Not a required check |
 
 `shard-seam-spike.yml` also triggers on `pull_request`, filtered to its own
 paths — it is a spike, and lives in the last family.

@@ -42,6 +42,7 @@ WORKFLOWS = {
     "pipeline": (".github/workflows/pipeline-tests.yml", "pytest"),
     "dbt": (".github/workflows/pipeline-tests.yml", "dbt"),
     "backend": (".github/workflows/backend-tests.yml", "pytest-postgres"),
+    "club-tools": (".github/workflows/club-tools-tests.yml", "screener"),
 }
 
 

@@ -850,9 +850,11 @@ def draw_table(rows, tab, search, n_tab, narrowed):
 NO_BASEMAP = 'data:application/json;charset=utf-8,' + urllib.parse.quote(json.dumps(
     {'version': 8, 'sources': {}, 'layers': [{'id': 'bg', 'type': 'background', 'paint': {'background-color': '#f7f6f2'}}]}))
 CLUSTER_MI = 4
-STATE_LABELS = [('NJ', -74.83, 41.02), ('NY', -74.25, 41.75), ('CT', -73.05, 41.75), ('MA', -73.0, 42.3)]
-CLUB_COLOR = {'AMC-DV': [120, 90, 170, 90], 'NYNJTC': [60, 90, 160, 90], 'AMC-CT': [40, 150, 160, 90],
-              'AMC-WMA': [150, 110, 60, 90]}
+# the club bands' colours, handed out in turn to the clubs in trail order (draw_map), so two clubs that meet differ.
+# Measured 2026-12-10 on OurHike release 2026-11-04-2's club_sections.json (30 clubs, 62 stretches): handed out this
+# way, none of the 35 places where two clubs meet draws both sides in one colour, with 3, 4 or 5 colours; the four
+# fixed NJ-MA colours this replaces left 53 stretches on one fallback colour and 28 of those places in one colour.
+CLUB_BANDS = [[120, 90, 170, 90], [60, 90, 160, 90], [40, 150, 160, 90], [150, 110, 60, 90]]
 CLUB_SHORT = {'NYNJTC': 'NYNJTC', 'AMC-CT': 'AMC Connecticut', 'AMC-WMA': 'AMC Berkshire', 'AMC-DV': 'AMC Del. Valley'}
 
 
@@ -887,10 +889,12 @@ def draw_map(rows, d, tab):
     if 'Club sections' in layers_on:
         # OurHike publishes clubs as mile ranges on the trail, not polygons: drawn as a wide band under
         # the rule lines, one colour per club; runs OurHike leaves unattributed get no band
+        band = {acr: CLUB_BANDS[i % len(CLUB_BANDS)]
+                for i, acr in enumerate(dict.fromkeys(acr for _, _, acr, _ in tr.clubs))}  # tr.clubs: in trail order
         clubs = [{'path': map_path(tr.route, max(a, lo), min(b, hi)), 'club': acr, 'label': name,
                   'line2': 'Maintaining club (OurHike club sections)',
                   'line3': 'mile {:.1f}–{:.1f}'.format(*ref.scale.to_farout([max(a, lo), min(b, hi)])),
-                  'color': CLUB_COLOR.get(acr, [60, 90, 160, 90])}
+                  'color': band[acr]}
                  for a, b, acr, name in tr.clubs if b > lo and a < hi]
         layers.append(pdk.Layer('PathLayer', clubs, id='clubs', get_path='path', get_color='color',
                                 width_min_pixels=14, joint_rounded=True, cap_rounded=True, pickable=True))

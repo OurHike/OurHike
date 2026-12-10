@@ -372,6 +372,20 @@ def test_the_map_tooltip_gets_a_comment_s_text_unescaped(ruled):
     assert tips and all(t == f'“{said}”' for t in tips)
 
 
+def test_neighbouring_club_bands_on_the_map_differ_in_colour(ruled):
+    """quality-app-14: the map's club bands had colours for four NJ-MA clubs only, and every other club fell back to
+    one shared colour, so two clubs meeting anywhere else were drawn as one band."""
+    at = app(3, FILE, view='Map').run()
+    at.checkbox(key='layer_Club sections').check().run()
+    assert not at.exception, at.exception
+    bands = layer(at, 'clubs')
+    assert [b['club'] for b in bands] == ['AAA', 'BBB']
+    colour = {}
+    for b in bands:
+        assert colour.setdefault(b['club'], b['color']) == b['color']  # one colour per club
+    assert all(x['color'] != y['color'] for x, y in zip(bands, bands[1:]) if x['club'] != y['club'])
+
+
 IMAGE = '![w](http://127.0.0.1:8659/w.png) $x$ and $y$'  # image syntax and math a stranger could write
 
 

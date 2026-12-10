@@ -283,15 +283,16 @@ def test_a_zip_of_exports_leaves_out_folders_mac_copies_and_other_files(tmp_path
         z.writestr('readme.txt', b'not an export')
     p = tmp_path / 'farout.zip'
     p.write_bytes(buf.getvalue())
-    raw = atc_export.read_any(str(p))
-    assert raw['Comment Id'].tolist() == ['c1'] and raw[atc_export.SOURCE_COL].tolist() == ['nj.csv']
+    raw = atc_export.read_any(str(p))  # one export in it, so it is that export, and readme.txt is named
+    assert raw['Comment Id'].tolist() == ['c1'] and atc_export.SOURCE_COL not in raw.columns
+    assert raw.attrs['left_out'] == ['readme.txt']
 
 
 def test_a_zip_with_no_export_in_it_is_an_error_not_an_empty_table():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as z:
         z.writestr('readme.txt', b'nothing here')
-    with pytest.raises(ValueError, match='no CSV or Excel file'):
+    with pytest.raises(ValueError, match='no CSV or Excel'):
         atc_export.read_any(io.BytesIO(buf.getvalue()), name='farout.zip')
 
 
@@ -312,3 +313,73 @@ def test_the_bundle_summary_gives_each_file_s_comments_states_miles_dates_and_mi
                                           'Written': 'May 2026 – Jun 2026', 'Missing columns': 'Category'}
     assert s.loc['ny.xlsx'].to_dict() == {'Comments': 1, 'States': 'NY', 'FarOut miles': '1,400.2 – 1,400.2',
                                           'Written': 'Jul 2025 – Jul 2025', 'Missing columns': ''}
+
+
+
+def _zip(entries):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        for name, data in entries:
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_a_zip_among_the_uploads_is_opened_and_one_inside_it_too():
+    inner = _zip([('deep/c.csv', b'Comment Id,Text\nc1,three\n')])
+    outer = _zip([('b.csv', b'Comment Id,Text\nb1,two\n'), ('more.zip', inner)])
+    raw = atc_export.read_bundle(atc_export.bundle([('a.csv', b'Comment Id,Text\na1,one\n'), ('batch.zip', outer)]))
+    assert raw[atc_export.SOURCE_COL].tolist() == ['a.csv', 'b.csv', 'c.csv']
+
+
+def test_two_files_of_one_name_keep_both_and_are_told_apart():
+    raw = atc_export.read_bundle(atc_export.bundle([('export.csv', b'Comment Id,Text\na1,one\n'),
+                                                    ('export.csv', b'Comment Id,Text\nb1,two\n')]))
+    assert sorted(raw['Comment Id']) == ['a1', 'b1']
+    assert sorted(raw[atc_export.SOURCE_COL]) == ['export (2).csv', 'export.csv']
+
+
+def test_files_that_spell_a_header_differently_line_up():
+    raw = atc_export.read_bundle(atc_export.bundle([('a.csv', b'Comment Id,Text\nc1,one\n'),
+                                                    ('b.csv', b'Comment ID,Text\nc2,two\n')]))
+    assert raw['Comment Id'].tolist() == ['c1', 'c2'] and 'Comment ID' not in raw.columns
+
+
+def test_a_file_that_will_not_read_is_named_and_lock_files_and_empty_files_are_left_out():
+    bad = atc_export.bundle([('a.csv', b'Comment Id,Text\nc1,one\n'), ('broken.xlsx', b'not a spreadsheet')])
+    with pytest.raises(ValueError, match='broken.xlsx'):
+        atc_export.read_bundle(bad)
+    raw = atc_export.read_bundle(_zip([('a.csv', b'Comment Id,Text\nc1,one\n'), ('~$a.xlsx', b'lock'),
+                                       ('b.csv', b''), ('old.xls', b'x'), ('c.csv', b'Comment Id,Text\nc2,two\n')]))
+    assert raw['Comment Id'].tolist() == ['c1', 'c2']
+    assert raw.attrs['left_out'] == ['b.csv (empty)', 'old.xls']
+
+
+def test_a_zip_of_one_export_is_that_export():
+    raw = atc_export.read_bundle(_zip([('only.csv', b'Comment Id,Text\nc1,one\n')]))
+    assert atc_export.SOURCE_COL not in raw.columns and not atc_export.is_bundle(raw)
+
+
+def test_a_file_with_headers_and_no_rows_is_in_the_summary_with_none():
+    raw = atc_export.read_bundle(atc_export.bundle([('a.csv', b'Comment Id,Text\nc1,one\n'),
+                                                    ('b.csv', b'Comment Id,Text\n')]))
+    s = atc_export.bundle_summary(raw, atc_export.guess_mapping(['Comment Id', 'Text']))
+    assert s.Comments.to_dict() == {'a.csv': 1, 'b.csv': 0}
+
+
+def test_one_comment_in_two_files_with_no_ids_is_one_comment():
+    raw = atc_export.read_bundle(atc_export.bundle([('a.csv', b'Text,Waypoint ID\nsame words,NJ Road 92\n'),
+                                                    ('b.csv', b'Text,Waypoint ID\nsame words,NJ Road 92\n')]))
+    d = atc_export.apply_mapping(raw, atc_export.guess_mapping(['Text', 'Waypoint ID']))
+    assert d.comment_id.nunique() == 1
+    clean, _ = atc_export.data_checks(d)
+    assert len(clean) == 1
+
+
+def test_on_a_date_tie_the_hidden_copy_of_a_comment_is_kept():
+    """The same comment in two exports carries one date; ATC hiding it between them is the newer news."""
+    raw = atc_export.read_bundle(atc_export.bundle([
+        ('a.csv', b'Comment Id,Text,Date Written,Hidden\nc1,one,2026-05-01,0\n'),
+        ('b.csv', b'Comment Id,Text,Date Written,Hidden\nc1,one,2026-05-01,1\n')]))
+    clean, _ = atc_export.data_checks(atc_export.apply_mapping(raw, atc_export.guess_mapping(
+        ['Comment Id', 'Text', 'Date Written', 'Hidden'])))
+    assert clean.hidden.tolist() == [1] and clean.source_file.tolist() == ['b.csv']

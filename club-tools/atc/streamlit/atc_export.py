@@ -58,34 +58,105 @@ REF_SHARE = 0.5
 
 
 SOURCE_COL = 'Source file'  # the column a bundle of several exports gains: which file each row came from
-EXPORT_TYPES = ('.csv', '.xlsx', '.xls')
+EXPORT_TYPES = ('.csv', '.xlsx')  # not .xls: its reader (xlrd or calamine) is not in requirements.txt
+
+
+def _junk(path):
+    """A zip entry that is nobody's file: a folder, macOS's __MACOSX copies and ._ forks, Office's ~$ lock files."""
+    base = os.path.basename(path)
+    return not base or path.startswith('__MACOSX/') or base.startswith(('._', '~$'))
+
+
+def _unpack(files, depth=0):
+    """(exports, left_out) from [(name, bytes)]: every .zip opened, so a zip dropped beside loose files is read rather
+    than lost. depth counts from the bundle step 1 makes: an uploaded zip is 1 deep, a zip inside it 2, and both are
+    opened; anything deeper is left out. exports are the CSV and Excel files by base name; left_out names what was
+    not read (another type, an empty file, a zip nested deeper), for step 1 to say so."""
+    exports, left_out = [], []
+    for name, data in files:
+        base = os.path.basename(name)
+        if name.lower().endswith('.zip') and depth < 3:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                inner = [(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir() and not _junk(i.filename)]
+            e, lo = _unpack(inner, depth + 1)
+            exports, left_out = exports + e, left_out + lo
+        elif name.lower().endswith(EXPORT_TYPES) and len(data):
+            exports.append((base, data))
+        else:
+            left_out.append(f'{base} (empty)' if not len(data) else base)
+    return exports, left_out
+
+
+def _unique(files):
+    """Files in name order, a repeated name given ' (2)', ' (3)' before its extension: two FarOut files both called
+    export.csv are two files, where one zip entry name would have read the second twice and lost the first."""
+    out, seen = [], {}
+    for name, data in sorted(files):
+        seen[name] = seen.get(name, 0) + 1
+        stem, ext = os.path.splitext(name)
+        out.append((name if seen[name] == 1 else f'{stem} ({seen[name]}){ext}', data))
+    return out
 
 
 def bundle(files):
-    """Several exports [(name, bytes)] as one zip, in name order with fixed timestamps: the same files make the same
-    bytes whatever order they were dropped in, and the app caches on those bytes."""
+    """Several uploads [(name, bytes)] as one zip, stored, in name order with fixed timestamps: the same files make the
+    same bytes whatever order they were dropped in, and the app caches on those bytes. A zip among them goes in as it
+    is; read_bundle opens it."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
-        for name, data in sorted(files):
-            z.writestr(zipfile.ZipInfo(os.path.basename(name), date_time=(1980, 1, 1, 0, 0, 0)), data)
+    with zipfile.ZipFile(buf, 'w') as z:
+        for name, data in _unique((os.path.basename(n), d) for n, d in files):
+            z.writestr(zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0)), data)
     return buf.getvalue()
 
 
-def read_bundle(data):
-    """A zip of exports as one table: each file read as read_any reads it alone, SOURCE_COL naming it, the rows in
-    file-name order. Files whose headers differ give the union of their columns, blank where a file has none; each
-    file's own columns are kept in attrs['columns_by_file'] so bundle_summary can say which are missing.
-    Folders, macOS's __MACOSX copies and anything not CSV or Excel are left out."""
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names = sorted(n for n in z.namelist() if n.lower().endswith(EXPORT_TYPES) and not n.endswith('/')
-                       and not n.startswith('__MACOSX/') and not os.path.basename(n).startswith('._'))
-        if not names:
-            raise ValueError('the zip holds no CSV or Excel file')
-        frames = [read_any(io.BytesIO(z.read(n)), name=n) for n in names]
-    files = [os.path.basename(n) for n in names]
-    out = pd.concat([f.assign(**{SOURCE_COL: name}) for f, name in zip(frames, files)], ignore_index=True, sort=False)
-    out.attrs['columns_by_file'] = {name: [str(c) for c in f.columns] for f, name in zip(frames, files)}
+def _same_headers(frames):
+    """Each file's spelling of a FIELDS header renamed to the first file's spelling of it ('Comment ID' to
+    'Comment Id'): FIELDS counts both as exact, and left apart they would be two half-empty columns, one of which the
+    mapping cannot pick, so one file's comments would lose their IDs or their text."""
+    canon, out = {}, []
+    for f in frames:
+        ren = {}
+        for field, (_, names) in FIELDS.items():
+            have = [n for n in names if n in f.columns]
+            if have:
+                c = canon.setdefault(field, have[0])
+                if have[0] != c and c not in f.columns:
+                    ren[have[0]] = c
+        out.append(f.rename(columns=ren))
     return out
+
+
+def read_bundle(data):
+    """A zip of exports as one table: each file read as read_any reads it alone, then lined up (_same_headers) and
+    stacked in file-name order with SOURCE_COL naming each row's file. Files whose headers still differ give the
+    union of their columns, blank where a file has none. A zip holding one export is that export, no SOURCE_COL.
+    attrs: 'columns_by_file' (each file's columns, for bundle_summary) when there are several; 'left_out' (what
+    was not read) always."""
+    exports, left_out = _unpack([('bundle.zip', data)])
+    exports = _unique(exports)
+    if not exports:
+        raise ValueError('the zip holds no CSV or Excel (.xlsx) file' + (f'; left out: {", ".join(left_out)}'
+                                                                         if left_out else ''))
+    frames = []
+    for name, b in exports:
+        try:
+            frames.append(read_any(io.BytesIO(b), name=name))
+        except Exception as e:  # which of six files would not read is what the reviewer needs to know
+            raise ValueError(f'{name}: {e}') from e
+    frames = [f.rename(columns={SOURCE_COL: f'{SOURCE_COL} (in the file)'}) for f in _same_headers(frames)]
+    if len(frames) == 1:
+        out = frames[0]
+    else:
+        names = [n for n, _ in exports]
+        out = pd.concat([f.assign(**{SOURCE_COL: n}) for f, n in zip(frames, names)], ignore_index=True, sort=False)
+        out.attrs['columns_by_file'] = {n: [str(c) for c in f.columns] for f, n in zip(frames, names)}
+    out.attrs['left_out'] = left_out
+    return out
+
+
+def is_bundle(raw):
+    """Several files read as one (read_bundle): a single export never has this, whatever its own columns are."""
+    return SOURCE_COL in raw.columns and bool(raw.attrs.get('columns_by_file'))
 
 
 def bundle_summary(raw, mapping):
@@ -94,7 +165,8 @@ def bundle_summary(raw, mapping):
     col = {f: c for f, (c, _) in mapping.items() if c is not None}
     have = raw.attrs.get('columns_by_file', {})
     rows = []
-    for name, g in raw.groupby(SOURCE_COL, sort=False):
+    for name in have:  # every file, one with headers and no rows too (0 comments), which a groupby would leave out
+        g = raw[raw[SOURCE_COL].eq(name)]
         states = {parse_waypoint(w)[0] for w in g[col['waypoint']]} if 'waypoint' in col else set()
         miles = pd.to_numeric(g[col['mile']], errors='coerce').dropna() if 'mile' in col else pd.Series(dtype=float)
         when = _read_dates(g[col['date']])[0].dropna() if 'date' in col else pd.Series(dtype='datetime64[ns]')
@@ -197,9 +269,13 @@ def apply_mapping(raw, mapping):
     # an unmapped ID column is all blank: every row, or each row with a blank ID, gets its content's ID
     ids = [_id_text(v) for v in d.comment_id]
     blank = np.array([i is None for i in ids], dtype=bool)
-    if blank.any():
-        fill = iter(content_ids(d.waypoint[blank], d.text[blank]))
-        ids = [next(fill) if i is None else i for i in ids]
+    if blank.any():  # within each file of a bundle: the same comment in two files is one ID, and one copy is kept
+        files = raw[SOURCE_COL].astype(str).to_numpy() if is_bundle(raw) else np.full(len(d), '')
+        made = {}
+        for f in pd.unique(files[blank]):
+            m = blank & (files == f)
+            made.update(zip(np.flatnonzero(m), content_ids(d.waypoint[m], d.text[m])))
+        ids = [made.get(k, i) for k, i in enumerate(ids)]
     d['comment_id'] = pd.Series(ids, index=d.index, dtype='string')
     d['date'], d['date_unread'] = _read_dates(d.date)
     d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
@@ -211,7 +287,7 @@ def apply_mapping(raw, mapping):
     d['wtype'] = [p[1] for p in parsed]
     d['temporary_wp'] = np.array([p[3] for p in parsed], dtype=bool)  # bool even with no rows, so it can index
     d['row'] = np.arange(len(d))
-    if SOURCE_COL in raw.columns:  # a bundle of several files: each comment keeps the file it came from
+    if is_bundle(raw):  # several files read as one: each comment keeps the file it came from
         d['source_file'] = raw[SOURCE_COL].astype(str).to_numpy()
     return d.drop(columns='mile')
 
@@ -307,6 +383,10 @@ def normalize_miles(d):
         diff = (pair.n - pair.o).rolling(5, center=True, min_periods=1).median()
         rows = d.index[(yr == y) & d.mile_raw.notna()]
         known = d.loc[rows, 'waypoint'].map(new)
+        # np.interp holds the end shifts flat past the outermost waypoints seen in both years, so rows beyond them
+        # (a file of a bundle, or a stretch of a whole-trail export, with no comment of the reference year) move by
+        # the shift measured nearest them, however far away. @unvalidated: nobody has measured how far a shift
+        # holds along the trail; a cap on that distance, leaving rows past it on their own edition, would settle it.
         interp = d.loc[rows, 'mile_raw'] + np.interp(d.loc[rows, 'mile_raw'], pair.o.values, diff.values)
         d.loc[rows, 'mile'] = known.fillna(interp).round(2)
         report[y] = dict(waypoints_in_both=len(pair), median_shift=float((pair.n - pair.o).median()),
@@ -326,12 +406,15 @@ def data_checks(d):
                        detail=f'{n - int(empty.sum()):,} of {n:,} rows have text.', rows=d[empty]))
     # of each repeated comment ID, keep the copy with the latest date; rows with no date sort last, and
     # a tie keeps the copy that comes first in the file (stable sort)
-    newest_first = d.sort_values('date', ascending=False, na_position='last', kind='stable')
+    # on a date tie a hidden copy wins: the same comment in two files carries one date, and ATC hiding it between
+    # the two exports is newer news than the copy that still shows it
+    newest_first = d.sort_values(['date', 'hidden'], ascending=False, na_position='last', kind='stable')
     drop = newest_first.index[newest_first.comment_id.notna() & newest_first.duplicated('comment_id', keep='first')]
     dup = pd.Series(d.index.isin(drop), index=d.index)
     checks.append(dict(name=f'{int(dup.sum()):,} duplicate comment IDs', level='WARNING' if dup.any() else 'PASS',
                        detail='The same comment ID appears more than once; the copy with the most recent date is kept '
-                              '(the first in the file when dates tie or are missing). These rows are the copies dropped.',
+                              '(on a tie a hidden copy, then the first by file and row). These rows are the copies '
+                              'dropped.',
                        rows=d[dup]))
     nomile = d.mile_raw.isna()
     by_type = d[nomile].wtype.value_counts().head(4)

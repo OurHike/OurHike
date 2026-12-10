@@ -10,6 +10,7 @@ Skipped where Streamlit is not installed. CI installs requirements-dev.txt, whic
 import datetime as dt
 import io
 import json
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -272,7 +273,7 @@ def test_a_second_upload_with_the_same_name_replaces_the_first(world):
     at.file_uploader[0].set_value(('same.csv', first, 'text/csv')).run()
     assert at.session_state['file'] == (first, 'same.csv')
     at.selectbox(key='map_mile_same.csv').set_value('(none)').run()
-    at.session_state['packed'] = ('same.csv', 999, 0)  # a hide list downloaded for the first file
+    at.session_state['packed'] = {('same.csv', 0): (999, '')}  # a hide list downloaded for the first file
     at.file_uploader[0].set_value(('same.csv', second, 'text/csv')).run()
     assert not at.exception, at.exception
     assert at.session_state['file'] == (second, 'same.csv')
@@ -328,7 +329,7 @@ def test_a_sheet_answer_that_is_not_a_table_keeps_the_loaded_export(world, monke
 
 def test_a_second_sheet_does_not_inherit_the_first_sheet_s_hide_list(world, monkeypatch):
     """Every sheet is named 'google-sheet.csv', so step 3 called a new sheet's hide list downloaded."""
-    at = app(1, (FILE[0], 'google-sheet.csv'), packed=('google-sheet.csv', 999, 0)).run()
+    at = app(1, (FILE[0], 'google-sheet.csv'), packed={('google-sheet.csv', 0): (999, '')}).run()
     load_sheet(at, monkeypatch, as_csv(export_frame().iloc[:12]))
     assert not at.exception, at.exception
     assert at.session_state['packed'] is None
@@ -359,7 +360,7 @@ def test_a_labels_file_step_4_cannot_read_is_reported_not_raised(world):
 def test_an_uploaded_labels_file_is_saved_and_retires_the_downloaded_hide_list(world):
     """save_labels also writes this session's corrections, and the new labels change step 3's hide
     list, but step 4 left 'Save N corrections' showing and step 3 saying the old hide list was done."""
-    at = app(4, FILE, saved=False, packed=('invented.csv', 15, 0)).run()
+    at = app(4, FILE, saved=False, packed={('invented.csv', 0): (15, '')}).run()
     labels_uploader(at).set_value(('labels.csv', b'comment_id,label\nc001,0\nc002,0\n', 'text/csv')).run()
     assert not at.exception, at.exception
     assert any(s.value.startswith('Added 2 labels') for s in at.success)
@@ -847,7 +848,7 @@ def test_the_hide_list_is_the_checked_comments_the_filter_box_lets_through(world
     assert set(narrowed) == set(whole) - {'c004'}  # the ticked water comment has no confidence, so High leaves it out
     assert pack_line(at) == ('#### 🧹 14 comments to pack out',
                              '15 flagged − 1 you unticked + 0 you added · your filters leave out 1 more')
-    assert made['Download hide list'][1].endswith('_High.csv')  # the file says which filter made it
+    assert made['Download hide list'][1].endswith('_conf-High.csv')  # the file says which filter made it
 
 
 def test_a_filter_that_leaves_every_checked_comment_in_says_so(world, monkeypatch):
@@ -946,7 +947,7 @@ def test_the_file_filter_narrows_the_hide_list_and_each_row_says_its_file(world,
     assert not at.exception, at.exception
     south = pd.read_csv(io.BytesIO(made['Download hide list'][0]()), dtype=str)
     assert len(south) and set(south.source_file) == {'south.csv'} and set(south.comment_id) < whole
-    assert made['Download hide list'][1].endswith('_south.csv')
+    assert made['Download hide list'][1].endswith('_file-south-csv.csv')
     assert 'c001' not in set(south.comment_id)  # its kept copy is north.csv's
 
 
@@ -993,3 +994,54 @@ def test_a_mile_range_nobody_narrowed_follows_the_trail_s_end_when_it_moves(worl
     assert now.max > first.max and now.value == (now.min, now.max)
     assert not any('your filters' in c.value for c in at.caption)
     assert made['Download hide list'][1] == f'hide_list_{dt.date.today()}.csv'
+
+
+def test_a_zip_dropped_beside_a_file_is_read_too_and_what_is_left_out_is_named(world):
+    """The review of #2095: a zip dropped with a loose CSV went into the bundle as one more member, which the reader
+    skipped without a word, so every comment in it was lost."""
+    south, north = two_files()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('farout/north.csv', north[1])
+        z.writestr('farout/notes.txt', b'not an export')
+    at = upload(app(1).run(), [south, ('batch.zip', buf.getvalue(), 'application/zip')])
+    assert not at.exception, at.exception
+    per_file = at.dataframe[0].value
+    assert sorted(per_file.index) == ['north.csv', 'south.csv'] and per_file.Comments.sum() == 30
+    assert any('notes.txt' in w.value for w in at.warning)
+
+
+def test_two_files_with_one_name_are_two_files(world):
+    """The review of #2095: two uploads both called export.csv went into one zip entry name, and the reader read the
+    second twice and lost the first."""
+    south, north = two_files()
+    at = upload(app(1).run(), [('export.csv', south[1], 'text/csv'), ('export.csv', north[1], 'text/csv')])
+    assert not at.exception, at.exception
+    per_file = at.dataframe[0].value
+    assert list(per_file.index) == ['export (2).csv', 'export.csv'] and per_file.Comments.sum() == 30
+
+
+def test_each_downloaded_list_stays_downloaded_while_going_file_by_file(world, monkeypatch):
+    """With a File filter a reviewer downloads one file's list, then the next: the first stays done when they come
+    back to it, and the banner says which list it was."""
+    made = downloads_spy(monkeypatch)
+    at = upload(app(1).run(), two_files())
+    visit(at, 3)
+    for f in ('south.csv', 'north.csv'):
+        at.multiselect(key='f_source_file').set_value([f]).run()
+        next(b for b in at.get('download_button') if b.label == 'Download hide list').click().run()
+        assert not at.exception, at.exception
+    made.clear()
+    at.multiselect(key='f_source_file').set_value(['south.csv']).run()
+    assert 'Download it again' in made
+    assert any(s.value.startswith('Hide list downloaded:') and '(file-south-csv)' in s.value for s in at.success)
+
+
+def test_the_file_name_tag_is_the_same_whichever_order_the_picks_were_made_in(world, monkeypatch):
+    made = downloads_spy(monkeypatch)
+    at = upload(app(1).run(), two_files())
+    visit(at, 3)
+    at.multiselect(key='f_source_file').set_value(['south.csv', 'north.csv']).run()
+    first = made['Download hide list'][1]
+    at.multiselect(key='f_source_file').set_value(['north.csv', 'south.csv']).run()
+    assert made['Download hide list'][1] == first and first.endswith('_file-north-csv-south-csv.csv')

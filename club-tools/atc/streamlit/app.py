@@ -692,19 +692,22 @@ def step3():
         ss.packed = (ss.file[1], n, which)
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
-    # "downloaded" means this very list was: a filter changed since then makes another list, which is offered again
-    which = hash(tuple(hide.comment_id.astype(str)))
+    # "downloaded" means this very file was: a filter changed since then, or the rules arriving and filling in its
+    # camping rule, makes another file, which is offered again
+    hide_cols = ['comment_id', 'waypoint', 'mile', 'category', 'text', 'why', 'camping_rule', 'land_unit'] + by_file
+    which = int(pd.util.hash_pandas_object(hide[hide_cols], index=False).sum()) if len(hide) else 0
     p = ss.get('packed')
     done = p is not None and p[0] == ss.file[1] and tuple(p[2:3]) == (which,)
     n_c = len(corrections)
     y.button('Corrections saved' if ss.saved and n_c else f'Save {n_c} correction{"" if n_c == 1 else "s"}',
              icon='💾', on_click=save, width='content', disabled=ss.saved)
+    # an empty list is not offered: with a narrow filter it is easy to reach, and downloading it would read as done
     z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
                       args=(len(hide), which),
-                      data=lambda hide=hide: hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
-                                                   'camping_rule', 'land_unit'] + by_file].to_csv(index=False).encode(),
-                      type='secondary' if done else 'primary', width='content',
-                      file_name=f'hide_list_{dt.date.today()}{"_filtered" if filtered else ""}.csv')
+                      data=lambda hide=hide: hide[hide_cols].to_csv(index=False).encode(),
+                      type='secondary' if done or not len(hide) else 'primary', width='content', disabled=not len(hide),
+                      help=None if len(hide) else 'No comment is checked within your filters.',
+                      file_name=f'hide_list_{dt.date.today()}{"_" + filter_tag() if filtered else ""}.csv')
 
     if done:
         st.success(f'🧹 Hide list downloaded: {ss.packed[1]:,} comments, and your corrections are saved. Next, see '
@@ -749,6 +752,22 @@ def all_clubs():
     trail = (ss.get('data_status') or {}).get('ourhike')
     f = os.path.join(trail.path, 'club_sections.json') if trail and trail.usable else None
     return club_list(str(trail.path), os.path.getmtime(f)) if f and os.path.exists(f) else {}
+
+
+def filter_tag():
+    """The filters set, short enough for a file name: hide_list_<date>_NY.csv, not one more hide_list_<date>_filtered
+    that the browser saves as (1) and (2). The values picked in the filter box, then any narrowed mile or date range;
+    'filtered' when nothing printable is left."""
+    parts = []
+    for _, k in FILTERS:
+        parts += [os.path.splitext(str(v))[0] if k == 'source_file' else str(v) for v in ss.get(f'f_{k}') or []]
+    whole = ss.get('filter_full_ranges') or {}
+    for key, fmt in ((f'f_miles_{ss.file[1]}', 'mi{:g}-{:g}'), (f'f_dates_{ss.file[1]}', '{:%Y%m%d}-{:%Y%m%d}')):
+        v = ss.get(key)
+        if v is not None and key in whole and len(v) == 2 and tuple(v) != tuple(whole[key]):
+            parts.append(fmt.format(*v))
+    tag = '_'.join(t for t in (re.sub(r'[^A-Za-z0-9]+', '-', p).strip('-') for p in parts) if t)
+    return tag[:60].rstrip('-_') or 'filtered'
 
 
 def as_option(col):
@@ -801,10 +820,16 @@ def draw_filters(d):
     m_lo, m_hi = 0.0, float(np.ceil(10 * max(trail_end_mile(), miles.max() if len(miles) else 0.0)) / 10)
     span = (m_lo, m_hi)
     kept = ss.get(f'f_miles_{ss.file[1]}')
+    was_whole = (ss.get('filter_full_ranges') or {}).get(f'f_miles_{ss.file[1]}')  # last run's full range
     if kept is not None and not m_lo <= kept[0] <= kept[1] <= m_hi:
         # a range kept from an earlier visit that the trail's end no longer reaches (it moves when ATC's land
         # managers arrive, trail_end_mile): Streamlit raises on a value past a slider's max, so it goes back to whole
         del ss[f'f_miles_{ss.file[1]}']
+    elif kept is not None and was_whole is not None and tuple(kept) == tuple(was_whole) != (m_lo, m_hi):
+        # a range nobody narrowed stays the whole trail when the trail's end moves: kept as it was, it would become a
+        # filter by itself, and the hide list (#2094) would quietly lose the comments past the old end and those
+        # with no trail mile
+        ss[f'f_miles_{ss.file[1]}'] = (m_lo, m_hi)
     if m_hi > m_lo:
         # the full range is the default only for a first draw: a range already in session state (Clear filters,
         # or a filter kept across steps) is the value, and passing both makes Streamlit log a warning

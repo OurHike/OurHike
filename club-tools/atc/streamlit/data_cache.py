@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 import urllib.error
@@ -384,8 +385,27 @@ def start(keys=ORDER):
 
 def _run(keys):
     for key in keys:
-        if key not in _done:
-            ensure(key, progress=lambda s, k=key: _live.__setitem__(k, s))
+        if key in _done:
+            continue
+        phases, t0 = [], time.perf_counter()
+
+        def progress(s, k=key, phases=phases):
+            _live[k] = s
+            step = (s.detail or s.word).split(' · ')[0] if s.word == 'Downloading' else s.word
+            if not phases or phases[-1][0] != step:
+                phases.append((step, time.perf_counter()))
+
+        _report(NAMES.get(key, key), ensure(key, progress=progress), phases, t0)
+
+
+def _report(name, status, phases, t0):
+    """One line per source in the window the app was started from, with how long each part took, so a slow first
+    start on somebody's own connection says which download was slow. The owner's took several minutes (2026-12-10)
+    where this folder's sandbox took 13.4 s from an empty cache, so the difference is the link or the machine."""
+    end = time.perf_counter()
+    parts = [f'{step} {b - a:.1f} s' for (step, a), (_, b) in zip(phases, [*phases[1:], (None, end)])]
+    print(f'[downloads] {name}: {status.word} in {end - t0:.1f} s' + (f" ({' · '.join(parts)})" if parts else ''),
+          file=sys.stderr, flush=True)
 
 
 def current(key: str) -> Status:

@@ -10,8 +10,7 @@ import json
 
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import LineString, Point, box, shape
-from shapely.ops import transform
+from shapely.geometry import LineString, box
 
 TO_M = Transformer.from_crs(4326, 5070, always_xy=True).transform  # equal-area metres
 TO_LL = Transformer.from_crs(5070, 4326, always_xy=True).transform
@@ -38,12 +37,16 @@ class Route:
     the largest gap left between chains is 0.45 mi at OurHike mile 1404.0, which a straight line bridges.
     """
 
+    PART = 256  # vertices per piece of locate()'s index; any size a few hundred long gives the same answers
+
     def __init__(self, xy_m, miles):
         self.miles = np.asarray(miles, float)
-        self.line = LineString(xy_m)
-        seg = np.hypot(*np.diff(np.asarray(xy_m), axis=0).T)
+        self.xy = np.asarray(xy_m, float)[:, :2]
+        self.line = LineString(self.xy)
+        seg = np.hypot(*np.diff(self.xy, axis=0).T)
         self.cum = np.concatenate([[0.0], np.cumsum(seg)])
         self.lo, self.hi = float(self.miles[0]), float(self.miles[-1])
+        self._parts = None
 
     @classmethod
     def from_ourhike(cls, folder=OURHIKE, bbox=None):
@@ -55,11 +58,15 @@ class Route:
             fid = f['properties']['id']
             if f['properties'].get('source') != 'centerline' or fid not in axis:
                 continue
-            g = shape(f['geometry'])
-            if not g.intersects(bbox):
+            ll = np.asarray(f['geometry']['coordinates'], float)[:, :2]  # every centerline chain is a LineString
+            # a chain wholly inside the box needs no shapely line built to test it; that and transforming the arrays
+            # directly, rather than through shapely.ops.transform, took this read from 0.56 s to about 0.2 s
+            # (whole trail, measured 2026-12-10)
+            inside = bbox.contains(box(*ll.min(axis=0), *ll.max(axis=0)))
+            if not inside and not LineString(ll).intersects(bbox):
                 continue
             mi = np.asarray(axis[fid], float)
-            xy = np.asarray(transform(TO_M, g).coords)[:, :2]
+            xy = np.column_stack(TO_M(ll[:, 0], ll[:, 1]))
             if len(mi) != len(xy):
                 raise ValueError(f'{fid}: {len(xy)} vertices but {len(mi)} miles in trail_miles.json')
             if mi[0] > mi[-1]:
@@ -81,10 +88,33 @@ class Route:
     def _d(self, miles):
         return np.interp(np.asarray(miles, float), self.miles, self.cum)
 
+    def locate(self, x, y):
+        """For points in EPSG:5070 metres: the distance along the route (m) of the nearest point on it, and how far
+        off the route each point is (m).
+
+        The answer shapely.line_locate_point gives on the whole line, without its cost: that walks all 215,182
+        vertices for every point, 8 ms each, so re-anchoring the rules' 192 span ends took 1.58 s of the first
+        step-3 render (measured 2026-12-10). Here the line is cut into pieces of PART vertices held in an STRtree;
+        each point finds its nearest piece and is located on that piece alone. Where a point is exactly as near two
+        places on the trail, the two methods can pick different ones."""
+        import shapely
+        from shapely import STRtree
+        if self._parts is None:
+            starts = np.arange(0, len(self.xy) - 1, self.PART)
+            parts = np.array([LineString(self.xy[a:a + self.PART + 1]) for a in starts], dtype=object)
+            self._parts = (parts, starts, STRtree(parts))
+        parts, starts, tree = self._parts
+        pts = shapely.points(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float)))
+        which = np.empty(len(pts), int)
+        i, j = tree.query_nearest(pts, all_matches=False)
+        which[i] = j
+        along = self.cum[starts[which]] + shapely.line_locate_point(parts[which], pts)
+        return along, shapely.distance(parts[which], pts)
+
     def mile_of(self, lon, lat):
         """OurHike mile of the nearest point on the route, and the distance to it in metres."""
-        p = Point(TO_M(lon, lat))
-        return float(np.interp(self.line.project(p), self.cum, self.miles)), self.line.distance(p)
+        d, off = self.locate(*TO_M(lon, lat))
+        return float(np.interp(d[0], self.cum, self.miles)), float(off[0])
 
     def points_m(self, miles):
         """Shapely points (EPSG:5070) on the route at OurHike miles.
@@ -95,8 +125,7 @@ class Route:
         segment, so the points are the same."""
         import shapely
         d = np.atleast_1d(np.asarray(self._d(miles), float))
-        xy = np.asarray(self.line.coords)[:, :2]
-        return shapely.points(np.interp(d, self.cum, xy[:, 0]), np.interp(d, self.cum, xy[:, 1]))
+        return shapely.points(np.interp(d, self.cum, self.xy[:, 0]), np.interp(d, self.cum, self.xy[:, 1]))
 
     def points(self, miles):
         """lon, lat arrays on the route at OurHike miles."""
@@ -106,10 +135,25 @@ class Route:
         return np.asarray(lon), np.asarray(lat)
 
     def substring_ll(self, a, b, step_m=60):
-        """The route between two OurHike miles as a list of [lon, lat], simplified for drawing."""
-        from shapely.ops import substring
-        seg = substring(self.line, float(self._d(a)), float(self._d(b))).simplify(step_m / 4)
-        return [list(TO_LL(x, y)) for x, y in seg.coords]
+        """The route between two OurHike miles as a list of [lon, lat], simplified for drawing.
+
+        Cut from the vertex array by cumulative distance rather than with shapely.ops.substring, which walks the
+        whole line in Python: 45 ms a cut whatever its length, and the map makes one per rule stretch (19 stretches
+        took 0.90 s, measured 2026-12-10). The ends are interpolated the same way, so the line is the same."""
+        da, db = float(self._d(a)), float(self._d(b))
+        lo, hi = min(da, db), max(da, db)
+        if lo == hi:  # a point, as shapely.ops.substring gives
+            lon, lat = TO_LL(np.interp(lo, self.cum, self.xy[:, 0]), np.interp(lo, self.cum, self.xy[:, 1]))
+            return [[float(lon), float(lat)]]
+        i, j = np.searchsorted(self.cum, lo, side='right'), np.searchsorted(self.cum, hi, side='left')
+        ends = np.column_stack([np.interp([lo, hi], self.cum, self.xy[:, 0]), np.interp([lo, hi], self.cum, self.xy[:, 1])])
+        xy = np.vstack([ends[:1], self.xy[i:j], ends[1:]])
+        if db < da:
+            xy = xy[::-1]
+        seg = LineString(xy).simplify(step_m / 4)
+        x, y = np.asarray(seg.coords).T
+        lon, lat = TO_LL(x, y)
+        return np.column_stack([lon, lat]).tolist()
 
 
 def load_route(folder=OURHIKE):

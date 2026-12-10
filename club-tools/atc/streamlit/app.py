@@ -7,12 +7,15 @@ list, the downloads in cache/) is kept in this folder's gitignored folders (.git
 third-party basemap unless the reviewer turns one on, so viewing a cluster does not ask a tile server for
 that area.
 """
+import contextlib
 import datetime as dt
 import html
 import io
+import json
 import os
 import re
-import json
+import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -94,13 +97,19 @@ def rules_key():
             os.path.getmtime(atc_rules.RULESET), str(trail.path), os.path.getmtime(trails_file))
 
 
+@st.cache_resource(show_spinner=False)
+def trail_route(trail_dir, trail_mtime):
+    """OurHike's whole trail line (geo.Route), read once per download and shared by placed_rules and trail_rules;
+    reading it takes about 0.5 s (measured 2026-12-10), and each used to read its own."""
+    from shapely.geometry import box
+    return geo.Route.from_ourhike(trail_dir, bbox=box(-180, -90, 180, 90))
+
+
 @st.cache_resource(show_spinner='Placing ATC\'s camping rules on the whole trail…')
 def trail_rules(key):
     """ATC's rules, ATC's land managers and OurHike's clubs on every tenth of a mile (app_support.TrailRules)."""
-    from shapely.geometry import box
     placed, entries, _page, _states, _check = placed_rules(*key)
-    route = geo.Route.from_ourhike(key[5], bbox=box(-180, -90, 180, 90))
-    return A.TrailRules(json.load(open(key[0])), placed, entries, route, A.ourhike_clubs(key[5]))
+    return A.TrailRules(json.load(open(key[0])), placed, entries, trail_route(key[5], key[6]), A.ourhike_clubs(key[5]))
 
 
 RULE_COLS = ['rule', 'land_unit', 'land_manager', 'club', 'rule_source', 'stretch_id', 'camping_rule']
@@ -125,6 +134,22 @@ def csi_for(data, name, mapping_items, key):
 
 ss = st.session_state
 ss.setdefault('step', 1)
+
+TIMING = bool(os.environ.get('SCREENER_TIMING'))  # SCREENER_TIMING=1: each rerun's time, by section, on stderr
+_T0, _SECTIONS = time.perf_counter(), []
+
+
+@contextlib.contextmanager
+def timed(name):
+    """Times a section of this rerun when SCREENER_TIMING is set; costs nothing otherwise."""
+    if not TIMING:
+        yield
+        return
+    t = time.perf_counter()
+    try:
+        yield
+    finally:
+        _SECTIONS.append(f'{name} {time.perf_counter() - t:.2f}')
 ss.setdefault('labels', A.load_saved_labels())
 ss.setdefault('session_ids', [])
 ss.setdefault('saved', True)
@@ -375,7 +400,7 @@ def step2():
             a.caption(ch['detail'])
             rows = ch.get('rows')
             if ch['level'] != 'PASS' and rows is not None and len(rows):
-                b.download_button('Download rows', rows.to_csv(index=False).encode(), key=f'dl_check_{i}',
+                b.download_button('Download rows', lambda rows=rows: rows.to_csv(index=False).encode(), key=f'dl_check_{i}',
                                   file_name=f'check_{re.sub(r"[^a-z0-9]+", "_", ch["name"].lower())}.csv')
     with st.container(key='bar'):
         t, a, b = st.columns([3, 1.3, 1.6], vertical_alignment='center')
@@ -401,15 +426,19 @@ def review_table():
 
 def step3():
     need_file()
-    c, checks, _ = run_pipeline(*ss.file, mapping_items())
-    c = c.join(csi_for(*ss.file, mapping_items(), csi_key()))
+    with timed('pipeline'):
+        c, checks, _ = run_pipeline(*ss.file, mapping_items())
+    with timed('csi'):
+        c = c.join(csi_for(*ss.file, mapping_items(), csi_key()))
     key = rules_key()
     if key is None and not data_cache.finished(list(DATA_SOURCES)):
         st.info("ATC's land managers and camping rules are still downloading (see DATA in the sidebar). The camping "
                 'rule, land manager and CSI columns fill in when they arrive.')
     if key is not None:  # until ATC's land managers and rules are loaded, the comments keep the old NJ-MA table's
-        c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(rules_for(*ss.file, mapping_items(), key))
-    d = decisions(c)
+        with timed('rules'):
+            c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(rules_for(*ss.file, mapping_items(), key))
+    with timed('decisions'):
+        d = decisions(c)
     vis = d[d.hidden.eq(0)]
     counts = d.tab.value_counts()
     corrections = d[d.comment_id.isin(ss.session_ids) & d.stealth.ne(d.rule_says)]
@@ -430,8 +459,9 @@ def step3():
     m[3].caption('Not saved yet' if not ss.saved else 'Saved')
 
     # filters narrow the tabs, the table and the map; the metrics above and the hide list below stay whole
-    keep, filtered = draw_filters(d)
-    shown = keep(d)
+    with timed('filters'):
+        keep, filtered = draw_filters(d)
+        shown = keep(d)
     fcounts = shown.tab.value_counts()
 
     st.segmented_control('Tab', TABS, key='tab', label_visibility='collapsed',
@@ -458,11 +488,13 @@ def step3():
                f'(mile {a_}–{b_}) from the map.')
         y.button('Show all', on_click=lambda: ss.update(focus=None))
 
-    if (ss.view or 'Table') == 'Map':
-        draw_map(rows, shown, tab)
-    else:
-        draw_table(rows, tab, search, n_tab, filtered or bool(search) or bool(ss.focus))
+    with timed('view'):
+        if (ss.view or 'Table') == 'Map':
+            draw_map(rows, shown, tab)
+        else:
+            draw_table(rows, tab, search, n_tab, filtered or bool(search) or bool(ss.focus))
 
+    _bar_t = time.perf_counter()
     unticked = int((vis.rule_says & ~vis.stealth).sum())
     added = int((~vis.rule_says & vis.stealth).sum())
     hide = vis[vis.stealth]
@@ -475,7 +507,9 @@ def step3():
     cols_out = ['comment_id', 'waypoint', 'mile', 'est_mile', 'category', 'date', 'score', 'text', 'group',
                 'classification', 'why', 'confidence', 'matched_terms', 'camping_rule', 'land_unit', 'land_manager',
                 'club', 'rule_says', 'stealth', 'hidden']
-    x.download_button('Download all results', data=d[cols_out].to_csv(index=False).encode(), width='content',
+    # each download's CSV is written when its button is clicked (a callable `data`), not on every rerun: encoding
+    # them took 0.07 s of each 0.13-0.18 s step-3 rerun (measured 2026-12-10)
+    x.download_button('Download all results', data=lambda d=d: d[cols_out].to_csv(index=False).encode(), width='content',
                       file_name=f'stealth_results_{dt.date.today()}.csv', icon='📦')
 
     def save():
@@ -496,8 +530,8 @@ def step3():
              icon='💾', on_click=save, width='content', disabled=ss.saved)
     z.download_button('Download hide list' if not done else 'Download it again', icon='🧹', on_click=packed_out,
                       args=(len(hide),),
-                      data=hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
-                                 'camping_rule', 'land_unit']].to_csv(index=False).encode(),
+                      data=lambda hide=hide: hide[['comment_id', 'waypoint', 'mile', 'category', 'text', 'why',
+                                                   'camping_rule', 'land_unit']].to_csv(index=False).encode(),
                       type='secondary' if done else 'primary', width='content',
                       file_name=f'hide_list_{dt.date.today()}.csv')
 
@@ -511,6 +545,8 @@ def step3():
     nav.button('Back to data checks', on_click=go, args=(2,), width='content')
     nav.button('Next: improve the classifier', icon='🪓', on_click=go, args=(4,), width='content',
                type='primary' if done else 'secondary')
+    if TIMING:
+        _SECTIONS.append(f'bar+downloads {time.perf_counter() - _bar_t:.2f}')
 
 
 FILTERS = [('Confidence', 'confidence'), ('State', 'state'), ('Camping rule', 'camping_rule'), ('Club', 'club'),
@@ -830,21 +866,40 @@ def map_range(rows, ref, pad=3.0):
     return float(np.min(oh)) - pad, float(np.max(oh)) + pad
 
 
+@st.cache_resource(show_spinner=False)
+def state_shapes(f, mtime):
+    """[(feature, outline, outline buffered 0.05°)] for the Census states, read and buffered once per download:
+    buffering the 14 outlines on every map draw took 0.38 s (measured 2026-12-10)."""
+    import shapely
+    from shapely.geometry import shape
+    fc = json.load(open(f)) if f else reference().states
+    out = []
+    for x in fc['features']:
+        g = shape(x['geometry'])
+        near = g.buffer(0.05)
+        shapely.prepare(near)
+        out.append((x, g, near))
+    return out
+
+
 def map_states(path):
     """The Census state outlines (saved with ATC's land managers) that the drawn trail touches, and a label for each."""
-    from shapely.geometry import LineString, shape
+    from shapely.geometry import LineString
     lands = (ss.get('data_status') or {}).get('atlands')
     f = os.path.join(lands.path, 'states.geojson') if lands and lands.usable else None
-    fc = json.load(open(f)) if f and os.path.exists(f) else reference().states
+    f = f if f and os.path.exists(f) else None
     line = LineString(path)
-    keep = [x for x in fc['features'] if shape(x['geometry']).buffer(0.05).intersects(line)]
+    keep = [(x, g) for x, g, near in state_shapes(f, os.path.getmtime(f) if f else 0) if near.intersects(line)]
     labels = []
-    for x in keep:
-        g = shape(x['geometry'])
-        part = g.intersection(line.buffer(0.3))  # label each state where the trail runs through it
+    # the band is buffered around a simplified line: buffering every drawn vertex took 0.22 s for 240 miles and
+    # 2.76 s for the whole trail; simplified, 0.007 s and 0.053 s, and the labels move 0.024° at most
+    # (measured 2026-12-10), a few pixels at the zoom that shows that much trail
+    around = line.simplify(0.01).buffer(0.3)
+    for x, g in keep:
+        part = g.intersection(around)  # label each state where the trail runs through it
         p = (part if not part.is_empty else g).representative_point()
         labels.append({'t': x['properties']['STUSAB'], 'p': [p.x, p.y]})
-    return {'type': 'FeatureCollection', 'features': keep}, labels
+    return {'type': 'FeatureCollection', 'features': [x for x, _ in keep]}, labels
 
 
 def map_view(path):
@@ -960,7 +1015,7 @@ def step4():
                 f'- **{classifier.RULESET}** (Dec 10, 2026): adapted to the ATC export. On the 77 rows ATC already hid: '
                 '100% precision, 92% recall. Claude read all 211 flagged comments: about 96% are stealth sites '
                 '(`out/evaluation.md`).')
-    b.download_button('Download labels', data=ss.labels.to_csv(index=False).encode(), width='stretch',
+    b.download_button('Download labels', data=lambda labels=ss.labels: labels.to_csv(index=False).encode(), width='stretch',
                       file_name=f'stealth_labels_{dt.date.today()}.csv', icon='🏷️', type='primary')
     up = st.file_uploader('Upload saved labels', type=['csv'],
                          help='A labels CSV from this app, or any CSV with a comment ID (or text) column and a 0/1 label.')
@@ -999,10 +1054,9 @@ def placed_rules(grid_file, grid_mtime, page_file, page_mtime, ruleset_mtime, tr
 
     trail_dir is OurHike's download: its trail line re-places each anchored span end on this year's miles
     (atc_rules.resolve), and its elevation_profile.json places "No camping above treeline"."""
-    from shapely.geometry import box
     grid = json.load(open(grid_file))
     page = atc_rules.parse_page(open(page_file, encoding='utf-8').read()) if page_file else None
-    route = geo.Route.from_ourhike(trail_dir, bbox=box(-180, -90, 180, 90))
+    route = trail_route(trail_dir, trail_mtime)
     entries, check = atc_rules.resolve(atc_rules.load_ruleset(), route)
     miles = [g['mile'] for g in grid]
     prof = os.path.join(trail_dir, 'elevation_profile.json')
@@ -1108,7 +1162,7 @@ def page_rules():
                          'stretches': ' ; '.join(f'{a:.1f}-{b:.1f}' for a, b in r['sections']),
                          'where_it_applies': r['where'], 'rule': atc_rules.LABEL[r['rule']], 'atc_words': r['words'],
                          'atc_reworded_since_placed': r['changed']} for r in rows])
-    c2.download_button('⬇ Download as CSV', out.to_csv(index=False).encode(), 'atc_camping_rules.csv', 'text/csv',
+    c2.download_button('⬇ Download as CSV', lambda out=out: out.to_csv(index=False).encode(), 'atc_camping_rules.csv', 'text/csv',
                        width='stretch')
 
     picked = ss.get('rule_pick')
@@ -1134,4 +1188,8 @@ def page_rules():
                    '; '.join(f"{m['table']}: {m['area']}" for m in placed.missing))
 
 
-{1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules}[ss.step]()
+with timed(f'page{ss.step}'):
+    {1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules}[ss.step]()
+if TIMING:
+    print(f'[timing] step {ss.step} view {ss.get("view")} total {time.perf_counter() - _T0:.2f} s | '
+          + ' | '.join(_SECTIONS), file=sys.stderr, flush=True)

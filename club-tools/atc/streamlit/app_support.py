@@ -122,11 +122,12 @@ class TrailRules:
         return i, ok
 
     def club_at(self, miles):
-        out = []
-        for m in np.asarray(miles, float):
-            hit = next((acr for a, b, acr, _ in self.clubs if not np.isnan(m) and a <= m < b), None)
-            out.append(hit)
-        return out
+        """The club whose section holds each mile (the first listed, where two overlap), None where none does."""
+        m = np.asarray(miles, float)
+        out = np.full(len(m), None, dtype=object)
+        for a, b, acr, _ in reversed(self.clubs):  # reversed, so the first listed is written last and wins
+            out[(m >= a) & (m < b)] = acr  # NaN compares False either way, so a missing mile gets no club
+        return out.tolist()
 
     def at(self, miles):
         """Rule, land manager, ATC area and club at OurHike miles (NaN or off the trail's ends gives blanks).

@@ -76,13 +76,12 @@ def fetch(progress=None):
 
 def place(route, rows):
     """The sites as a table sorted by OurHike trail mile: each takes the mile of the nearest point on the trail."""
-    import shapely
 
     import geo
     s = pd.DataFrame(rows)
     s = s[s.Longitude.notna() & s.Latitude.notna()].copy()
     x, y = geo.TO_M(s.Longitude.to_numpy(float), s.Latitude.to_numpy(float))
-    d = shapely.line_locate_point(route.line, shapely.points(x, y))
+    d, _ = route.locate(x, y)
     s['trail_mile'] = np.interp(d, route.cum, route.miles)
     s['score'] = pd.to_numeric(s.CSI_Score, errors='coerce')
     s['name'] = s.Location.fillna('').str.strip().replace('', 'Unnamed site')
@@ -161,6 +160,9 @@ def near(trail_miles, sites, window=WINDOW_MI, other_miles=None):
     m = np.asarray(trail_miles, float)
     alt = np.full(len(m), np.nan) if other_miles is None else np.asarray(other_miles, float)
     sm = sites.trail_mile.to_numpy(float)
+    # plain arrays, not sites.<col>.iloc per match: the pandas lookups were 0.43 s of a 1.1 s call on the sample
+    # export (measured 2026-12-10)
+    score, name, kind = sites.score.to_numpy(float), sites.name.tolist(), sites.kind.tolist()
     rows = []
     for v, w in zip(m, alt):
         row = {'csi_n': 0, 'csi_name': None, 'csi_kind': None, 'csi_score': np.nan, 'csi_dist_mi': np.nan,
@@ -180,9 +182,9 @@ def near(trail_miles, sites, window=WINDOW_MI, other_miles=None):
             row['csi_far_mi'] = far if np.isnan(row['csi_far_mi']) else min(row['csi_far_mi'], far)
         if idx:
             a = min(idx, key=best.get)
-            low = float(sites.score.iloc[sorted(idx)].min())
-            row.update(csi_n=len(idx), csi_name=sites.name.iloc[a], csi_kind=sites.kind.iloc[a],
-                       csi_score=float(sites.score.iloc[a]), csi_dist_mi=float(best[a]), csi_low=low,
-                       csi_band=band(low))
+            s = score[sorted(idx)]
+            low = float(np.nanmin(s)) if (~np.isnan(s)).any() else np.nan  # pandas' min: NaN scores skipped
+            row.update(csi_n=len(idx), csi_name=name[a], csi_kind=kind[a], csi_score=float(score[a]),
+                       csi_dist_mi=float(best[a]), csi_low=low, csi_band=band(low))
         rows.append(row)
     return pd.DataFrame(rows)

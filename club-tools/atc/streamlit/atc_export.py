@@ -191,8 +191,8 @@ def normalize_miles(d):
     waypoints. Per waypoint, its mile on that edition is the most common mile among that year's comments.
     Comments from any other year, older or newer, are moved onto it: at a waypoint seen in both years they take
     its reference mile; elsewhere they are moved by interpolating the difference measured on waypoints seen in
-    both. A year that shares fewer than 3 waypoints with the reference year keeps its own miles, and is left out
-    of the report: step 2's caption (app.py) reads median_shift from every year the report lists."""
+    both. A year that shares fewer than 3 waypoints with the reference year keeps its own miles, and the report
+    marks it skipped, so step 2's caption (app.py) can say so."""
     d = d.copy()
     yr = d.date.dt.year
     ref = reference_year(d)
@@ -207,6 +207,7 @@ def normalize_miles(d):
         old = have[yr[have.index] == y].groupby('waypoint').mile_raw.agg(lambda s: s.mode().iloc[0])
         pair = pd.concat([old.rename('o'), new.rename('n')], axis=1).dropna().sort_values('o')
         if len(pair) < 3:
+            report[y] = dict(waypoints_in_both=len(pair), skipped=True)
             continue
         diff = (pair.n - pair.o).rolling(5, center=True, min_periods=1).median()
         rows = d.index[(yr == y) & d.mile_raw.notna()]

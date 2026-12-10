@@ -188,3 +188,9 @@ def test_rows_with_a_blank_id_get_an_id_and_are_not_counted_as_duplicates():
     clean, checks = atc_export.data_checks(_mapped(raw, text='Text', comment_id='Comment Id'))
     assert checks[1]['name'] == '1 duplicate comment IDs' and len(clean) == 3
     assert clean.comment_id.notna().all() and clean.comment_id.is_unique
+
+
+def test_a_year_sharing_too_few_waypoints_is_reported_as_kept_on_its_own_edition():
+    w, m = TEN[0]
+    _, report = atc_export.normalize_miles(_two_editions([(w, '2027-01-05', m + 1.5)]))
+    assert report[2027] == {'waypoints_in_both': 1, 'skipped': True}  # step 2 says so, and reads no median_shift

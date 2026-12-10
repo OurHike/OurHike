@@ -465,6 +465,10 @@ def step2():
     if edition and isinstance(edition, dict) and len(edition) > 1:
         old = {k: v for k, v in edition.items() if k != 'reference_year'}
         for yr, e in old.items():
+            if e.get('skipped'):
+                st.caption(f'Trail miles from {yr} comments stay on their own edition: only {e["waypoints_in_both"]} '
+                           f'waypoints were seen in both {yr} and {edition["reference_year"]}, and 3 are needed.')
+                continue
             st.caption(f'Trail miles from {yr} comments were moved onto the {edition["reference_year"]} FarOut scale '
                        f'(median shift {e["median_shift"]} mi, at most {e["max_shift"]} mi, '
                        f'{e["waypoints_in_both"]} waypoints seen in both editions).')
@@ -890,7 +894,11 @@ def draw_map(rows, d, tab):
         st.info("ATC's land managers and camping rules are not loaded yet (see DATA in the sidebar), so there is no "
                 'map to draw.')
         return
-    lo, hi = map_range(rows, ref)
+    span = map_range(rows, ref)
+    if span is None:
+        st.info('No comment in this export has a trail mile, so none can be placed on the map.')
+        return
+    lo, hi = span
     # trail, always: the plain line under everything, over the comments' stretch with 3 miles either side
     trail = [{'path': map_path(tr.route, lo, hi)}]
     layers.append(pdk.Layer('PathLayer', trail, id='trail', get_path='path', get_color=[120, 120, 120],
@@ -1027,10 +1035,13 @@ def _rounded(geometry, digits):
 
 
 def map_range(rows, ref, pad=3.0):
-    """The OurHike miles the map and strip cover: the comments' own stretch, with `pad` miles either side."""
+    """The OurHike miles the map and strip cover: the comments' own stretch, with `pad` miles either side. None when
+    no comment in the export has a trail mile (an export without a mile column), so there is nothing to place."""
     est = pd.to_numeric(rows.est_mile, errors='coerce').dropna()
     if est.empty:
         est = pd.to_numeric(pipeline()[0].est_mile, errors='coerce').dropna()
+    if est.empty:
+        return None
     oh = ref.scale.to_raw(est.to_numpy(float))
     return float(np.min(oh)) - pad, float(np.max(oh)) + pad
 
@@ -1179,7 +1190,8 @@ def step4():
     bar = st.container(key='bar')
     t, b = bar.columns([4, 1.4], vertical_alignment='center')
     t.markdown('#### 📜 Rule set history')
-    t.markdown('- **Oct 2026** first draft: 72% precision → **v2026.12**: 98% precision, 95% recall on 80 hand labels\n'
+    t.markdown('- **Oct 2026** first draft: 72% precision → **v2026.12**: 98% precision, 95% recall on 80 hand labels '
+                '(measured on the rebuild\'s rules, before the additions classifier.py lists)\n'
                 f'- **{classifier.RULESET}** (Dec 10, 2026): adapted to the ATC export. On the 77 rows ATC already hid: '
                 '100% precision, 92% recall. Claude read all 211 flagged comments: about 96% are stealth sites '
                 '(`out/evaluation.md`).')

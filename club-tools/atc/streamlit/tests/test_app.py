@@ -519,3 +519,21 @@ def test_a_map_cluster_is_let_go_on_another_tab_or_file(world, tab, name):
     assert not at.exception, at.exception
     assert not focus_info(at)
     assert at.session_state['focus'] is None
+
+
+def test_the_map_says_so_when_no_comment_has_a_trail_mile(ruled):
+    """An export without a mile column classifies (classifier.classify), and the map has nothing to place: it says
+    so instead of taking the minimum of no miles."""
+    no_mile = export_frame().drop(columns=['Trail Distance (miles)'])
+    mapping = {**MAPPING, 'mile': (None, 'Missing')}
+    at = app(3, (as_csv(no_mile), 'no-mile.csv'), mapping=mapping, view='Map').run()
+    assert not at.exception, at.exception
+    assert any('has a trail mile' in i.value for i in at.info)
+
+
+def test_step_2_names_a_year_whose_miles_stay_on_their_own_edition(world):
+    frame = export_frame()
+    frame.loc[0, 'Date Written'] = '2027-01-05'  # one 2027 comment: one waypoint shared with 2026, 3 are needed
+    at = app(2, (as_csv(frame), 'new-year.csv')).run()
+    assert not at.exception, at.exception
+    assert any('stay on their own edition' in c.value for c in at.caption)

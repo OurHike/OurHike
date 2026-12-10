@@ -145,7 +145,7 @@ def apply_mapping(raw, mapping):
         fill = iter(content_ids(d.waypoint[blank], d.text[blank]))
         ids = [next(fill) if i is None else i for i in ids]
     d['comment_id'] = pd.Series(ids, index=d.index, dtype='string')
-    d['date'] = pd.to_datetime(d.date, errors='coerce')
+    d['date'], d['date_unread'] = _read_dates(d.date)
     d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
     d['hidden'] = _hidden_flags(d.hidden)
     d['score'] = pd.to_numeric(d.score, errors='coerce').fillna(0).astype(int)
@@ -156,6 +156,26 @@ def apply_mapping(raw, mapping):
     d['temporary_wp'] = np.array([p[3] for p in parsed], dtype=bool)  # bool even with no rows, so it can index
     d['row'] = np.arange(len(d))
     return d.drop(columns='mile')
+
+
+EXCEL_SERIAL_DAYS = (20000, 80000)  # Excel's day numbers for 1954-10-03 to 2119-01-09: a bare number in that range is a date
+
+
+def _read_dates(col):
+    """(dates, unread) for a Date column. A spreadsheet's own dates pass through. A CSV saved from Excel can hold a
+    date as its day number (46023 for 2026-01-01): read as a timestamp it became a moment in January 1970, so a number
+    in EXCEL_SERIAL_DAYS is read as Excel's day count and any other bare number as unreadable. Text is read one
+    cell at a time (format='mixed'), so one odd cell does not decide every other cell's format. `unread` marks the
+    cells that held something but gave no date; data_checks counts them."""
+    if pd.api.types.is_datetime64_any_dtype(col):
+        return col, pd.Series(False, index=col.index)
+    num = pd.to_numeric(col, errors='coerce')
+    out = pd.to_datetime(col.where(num.isna()), errors='coerce', format='mixed')
+    serial = num.between(*EXCEL_SERIAL_DAYS)
+    if serial.any():
+        out = out.where(~serial, pd.to_datetime(num.where(serial), unit='D', origin='1899-12-30'))
+    present = col.notna() & col.astype(str).str.strip().ne('')
+    return out, present & out.isna()
 
 
 HIDDEN_WORDS = {'true', 'yes', 'y', 't', 'x', 'hidden'}  # read as 1 in a Hidden column; any other word as 0
@@ -263,6 +283,12 @@ def data_checks(d):
                        detail=f'{int(hid_camp.sum())} are tagged Camping or Stealth Camping. They are not flagged again '
                               'and stay out of the hide list; they are listed on step 3 under Already hidden.',
                        rows=d[hid]))
+    unread = d.date_unread & ~dup
+    if unread.any():  # only when there are some, so an export with readable dates keeps its five checks
+        checks.append(dict(name=f'{int(unread.sum()):,} dates could not be read', level='WARNING',
+                           detail='These rows show no date. Once the Date written filter is narrowed it leaves them '
+                                  'out, and their trail mile stays as written instead of being moved onto the '
+                                  'reference edition.', rows=d[unread]))
     types = d.wtype.value_counts()
     temp = d[d.temporary_wp].waypoint.nunique()
     checks.append(dict(name='Waypoint types read from Waypoint ID', level='PASS',

@@ -100,6 +100,30 @@ def test_a_hidden_column_of_excel_booleans_reads_as_0_and_1():
     assert _mapped(raw, text='Text', hidden='Hidden').hidden.tolist() == [1, 0, 0]
 
 
+def test_a_csv_date_saved_as_an_excel_day_number_reads_as_that_day():
+    raw = _csv_frame('Text,Date Written\na,46023\nb,45658.5\nc,2026-03-04\n')
+    got = _mapped(raw, text='Text', date='Date Written')
+    assert [str(v.date()) for v in got.date] == ['2026-01-01', '2025-01-01', '2026-03-04']
+    assert not got.date_unread.any()
+
+
+def test_an_unreadable_date_is_no_date_and_a_data_check_counts_it():
+    raw = _csv_frame('Text,Date Written\na,2026-03-04\nb,sometime in May\nc,\nd,12\n')
+    d = _mapped(raw, text='Text', date='Date Written')
+    assert d.date.isna().tolist() == [False, True, True, True]
+    assert d.date_unread.tolist() == [False, True, False, True]  # a blank cell is no date, not an unreadable one
+    _, checks = atc_export.data_checks(d)
+    bad = next(ch for ch in checks if 'could not be read' in ch['name'])
+    assert bad['name'] == '2 dates could not be read' and bad['level'] == 'WARNING'
+    assert bad['rows'].text.tolist() == ['b', 'd']
+
+
+def test_readable_dates_add_no_check():
+    raw = _csv_frame('Text,Date Written\na,2026-03-04\nb,03/05/2026\n')
+    _, checks = atc_export.data_checks(_mapped(raw, text='Text', date='Date Written'))
+    assert not any('could not be read' in ch['name'] for ch in checks)
+
+
 def test_a_header_only_file_passes_the_data_checks_with_no_rows():
     raw = _csv_frame('Comment Id,Text,Waypoint ID,Trail Distance (miles),Date Written\n')
     d = atc_export.apply_mapping(raw, atc_export.guess_mapping(raw.columns))

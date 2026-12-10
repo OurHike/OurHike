@@ -247,3 +247,64 @@ def test_downloads_run_in_the_background_and_report_progress_meanwhile(monkeypat
     dc._thread.join(5)
     assert dc.current('ourhike').word == 'Up to date' and dc.finished(['ourhike'])
     dc._done.clear(); dc._live.clear()
+
+
+class FakeCsi:
+    """Stands in for csi: an edit date and two invented sites, with no network."""
+
+    def __init__(self, edited=1787239681299):
+        self.edited, self.fetches = edited, 0
+
+    def last_edited(self):
+        return self.edited
+
+    def fetch(self, progress):
+        self.fetches += 1
+        progress(2)
+        return [{'Location': 'Invented site A'}, {'Location': 'Invented site B'}]
+
+    def place(self, route, rows):
+        import pandas as pd
+        return pd.DataFrame({'trail_mile': [1.0, 2.0], 'name': [r['Location'] for r in rows]})
+
+
+def test_try_again_on_the_trail_also_rechecks_the_sources_left_waiting_for_it(bucket, tmp_path, monkeypatch):
+    """OurHike unreachable at the first start leaves the land managers and the campsite index Waiting, with no Try
+    again of their own; Try again on OurHike, once it answers, brings all three to Up to date."""
+    import geo
+    monkeypatch.setattr(geo.Route, 'from_ourhike', classmethod(lambda cls, folder, bbox=None: object()))
+    real = {'ourhike': dc.ourhike, 'atlands': dc.atlands, 'csi': dc.csi}
+    url = {'base': DOWN}
+    monkeypatch.setattr(dc, 'ourhike', lambda progress=None: real['ourhike'](progress, cache=tmp_path, base=url['base']))
+    monkeypatch.setattr(dc, 'atlands', lambda progress=None, ourhike_dir=None: real['atlands'](
+        progress, cache=tmp_path, ourhike_dir=ourhike_dir, layer=FakeLayer()))
+    monkeypatch.setattr(dc, 'csi', lambda progress=None, ourhike_dir=None: real['csi'](
+        progress, cache=tmp_path, ourhike_dir=ourhike_dir, layer=FakeCsi()))
+    keys = ['ourhike', 'atlands', 'csi']
+    dc._done.clear(); dc._live.clear()
+    try:
+        for k in keys:
+            dc.ensure(k)
+        assert [dc.current(k).word for k in keys] == ['Not loaded', 'Waiting', 'Waiting']
+        url['base'] = bucket.base
+        dc.forget('ourhike')    # app.retry: forget, then start() runs ensure for whatever is missing
+        for k in keys:
+            dc.ensure(k)
+        assert [dc.current(k).word for k in keys] == ['Up to date', 'Up to date', 'Up to date']
+    finally:
+        dc._done.clear(); dc._live.clear()
+
+
+def test_try_again_on_the_trail_leaves_a_source_that_already_answered_alone(monkeypatch):
+    calls = []
+    monkeypatch.setattr(dc, 'ourhike', lambda progress=None: dc.Status('OurHike trail data', 'warn', 'Saved copy'))
+    monkeypatch.setattr(dc, 'atlands', lambda progress=None, ourhike_dir=None: calls.append(1) or
+                        dc.Status('ATC land managers', 'bad', 'Not loaded', extra={'retry': True}))
+    dc._done.clear(); dc._live.clear()
+    try:
+        dc.ensure('ourhike'); dc.ensure('atlands')
+        dc.forget('ourhike')
+        dc.ensure('ourhike'); dc.ensure('atlands')
+        assert len(calls) == 1   # a red row has its own Try again; only a Waiting row follows the trail's
+    finally:
+        dc._done.clear(); dc._live.clear()

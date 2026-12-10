@@ -348,11 +348,17 @@ def ensure(key: str, progress: Progress | None = None) -> Status:
     return result
 
 
+NEEDS = {'atlands': 'ourhike', 'csi': 'ourhike'}  # a source that answers Waiting until the other has a usable copy
+
+
 def forget(key: str):
-    """The sidebar's Try again: the next `ensure` checks this source afresh."""
+    """The sidebar's Try again: the next `ensure` checks this source afresh, and every source left Waiting on it
+    too. A Waiting row has no Try again of its own, and `ensure` keeps its answer, so without this the land managers
+    and the campsite index would read Waiting until the app restarted, after a failed first OurHike check."""
     with _lock:
-        _done.pop(key, None)
-        _live.pop(key, None)
+        for k in [key] + [d for d, on in NEEDS.items() if on == key and d in _done and _done[d].state == 'wait']:
+            _done.pop(k, None)
+            _live.pop(k, None)
 
 
 # ------------------------------------------------------------------ in the background

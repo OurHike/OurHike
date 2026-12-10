@@ -30,7 +30,8 @@ MILE0 = 1300.0  # the invented trail's first OurHike mile; MILE_CITE reads cited
 
 
 def write_trail(folder):
-    """An invented OurHike download: one centerline chain running north, three shelters, a campsite, two clubs."""
+    """An invented OurHike download: one centerline chain running north, three shelters, a campsite, and three clubs,
+    the third maintaining miles past the drawn trail's end (as most of the real trail lies past any one export)."""
     folder.mkdir()
     lat = np.linspace(40.0, 40.29, 59)
     lon = np.full_like(lat, -75.0)
@@ -52,7 +53,8 @@ def write_trail(folder):
     (folder / 'poi_campsite.geojson').write_text(pois([('Delta Campsite', 1311.0)]))
     (folder / 'club_sections.json').write_text(json.dumps({'clubs': [
         {'acronym': 'AAA', 'name': 'Alpha Trail Club', 'stretches': [{'start_mile': 1300.0, 'end_mile': 1310.0}]},
-        {'acronym': 'BBB', 'name': 'Bravo Trail Club', 'stretches': [{'start_mile': 1310.0, 'end_mile': 1320.0}]}]}))
+        {'acronym': 'BBB', 'name': 'Bravo Trail Club', 'stretches': [{'start_mile': 1310.0, 'end_mile': 1320.0}]},
+        {'acronym': 'CCC', 'name': 'Charlie Trail Club', 'stretches': [{'start_mile': 1330.0, 'end_mile': 1340.0}]}]}))
     (folder / 'saved.json').write_text('{}')
 
 
@@ -186,6 +188,18 @@ def test_the_map_view_renders(ruled):
     at = app(3, FILE, view='Map').run()
     assert not at.exception, at.exception
     assert at.get('deck_gl_json_chart')
+
+
+@pytest.mark.parametrize('loaded', [False, True], ids=['before the rules arrive', 'with the rules'])
+def test_the_club_filter_offers_every_club_on_the_trail_not_only_the_export_s(world, monkeypatch, loaded):
+    """Step 3's Club filter lists every club in OurHike's club_sections.json, south to north, whichever stretch the
+    export covers: here a club none of its comments reaches, and every club before ATC's land managers place any."""
+    if loaded:
+        load_rules(world, monkeypatch)
+    at = app(3, FILE).run()
+    assert not at.exception, at.exception
+    offered = at.multiselect(key='f_club').options
+    assert offered[:3] == ['AAA · Alpha Trail Club', 'BBB · Bravo Trail Club', 'CCC · Charlie Trail Club']
 
 
 def test_step3_with_no_date_column_draws_no_date_filter(world):

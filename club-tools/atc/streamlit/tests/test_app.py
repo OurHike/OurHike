@@ -413,6 +413,105 @@ def test_a_new_export_does_not_inherit_the_last_one_s_kept_filters(world):
     assert at.multiselect(key='f_state').value == []
 
 
+def component(at, key):
+    """The Streamlit component (the review table or the rules table) this run drew under `key`. AppTest leaves a
+    component unparsed, so it is found by its proto, whose id ends in the key."""
+    return next(n for n in at._tree if type(getattr(n, 'proto', None)).__name__ == 'BidiComponent'
+                and n.proto.id.endswith(key))
+
+
+def component_data(at, key):
+    return json.loads(component(at, key).proto.json)
+
+
+def send(at, key, event, value):
+    """Reruns with one event from the component keyed `key`, as the browser sends it: a JSON list of {event, value}
+    on the component's trigger widget, beside every other widget's current value (any staged by the test too).
+    AppTest has no element for a component, so this uses its private _tree and _run, and Streamlit's own trigger id."""
+    from streamlit.components.v2.bidi_component.main import _make_trigger_id
+    from streamlit.proto.WidgetStates_pb2 import WidgetState
+    ws = at._tree.get_widget_states()
+    w = WidgetState(id=_make_trigger_id(component(at, key).proto.id, 'events'))
+    w.json_trigger_value = json.dumps([{'event': event, 'value': value}])
+    ws.widgets.append(w)
+    return at._run(ws)
+
+
+def count_runs(monkeypatch):
+    """A list that grows by one on every run of the script: the sidebar calls data_cache.start once a run."""
+    runs = []
+    monkeypatch.setattr(data_cache, 'start', lambda keys=None: runs.append(1))
+    return runs
+
+
+def labels_now(at):
+    lab = at.session_state['labels']
+    return dict(zip(lab.comment_id, lab.label))
+
+
+def test_a_tick_in_the_review_table_is_answered_in_one_run(world, monkeypatch):
+    """draw_table read a tick after drawing the table and then called st.rerun() to redraw the metrics above it, so
+    every tick ran step 3 twice. A callback now answers it before the run, and that one run counts the correction."""
+    at = app(3, FILE).run()
+    first = component_data(at, 'rt_Flagged')['rows'][0]['id']
+    runs = count_runs(monkeypatch)
+    send(at, 'rt_Flagged', 'toggle', {'id': first, 'value': False})
+    assert not at.exception, at.exception
+    assert len(runs) == 1
+    assert labels_now(at) == {first: '0'}
+    assert next(m for m in at.metric if 'Your corrections' in m.label).value == '1'
+    assert not component_data(at, 'rt_Flagged')['rows'][0]['stealth']
+
+
+def test_a_tick_that_arrives_with_a_search_still_applies(world):
+    """A tick that reached the server in the same rerun as a search was looked up among the rows the search left, and
+    was dropped when the search hid its comment. It is now looked up on the page the reviewer clicked."""
+    at = app(3, FILE).run()
+    quiet = next(r['id'] for r in component_data(at, 'rt_Flagged')['rows'] if 'tent' not in r['text'])
+    at.text_input(key='search').input('tent')  # staged, so it reaches the server with the tick
+    send(at, 'rt_Flagged', 'toggle', {'id': quiet, 'value': False})
+    assert not at.exception, at.exception
+    assert labels_now(at) == {quiet: '0'}
+    assert quiet not in [r['id'] for r in component_data(at, 'rt_Flagged')['rows']]  # the search did apply
+
+
+def many_not_flagged():
+    """The invented export with 60 more comments about water, so the Not flagged tab runs to two pages."""
+    frame = export_frame()
+    water = frame[frame.Category.eq('Water')]
+    more = pd.concat([water] * 9, ignore_index=True).iloc[:60]
+    more['Comment Id'] = [f'w{i:03d}' for i in range(len(more))]
+    return pd.concat([frame, more], ignore_index=True)
+
+
+@pytest.mark.parametrize('event, value, page, sort', [
+    ('page', 2, 2, None),
+    ('sort', {'key': 'date', 'dir': 'desc'}, 1, {'key': 'date', 'dir': 'desc'})])
+def test_a_page_turn_or_a_sort_is_answered_in_one_run(world, monkeypatch, event, value, page, sort):
+    """Each page turn and sort ran step 3 twice, as a tick did (an st.rerun() after the table was drawn)."""
+    at = app(3, (as_csv(many_not_flagged()), 'many.csv'), tab='Not flagged').run()
+    assert component_data(at, 'rt_Not flagged')['pages'] == 2
+    runs = count_runs(monkeypatch)
+    send(at, 'rt_Not flagged', event, value)
+    assert not at.exception, at.exception
+    assert len(runs) == 1
+    drawn = component_data(at, 'rt_Not flagged')
+    assert (drawn['page'], drawn['sort']) == (page, sort)
+
+
+def test_a_pick_on_the_camping_rules_page_is_answered_in_one_run(ruled, monkeypatch):
+    """A pick on the Camping rules page's table ran the page twice, as the review table's events did."""
+    at = app(5, FILE).run()
+    key = component_data(at, 'rules_tbl')['rows'][0]['key']
+    runs = count_runs(monkeypatch)
+    send(at, 'rules_tbl', 'pick', key)
+    assert not at.exception, at.exception
+    assert len(runs) == 1
+    drawn = component_data(at, 'rules_tbl')
+    assert [r['key'] for r in drawn['rows'] if r['picked']] == [key]
+    assert drawn['strip']['picked']
+
+
 def classified(world):
     """Step 3's classified comments, worked out here the way app.run_pipeline does, for the counts tests compare."""
     raw = pd.read_csv(io.BytesIO(FILE[0]))

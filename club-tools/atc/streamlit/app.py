@@ -842,24 +842,39 @@ def draw_table(rows, tab, search, n_tab, narrowed):
     pages = -(-len(order) // PAGE_ROWS)
     page = min(max(1, int(ss.get(pkey, 1))), pages)
     part = order.iloc[(page - 1) * PAGE_ROWS: page * PAGE_ROWS]
-    res = review_table()(key=f'rt_{tab}', on_toggle_change=lambda: None, on_page_change=lambda: None,
-                         on_sort_change=lambda: None, data=dict(
-                             rows=table_rows(part, hl), hl=hl, page=page, pages=pages, total=len(order),
-                             first=(page - 1) * PAGE_ROWS + 1, sort=sort))
-    ev = res.toggle
-    if ev:  # rerun only when the answer really changes, so a repeated event can never loop
-        pick = part[part.comment_id.astype(str).eq(str(ev.get('id'))) & part.stealth.ne(bool(ev.get('value')))]
+    tkey = f'rt_{tab}'
+
+    # The table's events are answered in callbacks, which Streamlit runs before the next run of the script, so that
+    # run draws the metrics, the table and the bar from the new answer. Read after the table was drawn, each event
+    # needed an st.rerun() to redraw what sat above the table: two step-3 runs per click. Each callback looks the
+    # comment up on `part`, the page this run draws, which is the page the reviewer clicked on, so a tick that arrives
+    # with a search or filter change still finds its comment.
+    def on_toggle():
+        ev = ss[tkey].get('toggle')
+        if not ev:
+            return
+        value = bool(ev.get('value'))
+        row = part[part.comment_id.astype(str).eq(str(ev.get('id')))]
+        # compared with the labels as they are now, not as this run drew them: a second tick can arrive before the run
+        # the first one started has drawn the table again. A repeated event changes nothing.
+        pick = row[decisions(row).stealth.ne(value).to_numpy()]
         if len(pick):
-            set_label(pick, bool(ev.get('value')))
-            st.rerun()
-    if res.page and int(res.page) != page:
-        ss[pkey] = int(res.page)
-        st.rerun()
-    new = res.sort
-    if (isinstance(new, dict) and new.get('key') in SORTS and new.get('dir') in ('asc', 'desc')
-            and new != sort):  # a new order starts again at page 1
-        ss[skey], ss[pkey] = {'key': new['key'], 'dir': new['dir']}, 1
-        st.rerun()
+            set_label(pick, value)
+
+    def on_page():
+        p = ss[tkey].get('page')
+        if p and int(p) != page:
+            ss[pkey] = int(p)
+
+    def on_sort():
+        new = ss[tkey].get('sort')
+        if (isinstance(new, dict) and new.get('key') in SORTS and new.get('dir') in ('asc', 'desc')
+                and new != sort):  # a new order starts again at page 1
+            ss[skey], ss[pkey] = {'key': new['key'], 'dir': new['dir']}, 1
+
+    review_table()(key=tkey, on_toggle_change=on_toggle, on_page_change=on_page, on_sort_change=on_sort, data=dict(
+        rows=table_rows(part, hl), hl=hl, page=page, pages=pages, total=len(order),
+        first=(page - 1) * PAGE_ROWS + 1, sort=sort))
     st.caption((f'{len(order):,} of {n_tab:,} comments on this tab. ' if len(order) != n_tab else '') +
                'Hover a comment to read all of it; click it to open it in place.')
 
@@ -1401,15 +1416,18 @@ def page_rules():
     shown = [r | {'picked': r['key'] == picked} for r in shown]  # rules_page_rows' list is cached: not changed here
     segs = rules_page_segments(key)
     pick_secs = next((r['sections'] for r in rows if r['key'] == picked), [])
-    res = rules_table()(key='rules_tbl', on_pick_change=lambda: None, data=dict(
-                            strip={'segments': segs, 'ticks': state_ticks(miles, states), 'hi': float(miles[-1]) + 0.1,
-                                   'picked': pick_secs},
-                            rows=[{k: v for k, v in r.items() if k not in ('start', 'table')} for r in shown],
-                            empty='No row matches these filters.'))
     by_key = {r['key']: r for r in rows}
-    if res.pick and res.pick != picked and res.pick in by_key:
-        ss.rule_pick = res.pick
-        st.rerun()
+
+    def on_pick():  # answered before the next run, as draw_table's events are, so a pick costs one run, not two
+        p = ss['rules_tbl'].get('pick')
+        if p and p != picked and p in by_key:
+            ss.rule_pick = p
+
+    rules_table()(key='rules_tbl', on_pick_change=on_pick, data=dict(
+        strip={'segments': segs, 'ticks': state_ticks(miles, states), 'hi': float(miles[-1]) + 0.1,
+               'picked': pick_secs},
+        rows=[{k: v for k, v in r.items() if k not in ('start', 'table')} for r in shown],
+        empty='No row matches these filters.'))
     if placed.missing:
         st.warning(f"ATC's page has {len(placed.missing)} row(s) no rule places yet: " +
                    '; '.join(f"{m['table']}: {m['area']}" for m in placed.missing))

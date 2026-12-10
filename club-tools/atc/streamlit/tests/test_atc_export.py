@@ -147,7 +147,8 @@ def test_without_a_waypoint_column_each_newest_year_comment_keeps_its_own_mile()
     d = _dated([(None, '2026-05-01', m) for m in (10.0, 12.5, 15.0, 15.0)] + [(None, '2025-05-01', 11.0)])
     out, report = atc_export.normalize_miles(d)
     assert out.mile.tolist() == [10.0, 12.5, 15.0, 15.0, 11.0]
-    assert report == {'reference_year': 2026}
+    # 2025 shares no waypoint with 2026, so its miles stay on its own edition, and step 2 says so
+    assert report == {'reference_year': 2026, 2025: {'waypoints_in_both': 0, 'skipped': True}}
 
 
 TEN = [(f'XX Shelter {i:02d}', 100.0 + 3 * i) for i in range(10)]  # invented waypoints and their 2025 miles

@@ -7,6 +7,7 @@ temporary folder, so the reviewer's state/ folder is never read or written.
 
 Skipped where Streamlit is not installed: CI installs requirements-dev.txt, which leaves Streamlit out.
 """
+import io
 import json
 from pathlib import Path
 
@@ -18,7 +19,9 @@ pytest.importorskip('streamlit')
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import app_support as A  # noqa: E402
+import atc_export  # noqa: E402
 import atc_rules  # noqa: E402
+import classifier  # noqa: E402
 import data_cache  # noqa: E402
 import geo  # noqa: E402
 
@@ -228,3 +231,60 @@ def test_a_windows_encoded_csv_does_not_raise(world):
     data = export_frame().assign(Text='It’s quiet here.').to_csv(index=False).encode('cp1252')
     at = app(1, (data, 'windows.csv'), mapping=None).run()
     assert not at.exception, at.exception
+
+
+def classified(world):
+    """Step 3's classified comments, worked out here the way app.run_pipeline does, for the counts tests compare."""
+    raw = pd.read_csv(io.BytesIO(FILE[0]))
+    d, _ = atc_export.data_checks(atc_export.apply_mapping(raw, MAPPING))
+    d, _ = atc_export.normalize_miles(d)
+    ref = A.Reference.build(d, str(world / 'ourhike'), geo.Route.from_ourhike(world / 'ourhike'))
+    return A.enrich(classifier.classify(d, ref.sites_near(d)), ref)
+
+
+CLUSTER_MI = 4  # app.CLUSTER_MI, the map's bins
+
+
+def focus_info(at):
+    return [i.value for i in at.info if i.value.startswith('Showing the')]
+
+
+def test_a_map_cluster_opens_exactly_its_own_comments_in_the_table(world):
+    """quality-app-5: 'Review these N in the table' opened every comment of the tab between the cluster's lowest and
+    highest mile, which also took in comments the map cannot place; it now opens the cluster's own N."""
+    c = classified(world)
+    tab = c[c.group.eq('Not flagged') & c.hidden.eq(0)]
+    b = 1308 // CLUSTER_MI
+    mine = tab[tab.lon.notna() & (tab.est_mile // CLUSTER_MI).eq(b)]
+    a_, b_ = round(mine.est_mile.min(), 1), round(mine.est_mile.max(), 1)
+    assert len(tab[tab.est_mile.between(a_, b_)]) > len(mine)  # unplaced comments sit inside the cluster's miles
+    at = app(3, FILE, tab='Not flagged', focus=(a_, b_, 'XX Shelter 03', b, 'Not flagged', 'invented.csv')).run()
+    assert not at.exception, at.exception
+    assert focus_info(at) and focus_info(at)[0].startswith(f'Showing the {len(mine)} comments near')
+
+
+def layer(at, layer_id):
+    """The data of one layer of the map step 3 drew, as the browser receives it."""
+    deck = json.loads(at.get('deck_gl_json_chart')[0].proto.json)
+    return next(x['data'] for x in deck['layers'] if x['id'] == layer_id)
+
+
+def test_each_map_cluster_carries_the_bin_its_focus_opens(ruled):
+    """The map's Review button stores the clicked cluster's bin; every cluster sent to the browser carries one, and
+    its count is the number of comments that bin opens in the table."""
+    at = app(3, FILE, view='Map').run()
+    c = classified(ruled)
+    tab = c[c.group.eq('Flagged') & c.hidden.eq(0)]
+    clusters = layer(at, 'clusters')
+    assert clusters
+    for q in clusters:
+        assert q['n'] == len(tab[tab.lon.notna() & (tab.est_mile // CLUSTER_MI).eq(q['bin'])])
+
+
+@pytest.mark.parametrize('tab, name', [('Flagged', 'invented.csv'), ('Not flagged', 'other.csv')])
+def test_a_map_cluster_is_let_go_on_another_tab_or_file(world, tab, name):
+    """quality-app-5: the focus outlived a tab switch and a new file; a cluster belongs to one tab of one file."""
+    at = app(3, FILE, tab='Not flagged', focus=(1308.0, 1311.0, 'XX Shelter 03', 327, tab, name)).run()
+    assert not at.exception, at.exception
+    assert not focus_info(at)
+    assert at.session_state['focus'] is None

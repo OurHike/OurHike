@@ -552,9 +552,13 @@ def step3():
         s = search.lower()
         rows = rows[rows.text.str.lower().str.contains(s, regex=False, na=False)
                     | rows.waypoint.str.lower().str.contains(s, regex=False, na=False)]
+    if ss.focus and tuple(ss.focus[4:]) != (tab, ss.file[1]):  # a map cluster belongs to one tab of one file
+        ss.focus = None
     if ss.focus:
-        a_, b_, wp = ss.focus
-        rows = rows[rows.est_mile.between(a_, b_)]
+        a_, b_, wp, bin_ = ss.focus[:4]
+        # the cluster's own comments: its CLUSTER_MI bin among those the map can place, as draw_map counted them. The
+        # bin's mile range would also take in comments with no map position, and its rounded ends can cut some off.
+        rows = rows[rows.lon.notna() & (rows.est_mile // CLUSTER_MI).eq(bin_)]
         x, y = st.columns([6, 1])
         x.info(f'Showing the {len(rows)} comment{"s" if len(rows) != 1 else ""} near **{wp}** '
                f'(mile {a_}–{b_}) from the map.')
@@ -932,8 +936,8 @@ def draw_map(rows, d, tab):
                 st.markdown(f'**{look.TAB_ICON.get(tab, "")} {p["n"]} {tab.lower()} near {p["waypoint"]}**')
                 st.caption(f'mile {p["a"]}–{p["b"]} · “{p["text"]}”')
                 st.markdown(f'**{look.rule(p["rule_label"])}**  \n{p["unit"]}  \n🥾 {p["club"]} · mile {p["mile"]}')
-                st.button(f'Review these {p["n"]} in the table →', on_click=lambda q=p:
-                          ss.update(focus=(q['a'], q['b'], q['waypoint']), view='Table'))
+                st.button(f'Review these {p["n"]} in the table →', on_click=lambda q=p: ss.update(
+                    focus=(q['a'], q['b'], q['waypoint'], int(q['bin']), tab, ss.file[1]), view='Table'))
         else:
             st.caption('🔥 Click a fire ring to see its comments.')
         legend = ''.join(f'<div><span style="display:inline-block;width:18px;height:4px;background:rgb{tuple(c)};'

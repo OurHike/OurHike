@@ -357,6 +357,23 @@ def test_try_again_on_the_trail_also_rechecks_the_sources_left_waiting_for_it(bu
         dc._done.clear(); dc._live.clear()
 
 
+def test_start_checks_the_trail_first_whatever_order_the_caller_passes(monkeypatch, tmp_path):
+    """start(['csi', 'atlands', 'ourhike']) used to check the two that need the trail before it, and leave them
+    Waiting with no Try again."""
+    monkeypatch.setattr(dc, 'ourhike', lambda progress=None: dc.Status('OurHike trail data', 'ok', 'Up to date',
+                                                                        path=tmp_path))
+    for key in ('atlands', 'csi'):
+        monkeypatch.setattr(dc, key, lambda progress=None, ourhike_dir=None, key=key: dc.Status(
+            dc.NAMES[key], 'ok' if ourhike_dir else 'wait', 'Up to date' if ourhike_dir else 'Waiting'))
+    dc._done.clear(); dc._live.clear()
+    try:
+        dc.start(['csi', 'atlands', 'ourhike'])
+        dc._thread.join(5)
+        assert [dc.current(k).word for k in ('ourhike', 'atlands', 'csi')] == ['Up to date'] * 3
+    finally:
+        dc._done.clear(); dc._live.clear()
+
+
 def test_try_again_on_the_trail_leaves_a_source_that_already_answered_alone(monkeypatch):
     calls = []
     monkeypatch.setattr(dc, 'ourhike', lambda progress=None: dc.Status('OurHike trail data', 'warn', 'Saved copy'))

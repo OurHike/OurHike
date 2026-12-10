@@ -442,7 +442,9 @@ def start(keys=ORDER):
 
 
 def _run(keys):
-    for key in keys:
+    # in ORDER whatever order the caller passed: a land-manager or campsite check run before the trail's would answer
+    # Waiting, with no Try again of its own, until the next forget('ourhike')
+    for key in sorted(keys, key=lambda k: ORDER.index(k) if k in ORDER else len(ORDER)):
         if key in _done:
             continue
         phases, t0 = [], time.perf_counter()

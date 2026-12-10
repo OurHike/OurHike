@@ -247,7 +247,7 @@ def test_a_file_that_is_not_a_spreadsheet_is_reported_not_raised(world):
     """A corrupt .xlsx raised openpyxl's error as a traceback on step 1."""
     at = app(1, (b'this is not a zip file', 'broken.xlsx'), mapping=None).run()
     assert not at.exception, at.exception
-    assert any('Could not read broken.xlsx' in e.value for e in at.error)
+    assert any(f'Could not read {look.md_literal("broken.xlsx")}' in e.value for e in at.error)
     assert not run_button(at)
 
 
@@ -1084,8 +1084,10 @@ def test_downloading_the_hide_list_labels_what_the_reviewer_kept_and_step_4_meas
     assert not at.exception, at.exception
     assert [m.value for m in at.metric][:2] == ['93.3%', '93.3%']
     caps = [c.value for c in at.caption]
-    assert 'Precision · 14 of 15 flags you reviewed were stealth · 1 marked not stealth' in caps
-    assert any(c.startswith('Recall · 14 of 15 stealth comments you found were flagged · 1 it missed') for c in caps)
+    assert 'Precision · 14 of 15 labeled flags were stealth · 1 marked not stealth' in caps
+    assert any(c.startswith('Recall · 14 of 15 comments labeled stealth were flagged · 1 missed') for c in caps)
+    assert not any(m.delta for m in at.metric[:2])  # no jump that reads as the rules improving
+    assert not set(kept.index) & set(at.session_state['session_ids'])  # kept labels are not corrections
 
 
 def test_an_uploaded_labels_file_reaches_step_4_s_cards_at_once(world):
@@ -1140,3 +1142,148 @@ def test_a_visit_to_another_step_keeps_the_files_and_sheets_loaded(world, monkey
     visit(at, 2, 1)
     assert not at.exception, at.exception
     assert at.session_state['file'] == loaded and loaded[1] == '2 files.zip'
+
+
+def download_hide_list(at):
+    next(b for b in at.get('download_button') if b.label in ('Download hide list', 'Download it again')).click().run()
+    return at
+
+
+def test_a_failed_write_of_the_kept_labels_leaves_save_offered(world, monkeypatch):
+    """Review of #2097: with state/labels.csv unwritable, the kept labels were lost while the page said Saved."""
+    real = A.save_labels
+    monkeypatch.setattr(A, 'save_labels', lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, 'in use')))
+    at = download_hide_list(app(3, FILE).run())
+    assert any('could not be written' in e.value for e in at.error)
+    assert at.session_state['saved'] is False
+    save = next(b for b in at.button if b.label.startswith('Save '))
+    assert save.label == 'Save 0 corrections and 15 kept' and not save.disabled
+    monkeypatch.setattr(A, 'save_labels', real)
+    save.click().run()
+    assert pd.read_csv(world / 'state' / 'labels.csv', dtype=str).source.eq('kept in the hide list').sum() == 15
+
+
+def test_a_kept_label_does_not_write_over_another_tab_s_correction(world):
+    """Review of #2097: a kept label went over a correction another browser tab had saved since this tab started."""
+    at = app(3, FILE).run()
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'labels.csv').write_text('comment_id,label,source,labeled_on\nc002,0,reviewer (this session),2026-12-10\n')
+    download_hide_list(at)
+    saved = pd.read_csv(world / 'state' / 'labels.csv', dtype=str).set_index('comment_id')
+    assert saved.loc['c002', 'label'] == '0' and saved.loc['c002', 'source'] == 'reviewer (this session)'
+    assert saved.source.eq('kept in the hide list').sum() == 14
+
+
+def test_an_uploaded_label_replaces_a_kept_one_dated_or_not(world):
+    """Review of #2097: a kept label, dated today, outranked any uploaded label, so a labels file could no longer
+    change a flag the reviewer had merely left ticked."""
+    at = download_hide_list(app(3, FILE).run())
+    visit(at, 4)
+    at.file_uploader(key='labels_upload').set_value(('l.csv', b'comment_id,label\nc001,0\n', 'text/csv')).run()
+    assert not at.exception, at.exception
+    assert any(s.value.startswith('Added 1 labels') for s in at.success)
+    assert at.session_state['labels'].set_index('comment_id').loc['c001', 'label'] == '0'
+
+
+def test_a_kept_label_measures_but_does_not_decide(world, monkeypatch):
+    """Review of #2097: a kept label is the rules' answer left standing. On a later export where the rules no longer
+    flag the comment, the rules decide; the label still counts in step 4, as a miss."""
+    made = downloads_spy(monkeypatch)
+    download_hide_list(app(3, FILE).run())
+    f = export_frame()
+    f.loc[f['Comment Id'].eq('c001'), ['Text', 'Category']] = ['Water flowing well today.', 'Water']
+    at = app(3, (as_csv(f), 'later.csv')).run()
+    assert not at.exception, at.exception
+    assert 'c001' not in hide_ids(made)
+    assert pack_line(at)[1] == '14 flagged − 0 you unticked + 0 you added'
+
+
+def test_removing_the_files_from_the_uploader_leaves_the_sheets_alone_in_the_review(world, monkeypatch):
+    """Review of #2098: files removed from the uploader stayed in the review, so a review of the sheets alone could not
+    be had, and removing every source left a hidden file loaded."""
+    south, north = two_files()
+    at = app(1, mapping=None).run()
+    at.file_uploader(key='uploads_widget').set_value([south]).run()
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='North')
+    assert at.session_state['file'][1] == '2 files.zip'
+    at.file_uploader(key='uploads_widget').set_value([]).run()
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == (north[1], 'North.csv')
+    next(b for b in at.button if b.key == 'rm_sheet_INVENTED_b-0').click().run()
+    assert 'file' not in at.session_state
+
+
+def test_two_sheets_with_one_title_are_listed_under_two_names(world, monkeypatch):
+    """Review of #2098: the list said one name twice while the bundle renamed one of them, by byte order."""
+    south, north = two_files()
+    at = app(1, mapping=None).run()
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='Comments')
+    load_sheet(at, monkeypatch, north[1], sheet='INVENTED_b', title='Comments')
+    assert [sh['name'] for sh in at.session_state['sheets']] == ['Comments.csv', 'Comments (2).csv']
+    assert sorted(at.dataframe[0].value.index) == ['Comments (2).csv', 'Comments.csv']
+    assert at.dataframe[0].value.loc['Comments.csv', 'Comments'] == 13  # the first loaded keeps the plain name
+
+
+def test_loading_an_unchanged_sheet_again_keeps_the_column_picks(world, monkeypatch):
+    south, _ = two_files()
+    at = app(1, mapping=None).run()
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='South')
+    at.session_state['mapping'] = MAPPING
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='South')
+    assert 'mapping' in at.session_state
+
+
+def test_a_web_page_is_refused_whatever_its_content_type_says(world, monkeypatch):
+    at = app(1, FILE, mapping=None).run()
+    load_sheet(at, monkeypatch, PAGE, 'text/plain')
+    assert at.session_state['file'] == FILE
+    assert any('web page' in e.value and 'Anyone with the link' in e.value for e in at.error)
+
+
+def test_a_published_link_is_read_from_its_published_csv(world, monkeypatch):
+    import urllib.request
+    asked = []
+    monkeypatch.setattr(urllib.request, 'urlopen',
+                        lambda url, timeout=None: asked.append(url) or Answer(two_files()[0][1], 'text/csv', 'Pub'))
+    at = app(1, mapping=None).run()
+    at.text_input(key='sheet_link').input('https://docs.google.com/spreadsheets/d/e/2PACX-INVENTED/pubhtml?gid=7')
+    next(b for b in at.button if b.label == 'Load').click()
+    at.run()
+    assert asked == ['https://docs.google.com/spreadsheets/d/e/2PACX-INVENTED/pub?output=csv&gid=7']
+    assert at.session_state['file'][1] == 'Pub.csv'
+
+
+@pytest.mark.parametrize('code, says', [(403, 'Anyone with the link'), (404, 'no such sheet or tab')])
+def test_a_refused_or_missing_sheet_is_told_apart(world, monkeypatch, code, says):
+    import urllib.error
+    import urllib.request
+
+    def refuse(url, timeout=None):
+        raise urllib.error.HTTPError(url, code, 'no', {}, None)
+    monkeypatch.setattr(urllib.request, 'urlopen', refuse)
+    at = app(1, FILE, mapping=None).run()
+    at.text_input(key='sheet_link').input('https://docs.google.com/spreadsheets/d/INVENTED/edit#gid=0')
+    next(b for b in at.button if b.label == 'Load').click()
+    at.run()
+    assert at.session_state['file'] == FILE
+    assert any(says in e.value for e in at.error)
+
+
+def test_files_loaded_earlier_are_named_after_a_visit_to_another_step(world):
+    south, _ = two_files()
+    at = app(1, mapping=None).run()
+    at.file_uploader(key='uploads_widget').set_value([south]).run()
+    loaded = at.session_state['file']
+    at.session_state['mapping'] = MAPPING
+    visit(at, 2, 1)
+    assert not at.file_uploader[0].value and at.session_state['file'] == loaded  # empty uploader, file still loaded
+    assert any(c.value.startswith(f'Files loaded earlier: {look.md_literal("south.csv")}') for c in at.caption)
+
+
+def test_a_sheet_title_is_written_as_text_in_the_loaded_card(world, monkeypatch):
+    """Review of #2098: a sheet's title, which whoever owns the sheet chooses, went into the card's Markdown as is."""
+    south, _ = two_files()
+    at = app(1, mapping=None).run()
+    load_sheet(at, monkeypatch, south[1], sheet='INVENTED_a', title='$x$ and ![t](i.png)')
+    card = next(m.value for m in at.markdown if 'comments ·' in m.value)
+    assert '![' not in card and '$x$' not in card

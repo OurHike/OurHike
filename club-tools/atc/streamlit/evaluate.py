@@ -10,6 +10,11 @@ when the file has no ID column. A label of "?" is left out of every count and re
 
 Labels name comments that point to stealth sites, so a labels file is evidence about hikers' comments and stays on
 this machine (state/ or anywhere gitignored), never in the repository.
+
+The app's step-4 "Download labels" file mixes the reviewer's own labels with rows of source "kept in the hide list"
+(#2097): the flags left ticked when a hide list was downloaded, which record the rules in force at that moment, read
+or not. Scored against the rule set that made them, they agree by construction; when comparing rule sets, leave
+them out or read the file per source.
 """
 import argparse
 import math

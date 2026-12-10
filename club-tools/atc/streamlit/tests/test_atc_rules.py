@@ -50,6 +50,22 @@ def test_unknown_outranks_allowed_but_not_prohibited():
     assert at(p, 5.5) == 'prohibited'
 
 
+def test_a_statewide_prohibition_decides_a_mile_whose_only_rows_read_unknown():
+    nc_none = row('North Carolina', 5, {'kind': 'state_default', 'state': 'NC', 'category': 'prohibited'})
+    nc_allowed = row('North Carolina', 6, {'kind': 'span', 'from_mile': 6.0, 'to_mile': 7.0,
+                                           'category': 'allowed_with_conditions'})
+    p = R.place(MILES, ADMIN, STATE, [nc_none, UNKNOWN_SPAN, nc_allowed])
+    assert at(p, 8.5) == 'prohibited' and p.rows[85] == ['North Carolina#5']
+    assert set(p.matched[85]) == {'North Carolina#2', 'North Carolina#5'}
+    assert at(p, 6.5) == 'allowed_with_conditions'   # a row that decides still beats the state's own row
+
+
+def test_a_looser_state_row_leaves_an_unknown_mile_unknown():
+    ga_unknown = row('Georgia', 4, {'kind': 'span', 'from_mile': 3.0, 'to_mile': 4.0, 'category': 'unknown'})
+    p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT, ga_unknown])
+    assert at(p, 3.5) == 'unknown' and p.rows[35] == ['Georgia#4']
+
+
 def test_a_mile_no_row_covers_is_unknown_with_no_rows_behind_it():
     p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT])
     assert at(p, 9.0) == 'unknown' and p.rows[90] == []

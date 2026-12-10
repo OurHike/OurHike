@@ -18,7 +18,10 @@ listed in the tables below overlap with others listed for the same state. Please
 guidelines." So at each tenth of a mile:
   1. every row that matches by manager or span applies, and the most restrictive category wins
      (prohibited, then unknown, then allowed with conditions: an unknown might be a prohibition);
-  2. only where none does, the state's own row applies ("Sections in Maine not listed below");
+  2. only where none does, or where every row that does reads unknown, the state's own row applies ("Sections in
+     Maine not listed below"), the most restrictive still winning: so a statewide prohibition decides a mile whose
+     other rows do not, while a looser row that does decide (allowed with conditions) still beats it, which keeps
+     the maintainer's Delaware Water Gap ruling on NJ park land (RULESET's rulings, 2026-12-10);
   3. where nothing applies, the rule is 'unknown': no ATC row covers that mile.
 A row whose Camping words no longer match their recorded SHA-256, or whose Area no longer reads as recorded
 (row_changed), counts as 'unknown' until it is placed again (maintainer's choices 2026-12-10: the rules apply as soon
@@ -154,7 +157,11 @@ def place(miles, admin, state, ruleset, page_rows=None, elevation_ft=None):
                     best[i], winners[i] = rank, [k]
                 elif rank == best[i] and k not in winners[i]:
                     winners[i].append(k)
-    open_ = best == 99
+    # A state's row also joins where the only rows that matched read unknown (words that do not decide, or a row ATC
+    # changed): there only a prohibited state row changes the answer. Measured 2026-12-10 on the saved page, release
+    # 2026-11-04-2: 36 tenth-miles of Massachusetts (OurHike miles 1600.6-1604.1) went from unknown to prohibited,
+    # and no other tenth-mile changed its rule or the rows deciding it.
+    open_ = (best == 99) | (best == ORDER['unknown'])
     for k, r, cat in defaults:
         m = open_ & (state == r.get('state', ''))
         rank = ORDER[cat]

@@ -34,6 +34,7 @@ import csi  # noqa: E402
 import atc_rules  # noqa: E402
 import data_cache  # noqa: E402
 import geo  # noqa: E402
+import how_it_works as H  # noqa: E402
 import evaluate  # noqa: E402
 import look  # noqa: E402
 
@@ -42,7 +43,8 @@ import look  # noqa: E402
 st.set_page_config(page_title='Stealth Site Screener', page_icon='⛺', layout='wide', initial_sidebar_state=300)
 st.html(look.CSS)  # the wireframes' cards and action bar; the theme is in .streamlit/config.toml
 
-STEPS = {1: 'Upload & map', 2: 'Data checks', 3: 'Review flags', 4: 'Improve classifier', 5: 'Camping rules'}
+STEPS = {1: 'Upload & map', 2: 'Data checks', 3: 'Review flags', 4: 'Improve classifier', 5: 'Camping rules',
+         6: 'How it works'}
 TABS = ['Flagged', 'Needs a look', 'Not flagged', 'Already hidden']
 LEVEL_BADGE = {'PASS': ':green-badge[PASS]', 'WARNING': ':orange-badge[WARNING]', 'INFO': ':blue-badge[INFO]',
                'BLOCKER': ':red-badge[BLOCKER]'}
@@ -1219,6 +1221,24 @@ def rules_page_segments(key):
     return segs
 
 
+@st.cache_resource
+def how_page():
+    """The "How it works" page (how_it_works/page.html, .css, .js), registered once per server."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'how_it_works')
+    read = lambda f: open(os.path.join(here, f), encoding='utf-8').read()  # noqa: E731
+    return st.components.v2.component('stealth_how_it_works', html=read('page.html'), css=read('page.css'),
+                                      js=read('page.js'))
+
+
+def page_how():
+    st.markdown('<p class="step-label">HOW IT WORKS</p>', unsafe_allow_html=True)
+    st.header('📖 How the screener decides')
+    loaded = 'file' in ss and 'mapping' in ss and ourhike_key() is not None
+    # key 'hiw_page', not 'how…': look.CSS gives every st-key-how* container the pale-green explainer card
+    how_page()(key='hiw_page', data={'numbers': H.numbers(),
+                                     'funnel': H.funnel(pipeline()[0], ss.file[1]) if loaded else None})
+
+
 def where_text(e):
     out = []
     for r in e['rules'][:1]:
@@ -1316,7 +1336,7 @@ def page_rules():
 
 
 with timed(f'page{ss.step}'):
-    {1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules}[ss.step]()
+    {1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules, 6: page_how}[ss.step]()
 if TIMING:
     print(f'[timing] step {ss.step} view {ss.get("view")} total {time.perf_counter() - _T0:.2f} s | '
           + ' | '.join(_SECTIONS), file=sys.stderr, flush=True)

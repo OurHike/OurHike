@@ -7,7 +7,7 @@ NO_BASEMAP, still holds).
 import base64
 import html
 
-STEP_ICON = {1: '🎒', 2: '🧭', 3: '🔦', 4: '🪓', 5: '📜'}
+STEP_ICON = {1: '🎒', 2: '🧭', 3: '🔦', 4: '🪓', 5: '📜', 6: '📖'}
 TAB_ICON = {'Flagged': '🔥', 'Needs a look': '👀', 'Not flagged': '🌲', 'Already hidden': '🙈'}
 VIEW_ICON = {'Table': '📋', 'Map': '🗺️'}
 RULE_ICON = {'No dispersed camping': '🚫', 'Allowed with conditions': '🟠', 'Rule not confirmed': '❔',

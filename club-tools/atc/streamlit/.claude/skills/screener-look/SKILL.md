@@ -12,7 +12,8 @@ maintainer for the wireframe of that step, unless something under "Fixed choices
 
 ## Fixed choices: do not undo these
 
-- **Icons and wording are the owner's.** Emoji on steps (🎒 🧭 🔦 🪓), tabs, buttons and toasts, and the
+- **Icons and wording are the owner's.** Emoji on steps and pages (🎒 🧭 🔦 🪓, then 📜 Camping rules and 📖 How
+  it works: `look.STEP_ICON`), tabs, buttons and toasts, and the
   trail-crew voice ("Packed out. Leave No Trace!"), live in `look.py` and `app.py`. The owner, 2026-12-10:
   "Leave the icons and wordchoice though." A redesign changes colour, type, spacing and shape. It never changes
   an icon or a sentence.
@@ -23,9 +24,10 @@ maintainer for the wireframe of that step, unless something under "Fixed choices
   by default. Fonts are files in `static/fonts/` (Inter and Space Grotesk, OFL, from the npm Fontsource
   packages), served because `server.enableStaticServing = true`. Icons and map markers are emoji or `data:`
   URLs. `shoot.py` fails if the page asks any host but localhost for anything.
-- **The output is stealth-site locations.** Screenshots of steps 3 and 4 show real comments, and the map
-  shows where people camp. They stay on this machine, like `out/` and `state/`. Never put them in a public
-  repository, a public artifact or an issue.
+- **The output is stealth-site locations, and every screenshot of a loaded export holds real data.** Step 1's
+  "First value" column prints the export's first comment, comment ID and waypoint, steps 3 and 4 show
+  comments, and the map shows where people camp. They stay on this machine, like `out/` and `state/`. Never put
+  them in a public repository, a public artifact or an issue.
 
 ## Where the look lives
 
@@ -33,8 +35,12 @@ maintainer for the wireframe of that step, unless something under "Fixed choices
 |---|---|---|
 | `.streamlit/config.toml` `[theme]`, `[theme.sidebar]`, `[[theme.fontFaces]]` | page and sidebar colours, accent, borders, radius, fonts, metric size | yes, the theme is read at start |
 | `look.py` `CSS` | what a theme cannot do: cards, stripes, the dark action bar, explainer cards, the dashed dropzone, sidebar rows | restart: whether a rerun re-imports an edited look.py was not checked, and a restart costs seconds |
-| `look.py` constants | colours shared with the map (`GREEN`, `STRIPE`, ...) and the icons | as above |
+| `look.py` constants | `GREEN` (also the map's shelter and campsite markers, `look.marker`), `STRIPE` (the step 2 and 3 cards only) and the icons | as above |
 | `app.py` | which container gets which key. The key is how CSS finds an element | no, a rerun picks it up |
+| `review_table/table.css`, `table.js` | step 3's table, drawn in its own shadow root | yes: `review_table()` reads the files once per server (`@st.cache_resource`), so a rerun keeps the old ones (reasoned from the decorator, not timed) |
+| `rules_table/table.css`, `table.js` | the Camping rules page's strip and table, in its own shadow root | yes, the same way (`rules_table()`) |
+| `how_it_works/page.html`, `page.css`, `page.js` | the How it works page, in its own shadow root | yes, the same way (`how_page()`) |
+| `app_support.RULE_COLOR` | the camping-rule colours on the map, its legend and step 3's mile strip | restart, as for `look.py` |
 
 `app.py` injects the stylesheet once, right after `st.set_page_config`, with `st.html(look.CSS)`.
 
@@ -47,7 +53,9 @@ maintainer for the wireframe of that step, unless something under "Fixed choices
 | forest | `#1F3A2E` | sidebar, action bar |
 | accent | `#2F5D46` (hover `#1B3A2A`) | primary buttons, links, the "STEP n OF 4" label, active nav |
 | sidebar text / muted / divider | `#E8EFE9` / `#A9BDB1` / `#36574A` | |
-| done-step mint | `#9FD3B2` | sidebar's primary colour, done ticks |
+| mint | `#9FD3B2` | the sidebar's primary and link colour (`[theme.sidebar]`) |
+| DATA block (sidebar) | dots: up to date `#7FCB9A`, amber `#E8B04B`, red `#EF7F72`, waiting `#5E7D6D`, working `#A9BDB1`; progress track `#2C4B3D` | `look.CSS` `.ddot`, `.dbar`, `.dsub` |
+| camping rule | no dispersed camping `#B4471C`, allowed with conditions `#2F7D57`, not confirmed `#8C958F` | map, legend and mile strip (`app_support.RULE_COLOR`, as RGB), and the Camping rules page (`rules_table/table.js` `COLOR` and `table.css`): change one, change all three. Step 3's rule chips use the pills instead, with `#FBE6DC`/`#8E3412` for no camping (`review_table/table.css`) |
 | card | white, border `#E2E1D9`, radius 14px | every card |
 | step 3 stripes (4px top border) | flagged `#9A5212`, needs a look `#2A5180`, not flagged `#8C958F`, yours `#2F5D46` | metric cards |
 | warning row | `#FFFBF4` | a step 2 check that warns |
@@ -72,7 +80,9 @@ two stable hooks:
    - `how_*` is a pale-green explainer.
    - `bar` is the dark action bar at the foot of steps 2–4.
    - `loaded` is the pale-green "file loaded" banner.
-   Give a new element a key that fits one of these, and it is styled already.
+   - `retry_<source>` is a sidebar DATA row's "Try again" button (`data_block()` in app.py).
+   Give a new element a key that fits one of these, and it is styled already. The prefixes match loosely
+   (`[class*="st-key-how"]`), which is why the How it works component is keyed `hiw_page` and not `how…`.
 2. **A `data-testid`.** For example `stMetricValue`, `stFileUploaderDropzone`, `stSidebar`,
    `stBaseButton-primary` / `stBaseButton-secondary` and `stCaptionContainer`. These are more stable than
    classes. Check them after an upgrade, because `shoot.py`'s look checks will fail if one moved.
@@ -108,16 +118,21 @@ Reach for these before writing CSS.
 
 **The review table is a component, not the grid.** Step 3's table is `review_table/` (html, `table.css`,
 `table.js`), registered once by `review_table()` in app.py through `st.components.v2.component` and fed 50
-rows a page (`PAGE_ROWS`). What it sends back: a `toggle` trigger `{id, value}` when a checkbox changes, and a
-`page` trigger with the page number. `draw_table` reruns only when the value differs from what Python already
-holds, so a trigger cannot loop. Its styles live in its own shadow DOM: `look.CSS` does not reach inside, and
-`table.css` does not leak out.
+rows a page (`PAGE_ROWS`). What it sends back: a `toggle` trigger `{id, value}` when a checkbox changes, a
+`page` trigger with the page number, and a `sort` trigger `{key: 'mile' | 'date', dir: 'asc' | 'desc'}` from the
+Mile and Date header buttons (Python sorts the whole tab; the table only ever holds one page). `draw_table` reruns
+only when the value differs from what Python already holds, so a trigger cannot loop. Its styles live in its own
+shadow DOM: `look.CSS` does not reach inside, and `table.css` does not leak out. The same holds for the two
+reference pages: **Camping rules** is `rules_table/`, registered by `rules_table()` and sending a `pick` trigger
+with a row's key, and **How it works** is `how_it_works/`, registered by `how_page()`.
 
 `table.js` writes comment text with `textContent` only, never `innerHTML`. A FarOut comment is text a stranger
 wrote. The highlight is `<mark>` elements built around the `(start, end)` spans from
 `classifier.highlight_spans()`: every matched term plus the distance phrase (`offset_text`), matched loosely
 (`ft.` and `ft`, curly quotes), checked on 2026-12-10 against the sample export (325 of 325 terms, 84 of 84
-distance phrases found).
+distance phrases found). That check ran in Python. The spans count code points, and `table.js` cuts the text by
+code point too (`Array.from`), not by JavaScript's UTF-16 units: cut by units, every mark after an emoji outside
+the Basic Multilingual Plane lands early (`tests/test_table_components.py` holds that case).
 
 **Editing look.CSS by hand: count the rules before and after.** On 2026-12-10 a find-and-replace that ran "to
 `</style>`" silently deleted the 26 original rules below it. `shoot.py` caught it as 16 look misses. A quick

@@ -697,14 +697,19 @@ def draw_filters(d):
                                  'comments that have no trail mile.')
     by_mile = span[0] > m_lo or span[1] < m_hi
 
-    lo, hi = d.date.min().date(), d.date.max().date()
-    dates = r3[2].date_input('Date written', value=(lo, hi), min_value=lo, max_value=hi, format='MM/DD/YYYY',
-                             key=f'f_dates_{ss.file[1]}')
-    # while a range is half-picked the widget returns one date: keep the full range until the second click
-    a, b = (dates[0], dates[1]) if isinstance(dates, (tuple, list)) and len(dates) == 2 else (lo, hi)
-    by_date = a > lo or b < hi
+    # an export with no usable date (none mapped, or none that parses) gets no date filter: its range would be
+    # missing at both ends, which st.date_input cannot draw
+    by_date, full = False, {}
+    if d.date.notna().any():
+        lo, hi = d.date.min().date(), d.date.max().date()
+        dates = r3[2].date_input('Date written', value=(lo, hi), min_value=lo, max_value=hi, format='MM/DD/YYYY',
+                                 key=f'f_dates_{ss.file[1]}')
+        # while a range is half-picked the widget returns one date: keep the full range until the second click
+        a, b = (dates[0], dates[1]) if isinstance(dates, (tuple, list)) and len(dates) == 2 else (lo, hi)
+        by_date = a > lo or b < hi
+        full[f'f_dates_{ss.file[1]}'] = (lo, hi)
     active = by_date or by_mile or any(picked.values())
-    ss.filter_full_ranges = {f'f_dates_{ss.file[1]}': (lo, hi)} | (
+    ss.filter_full_ranges = full | (
         {f'f_miles_{ss.file[1]}': (m_lo, m_hi)} if m_hi > m_lo else {})  # what Clear filters puts back
     r2[1].button('Clear filters', on_click=clear_filters, width='stretch', disabled=not active)
 

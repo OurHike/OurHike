@@ -22,6 +22,7 @@ STATE_DIR = 'state'
 LABELS_PATH = f'{STATE_DIR}/labels.csv'
 MAPPING_PATH = f'{STATE_DIR}/mapping.json'
 LABEL_COLS = ['comment_id', 'label', 'source', 'labeled_on', 'waypoint', 'text', 'note']
+KEPT = 'kept in the hide list'  # the source of a label made by downloading the hide list (app.keep_as_labels, #2097)
 
 def ourhike_clubs(folder):
     """(start_mile, end_mile, acronym, name) per stretch of OurHike's club_sections.json, OurHike miles."""
@@ -384,7 +385,14 @@ def save_labels(labels, changed_ids=None):
     with _SAVE_LOCK:
         if changed_ids is not None:
             changed = labels.comment_id.isin(list(changed_ids))
-            labels = merge_labels(merge_labels(labels[~changed], read_saved_labels()[0]), labels[changed])
+            disk = read_saved_labels()[0]
+            mine = labels[changed]
+            # a kept label is the rules' answer left standing, never the reviewer's: it does not write over a label
+            # stored since this tab read the store, such as another tab's correction
+            if len(disk):
+                stored = set(disk.comment_id[disk.source.astype(object).ne(KEPT)])
+                mine = mine[~(mine.source.astype(object).eq(KEPT) & mine.comment_id.isin(stored))]
+            labels = merge_labels(merge_labels(labels[~changed], disk), mine)
         out = labels.reindex(columns=LABEL_COLS).reset_index(drop=True)
         os.makedirs(STATE_DIR, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix='labels.', suffix='.tmp')
@@ -451,8 +459,11 @@ def merge_upload(old, new):
     older file never undoes a later correction. kept_out counts the uploaded rows that lost to a later label."""
     both = pd.concat([old.assign(_up=False), new.assign(_up=True)], ignore_index=True)
     when = pd.to_datetime(both.labeled_on, errors='coerce', format='%Y-%m-%d')
-    # oldest first and undated before all, stable so that on the same day the upload still comes after what is stored
-    order = when.sort_values(kind='stable', na_position='first').index
+    # a stored kept label (KEPT, #2097) is the rules' answer left standing, so any uploaded label replaces it, dated or
+    # not: it goes first of all. Then oldest first and undated before the dated, stable so that on the same day the
+    # upload still comes after what is stored.
+    kept = (~both._up & both.source.astype(object).eq(KEPT)).to_numpy()
+    order = pd.DataFrame({'k': ~kept, 'w': when}).sort_values(['k', 'w'], na_position='first', kind='stable').index
     out = both.loc[order].drop_duplicates('comment_id', keep='last').sort_index()
     kept_out = len(new) - int(out._up.sum())
     return out.drop(columns='_up').reset_index(drop=True), kept_out

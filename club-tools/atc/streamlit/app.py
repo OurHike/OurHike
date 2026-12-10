@@ -11,12 +11,14 @@ that area.
 import contextlib
 import datetime as dt
 import html
+import hashlib
 import io
 import json
 import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -234,7 +236,8 @@ def save_corrections(extra_ids=()):
     (app_support.save_labels merges them in, so another browser tab's saved corrections are kept). A file that cannot
     be written (open in Excel, a full disk) is said, and the corrections stay unsaved. Returns whether it was written."""
     try:
-        ss.labels = A.save_labels(ss.labels, list(ss.session_ids) + list(extra_ids))
+        ss.labels = A.save_labels(ss.labels, list(ss.session_ids) + list(ss.get('kept_pending', [])) + list(extra_ids))
+        ss.kept_pending = []
     except OSError as e:
         st.error(f'state/labels.csv could not be written ({e.strerror or e}). If it is open in another program, close '
                  'it and save again; until then these corrections are not saved.')
@@ -259,15 +262,19 @@ def set_label(rows, value):
     ss.packed = None  # the hide list already downloaded no longer matches
 
 
-KEPT = 'kept in the hide list'  # the source of a label made by downloading the hide list (#2097)
+KEPT = A.KEPT  # the source of a label made by downloading the hide list (#2097)
 
 
 def keep_as_labels(rows):
     """Label 1 for each flagged comment the reviewer left ticked in the hide list they download (#2097, the
-    maintainer's choice 2026-12-10). What they kept is what they agreed with; without it step 4 measured only the
-    corrections, every one a case where they disagreed, and read 0% both ways. A comment already labeled keeps its
-    label, as the reviewer's own answer always wins. Returns the IDs labeled, which count as this run's."""
-    have = set(ss.labels.comment_id)
+    maintainer's choice 2026-12-10). What they kept counts as agreement in step 4's measure, whether or not they read
+    it; without it step 4 measured only the corrections, every one a case where they disagreed, and read 0% both
+    ways. A comment already labeled, in this tab or in the store on disk (another tab's correction), keeps its label.
+
+    Kept labels are for measuring only: they are not corrections (ss.session_ids), they do not override the rules in
+    decisions(), and they wait in ss.kept_pending until save_corrections writes them, so a failed write leaves Save
+    offered rather than saying they were saved. Returns the IDs labeled."""
+    have = set(ss.labels.comment_id) | set(A.read_saved_labels()[0].comment_id)
     rows = rows[~rows.comment_id.isin(have)]
     if not len(rows):
         return []
@@ -275,17 +282,22 @@ def keep_as_labels(rows):
                         'labeled_on': dt.date.today().isoformat(), 'waypoint': rows.waypoint, 'text': rows.text,
                         'note': ''})
     ss.labels = A.merge_labels(ss.labels, new)
-    ss.session_ids = list(dict.fromkeys(ss.session_ids + new.comment_id.tolist()))
-    return new.comment_id.tolist()
+    ids = new.comment_id.tolist()
+    ss.kept_ids = list(dict.fromkeys(ss.get('kept_ids', []) + ids))
+    ss.kept_pending = list(dict.fromkeys(ss.get('kept_pending', []) + ids))
+    ss.saved = False
+    return ids
 
 
 def decisions(c):
     """rule_says: the rules' answer. stealth: the answer that goes in the hide list (a label wins)."""
     out = c.copy()
     out['rule_says'] = out.group.eq('Flagged')
-    # a reviewer's label wins; else an already-hidden row is left out (ATC has hidden it); else the rules.
+    # a reviewer's label wins; else an already-hidden row is left out (ATC has hidden it); else the rules. A kept label
+    # (#2097) is the rules' answer left standing, for measuring only: on a later export the rules decide again.
     # Plain Python, not Series.map(...).fillna(...): see app_support.lookup for the pandas 3.1 crash.
-    lab = {k: v for k, v in reviewer_label_map().items() if v in ('0', '1')}
+    own = ss.labels[ss.labels.source.astype(object).ne(KEPT)]
+    lab = {k: v for k, v in zip(own.comment_id, own.label) if v in ('0', '1')}
     hidden = out.hidden.eq(1).to_numpy(bool)
     rule = out.rule_says.to_numpy(bool)
     ids = [None if A.is_missing(i) else str(i) for i in out.comment_id]
@@ -415,34 +427,67 @@ def load_sheet():
     link = (ss.get('sheet_link') or '').strip()
     if not link:
         return
-    m = re.search(r'/spreadsheets/d/([A-Za-z0-9_-]+)', link)
     gid = re.search(r'gid=(\d+)', link)
+    tab = f'&gid={gid.group(1)}' if gid else ''
+    # a published link (File > Share > Publish to web) reads from /d/e/<id>/pub; a plain one from /d/<id>/export.
+    # Either may carry /u/<n>/ for a browser signed in to several accounts.
+    pub = re.search(r'/spreadsheets/(?:u/\d+/)?d/e/([A-Za-z0-9_-]+)', link)
+    m = pub or re.search(r'/spreadsheets/(?:u/\d+/)?d/([A-Za-z0-9_-]+)', link)
     if not m:
         ss.sheet_note = 'That does not look like a Google Sheets link.'
         return
-    url = f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv' + (f'&gid={gid.group(1)}' if gid else '')
+    url = (f'https://docs.google.com/spreadsheets/d/e/{m.group(1)}/pub?output=csv{tab}' if pub else
+           f'https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv{tab}')
+    share = 'Is it shared as "Anyone with the link can view"?'
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
-            body, kind = r.read(), r.headers.get('Content-Type') or ''
+            body, kind = r.read(), (r.headers.get('Content-Type') or '').lower()
             name = sheet_name(r.headers.get('Content-Disposition'))
-        if kind.startswith('text/html'):
-            raise ValueError('Google answered with a web page, not a CSV')
+        # a sign-in or error page, whatever its Content-Type says
+        if kind.startswith('text/html') or body.lstrip()[:15].lower().startswith((b'<!doctype', b'<html')):
+            raise ValueError(f'Google answered with a web page, not a CSV. {share}')
         rows = len(read_file(body, name))
-    except Exception as e:  # shown to the reviewer as is
-        ss.sheet_note = f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?'
+    except urllib.error.HTTPError as e:
+        ss.sheet_note = ('Could not read the sheet: ' +
+                         (f'Google refused it ({e.code}). {share}' if e.code in (401, 403) else
+                          f'Google found no such sheet or tab ({e.code}).' if e.code in (400, 404) else
+                          f'Google answered {e.code}. Try again in a moment.'))
         return
-    key = f'{m.group(1)}-{gid.group(1) if gid else 0}'
-    ss.sheet_loads = ss.get('sheet_loads', 0) + 1
+    except TimeoutError:
+        ss.sheet_note = 'Could not read the sheet: Google did not answer within 30 seconds. Try again in a moment.'
+        return
+    except Exception as e:  # shown to the reviewer as is
+        ss.sheet_note = f'Could not read the sheet ({e}).' + ('' if share in str(e) else f' {share}')
+        return
+    key = f'{"e:" if pub else ""}{m.group(1)}-{gid.group(1) if gid else 0}'
+    others = [n for n, _ in ss.get('uploads', [])] + [sh['name'] for sh in ss.get('sheets', []) if sh['key'] != key]
+    stem, n = name[:-4], 2
+    while name in others:  # one name per source, in load order: the list, the table and the File filter agree
+        name, n = f'{stem} ({n}).csv', n + 1
     ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key] + [
-        {'key': key, 'name': name, 'data': body, 'rows': rows, 'loaded': ss.sheet_loads}]
+        # keyed on the content, so loading an unchanged sheet again leaves the mapping and filters as they are
+        {'key': key, 'name': name, 'data': body, 'rows': rows, 'loaded': hashlib.sha1(body).hexdigest()}]
     ss.sheet_link = ''
 
 
 def remove_sheet(key):
-    """A sheet's ✕: the review is read again without it. Removing the last source empties step 1, as asked; an
-    uploader emptied by a visit to another step does not, since nobody asked for that."""
+    """A sheet's ✕: the review is read again without it."""
     ss.sheets = [sh for sh in ss.get('sheets', []) if sh['key'] != key]
-    if not ss.sheets and not ss.get('uploads'):
+    unload_if_empty()
+
+
+def uploads_changed():
+    """The uploader's own change: files dropped, or removed with their ✕. Only the reviewer's change reaches here;
+    the uploader coming back empty after a visit to another step does not, so that leaves the files loaded."""
+    ups = ss.get('uploads_widget') or []
+    ss.upload_id = tuple(u.file_id for u in ups)
+    ss.uploads = [(u.name, u.getvalue()) for u in ups]
+    unload_if_empty()
+
+
+def unload_if_empty():
+    """With every file and sheet removed, by the reviewer's own hand, nothing is loaded: step 1 starts empty."""
+    if not ss.get('sheets') and not ss.get('uploads'):
         for k in ('file', 'mapping', 'source_key'):
             ss.pop(k, None)
         ss.packed = None
@@ -454,14 +499,10 @@ def step1():
     st.write("Drop in ATC's FarOut comment exports, one file or several. We'll match their columns, check the data, "
              'then flag comments that point hikers to stealth sites.')
     ups = st.file_uploader('Drag one or more CSV or Excel files here, or a zip of them', type=['csv', 'xlsx', 'zip'],
-                           accept_multiple_files=True)
-    # an upload is known by its file_id, which every upload gets afresh: by name, a corrected file uploaded under the
-    # same name was ignored. The uploader comes back empty after a visit to another step, so an empty one changes
-    # nothing: the files last dropped stay, as the export did before several sources (#2095).
-    ids = tuple(u.file_id for u in ups or [])
-    if ids and ss.get('upload_id') != ids:
-        ss.upload_id = ids
-        ss.uploads = [(u.name, u.getvalue()) for u in ups]
+                           accept_multiple_files=True, key='uploads_widget', on_change=uploads_changed)
+    if ss.get('uploads') and not ups:  # back from another step: the uploader is empty, the files are still loaded
+        st.caption('Files loaded earlier: ' + ', '.join(look.md_literal(n) for n, _ in ss.uploads) +
+                   '. Files dropped here take their place; their sheets stay.')
     c1, c2 = st.columns([5, 1], vertical_alignment='bottom')
     c1.text_input('Or add a Google Sheet by its link', placeholder='https://docs.google.com/spreadsheets/d/…',
                   key='sheet_link')
@@ -490,10 +531,10 @@ def step1():
     try:
         raw = read_file(data, name)
     except Exception as e:  # any reader's error, not only ValueError: openpyxl raises BadZipFile; shown as is
-        st.error(f'Could not read {name} as a CSV or Excel file ({e}).')
+        st.error(f'Could not read {look.md_literal(name)} as a CSV or Excel file ({e}).')
         return
     if raw.empty:  # step 2's checks need at least one row
-        st.error(f'{name} has column headers but no rows, so there are no comments to check.')
+        st.error(f'{look.md_literal(name)} has column headers but no rows, so there are no comments to check.')
         return
     columns = [c for c in raw.columns if c != atc_export.SOURCE_COL]  # the bundle's own column is not the export's
     guess = atc_export.guess_mapping(columns)
@@ -503,7 +544,7 @@ def step1():
     span = f' · {dates.min():%b %Y} – {dates.max():%b %Y}' if dates.notna().any() else ''
     with st.container(border=True, key='loaded'):
         a, b = st.columns([4, 1])
-        a.markdown(f'**{name}**  \n{len(raw):,} comments · {len(columns)} columns{span}')
+        a.markdown(f'**{look.md_literal(name)}**  \n{len(raw):,} comments · {len(columns)} columns{span}')
         b.markdown(':gray-badge[ATC export]' if guess['comment_id'][1] == 'Exact' else ':gray-badge[spreadsheet]')
         if use_saved:
             st.caption('✓ Saved mapping from your last run applied')
@@ -773,9 +814,8 @@ def step3():
         # The hide list is the record that goes to ATC, so the labels that produced it are saved with it: a later
         # run then reproduces the same list instead of losing the corrections when the browser tab closes. The flags
         # the reviewer kept are labeled too (keep_as_labels), which is what step 4 measures agreement on.
-        kept = keep_as_labels(hide[hide.rule_says])
-        if kept or not ss.saved:
-            save_corrections(kept)
+        if keep_as_labels(hide[hide.rule_says]) or not ss.saved:
+            save_corrections()
         ss.packed = {**(ss.get('packed') or {}), (ss.file[1], which): (n, tag)}
         st.toast('Packed out. Leave No Trace! 🥾', icon='🧹')
 
@@ -787,7 +827,9 @@ def step3():
     p = ss.get('packed') if isinstance(ss.get('packed'), dict) else {}
     done = (ss.file[1], which) in p
     n_c = len(corrections)
-    y.button('Corrections saved' if ss.saved and n_c else f'Save {n_c} correction{"" if n_c == 1 else "s"}',
+    pending = len(ss.get('kept_pending', []))  # kept labels a failed write left unsaved
+    y.button('Corrections saved' if ss.saved and n_c else
+             f'Save {n_c} correction{"" if n_c == 1 else "s"}' + (f' and {pending:,} kept' if pending else ''),
              icon='💾', on_click=save, width='content', disabled=ss.saved)
     # a filter that leaves nothing checked is not offered an empty file, which would read as done; with no filter an
     # empty list is a true answer (nothing to hide) and can be downloaded
@@ -1375,23 +1417,24 @@ def step4():
     s_before = evaluate.score(evaluate.attach(c, before)[0])
     # one decimal: on a few hundred labels one untick is 0.2 points, and 99.8% shown as 100% would claim none
     pct = lambda x: '–' if x is None or (isinstance(x, float) and np.isnan(x)) else f'{x:.1%}'
-    delta = lambda a, b: None if any(isinstance(v, float) and np.isnan(v) for v in (a, b)) or a == b \
-        else f'{(a - b) * 100:+.1f} pts'
     m = [c.container(border=True, key=f'card_s4_{i}') for i, c in enumerate(st.columns(3))]
     tp, fp, fn = s_now['tp'], s_now['fp'], s_now['fn']
-    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']), delta(s_now['precision'], s_before['precision']),
-                help='Of the flagged comments with a label, the share labeled stealth: kept in a hide list you '
-                     'downloaded, or marked so in a labels file.')
-    m[0].caption(f'Precision · {tp:,} of {tp + fp:,} flags you reviewed were stealth · {fp:,} marked not stealth')
-    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']), delta(s_now['recall'], s_before['recall']),
-                help='Of the comments labeled stealth, the share the rules flagged. Only the misses you found count: '
+    # no delta on the two rates: a hide list downloaded this run adds its kept labels to one side only, and the jump
+    # read as the rules improving when only the labels had changed (review of #2097)
+    m[0].metric('🎯 When it flags, reviewers agree', pct(s_now['precision']),
+                help='Of the flagged comments with a label, the share labeled stealth. A flag left ticked in a hide list '
+                     'you downloaded counts as agreeing, whether or not it was read; an untick counts against.')
+    m[0].caption(f'Precision · {tp:,} of {tp + fp:,} labeled flags were stealth · {fp:,} marked not stealth')
+    m[1].metric('🔦 Stealth comments it catches', pct(s_now['recall']),
+                help='Of the comments labeled stealth, the share the rules flagged. Only the misses someone found count: '
                      'a stealth comment nobody looked at is not in the sum, so the true share can be lower.')
     new_miss = fn - s_before['fn']
-    m[1].caption(f'Recall · {tp:,} of {tp + fn:,} stealth comments you found were flagged · {fn:,} it missed' +
+    m[1].caption(f'Recall · {tp:,} of {tp + fn:,} comments labeled stealth were flagged · {fn:,} missed' +
                  (f', {new_miss} new this run' if new_miss > 0 else ''))
-    by_src = now.src.fillna('other labels').replace(
+    by_src = now.src.astype(object).fillna('other labels').replace(
         {'reviewer (this session)': 'corrections', KEPT: 'kept in the hide list you downloaded'}).value_counts()
-    m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{len(ss.session_ids)} this run' if ss.session_ids else None)
+    this_run = len(ss.session_ids) + len(ss.get('kept_ids', []))
+    m[2].metric('🏷️ Labeled comments', f'{s_now["n"]:,}', f'+{this_run:,} this run' if this_run else None)
     m[2].caption(' · '.join(f'{v:,} {k}' for k, v in by_src.items()))
     if ss.labels.empty:
         st.info('No labels yet, so there is nothing to measure against. Correct a few flags on step 3, or upload a '
@@ -1445,7 +1488,7 @@ def step4():
 def labels_uploaded():
     """Step 4's labels upload, read as it arrives, so the cards above it count the new labels on this very run."""
     up = ss.get('labels_upload')
-    if up is None or ss.get('_last_upload') == (up.name, up.size):
+    if up is None or ss.get('_last_upload') == hashlib.sha1(up.getvalue()).hexdigest():
         return
     try:
         new, unmatched = A.labels_from_upload(up, pipeline()[0])
@@ -1455,9 +1498,12 @@ def labels_uploaded():
     # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload), so an older
     # file uploaded again does not undo a later correction
     ss.labels, kept_out = A.merge_upload(ss.labels, new)
-    ss._last_upload = (up.name, up.size)
-    save_corrections(new.comment_id.tolist())  # this session's corrections are written too
+    ss._last_upload = hashlib.sha1(up.getvalue()).hexdigest()  # by content: an edited file of the same size is new
     ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
+    if not save_corrections(new.comment_id.tolist()):  # this session's corrections are written too
+        ss.labels_note = ('error', f'The labels from {look.md_literal(up.name)} were read but could not be saved; '
+                                   'they are kept for this session. Save again once state/labels.csv can be written.')
+        return
     ss.labels_note = ('success', f'Added {len(new) - kept_out:,} labels' +
                       (f'; {kept_out} kept the later label already stored' if kept_out else '') +
                       (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))

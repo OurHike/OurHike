@@ -9,6 +9,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 
 import numpy as np
 import pandas as pd
@@ -362,19 +363,38 @@ def load_saved_labels():
     return read_saved_labels()[0]
 
 
-def save_labels(labels):
-    """Write state/labels.csv whole or not at all: into a new file beside it, then renamed over it, so a write cut
-    short leaves the last complete file in place. Two browser tabs that both save still write over each other: the
-    last save wins, and nothing here merges them."""
-    os.makedirs(STATE_DIR, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix='labels.', suffix='.tmp')
-    os.close(fd)
-    try:
-        labels.reindex(columns=LABEL_COLS).to_csv(tmp, index=False)
-        os.replace(tmp, LABELS_PATH)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+_SAVE_LOCK = threading.Lock()
+
+
+def save_labels(labels, changed_ids=None):
+    """Write state/labels.csv whole or not at all, and return the labels written.
+
+    The file is written beside the store, then renamed over it, so a write cut short leaves the last complete file in
+    place. With changed_ids, only those comments' labels are taken from `labels`, merged onto the store as it is on
+    disk now: a correction another browser tab saved since this one read the store is kept, not written over with
+    what this tab read at start. A comment both tabs changed keeps the last save's label. Rows only `labels` has are
+    kept as well, so a store that is missing or unreadable loses nothing this tab holds. An unreadable one is set aside
+    by read_saved_labels as at start, but nothing tells the reviewer: app.py reports a set-aside store only when a
+    session first reads it. Without changed_ids, `labels` is written whole, and the last save wins.
+
+    The lock makes each read, merge and write one step for every browser tab of one `streamlit run`: Streamlit runs
+    each tab's script in a thread of the one server process. Two separate `streamlit run`s on the same state/ folder
+    can still both read before either writes."""
+    with _SAVE_LOCK:
+        if changed_ids is not None:
+            changed = labels.comment_id.isin(list(changed_ids))
+            labels = merge_labels(merge_labels(labels[~changed], read_saved_labels()[0]), labels[changed])
+        out = labels.reindex(columns=LABEL_COLS).reset_index(drop=True)
+        os.makedirs(STATE_DIR, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix='labels.', suffix='.tmp')
+        os.close(fd)
+        try:
+            out.to_csv(tmp, index=False)
+            os.replace(tmp, LABELS_PATH)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    return out
 
 
 def labels_from_upload(file, classified):

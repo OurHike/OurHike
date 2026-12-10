@@ -3,6 +3,7 @@ text, note and date here is invented."""
 import io
 import os
 import pathlib
+import threading
 
 import pandas as pd
 import pytest
@@ -74,6 +75,61 @@ def test_a_save_cut_short_leaves_the_last_complete_labels_file(state, monkeypatc
     # Was a labels.csv holding 'comment_id,lab': save_labels wrote over the file in place.
     assert (state / 'labels.csv').read_bytes() == before
     assert os.listdir(state) == ['labels.csv']  # and the half-written file beside it is gone
+
+
+def test_two_tabs_that_each_save_their_own_correction_keep_both(state):
+    # Two browser tabs read STORED at start; each changes a different comment and saves only that one. Was the second
+    # save writing its tab's whole frame, so the first tab's c2 = '1' went back to the '0' it read at start.
+    A.save_labels(STORED)
+    tab_1 = STORED.assign(label=['1', '1'])  # changed c2
+    tab_2 = STORED.assign(label=['0', '0'])  # changed c1
+    A.save_labels(tab_1, ['c2'])
+    seen_by_tab_2 = A.save_labels(tab_2, ['c1'])
+    assert by_comment(A.load_saved_labels(), 'label') == {'c1': '0', 'c2': '1'}
+    assert by_comment(seen_by_tab_2, 'label') == {'c1': '0', 'c2': '1'}  # tab 2 now holds tab 1's correction too
+    assert os.listdir(state) == ['labels.csv']
+
+
+def test_a_tab_that_saves_while_another_tab_is_saving_waits_and_keeps_both_corrections(state, monkeypatch):
+    # Tab 1's save has read the store and not yet written it when tab 2 saves. Without save_labels' lock tab 2 read
+    # the same store, wrote c1 = '0', and tab 1's write then put c1 back to the '1' it had read.
+    A.save_labels(STORED)
+    tab_1_has_read, release_tab_1 = threading.Event(), threading.Event()
+    read = A.read_saved_labels
+
+    def tab_1_pauses_after_reading():
+        out = read()
+        if threading.current_thread().name == 'tab 1':
+            tab_1_has_read.set()
+            release_tab_1.wait(5)
+        return out
+    monkeypatch.setattr(A, 'read_saved_labels', tab_1_pauses_after_reading)
+    tab_1 = threading.Thread(target=A.save_labels, args=(STORED.assign(label=['1', '1']), ['c2']), name='tab 1')
+    tab_2 = threading.Thread(target=A.save_labels, args=(STORED.assign(label=['0', '0']), ['c1']), name='tab 2')
+    tab_1.start()
+    assert tab_1_has_read.wait(5)
+    tab_2.start()
+    tab_2.join(0.5)  # unlocked, tab 2 reads and writes in this time; locked, it waits for tab 1, which still waits here
+    release_tab_1.set()
+    tab_1.join(5)
+    tab_2.join(5)
+    assert by_comment(A.load_saved_labels(), 'label') == {'c1': '0', 'c2': '1'}
+
+
+def test_a_save_of_some_comments_still_writes_the_rest_of_the_tabs_labels_when_no_store_is_on_disk(state):
+    # A store that is not there (first run, or deleted) is nothing to merge onto: the tab's other labels are written
+    # too, as a save of the whole frame would write them, not only the changed comment.
+    A.save_labels(STORED, ['c1'])
+    assert by_comment(A.load_saved_labels(), 'label') == {'c1': '1', 'c2': '0'}
+
+
+def test_a_save_of_some_comments_sets_an_unreadable_store_aside_rather_than_write_over_it(state):
+    body = 'comment_id;label\nc1;1\n'
+    (state / 'labels.csv').write_text(body)
+    A.save_labels(STORED.assign(label=['0', '0']), ['c1'])
+    assert by_comment(A.load_saved_labels(), 'label') == {'c1': '0', 'c2': '0'}
+    aside = [p for p in state.iterdir() if p.name.startswith('labels.unreadable-')]
+    assert [p.read_text() for p in aside] == [body]
 
 
 # ------------------------------------------------------------------ uploads

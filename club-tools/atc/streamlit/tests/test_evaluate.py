@@ -35,3 +35,21 @@ def test_a_text_label_that_matches_two_comments_is_not_a_negative_count():
 def test_a_label_whose_id_is_unknown_still_matches_by_its_text():
     _, unmatched = evaluate.attach(CLASSIFIED, labels([('zz', 'nice view', '0')]))
     assert unmatched == 0
+
+
+def test_labels_that_all_match_by_id_never_normalize_a_comments_text(monkeypatch):
+    # attach normalized every comment's text before the ID join, though step 4's labels all carry IDs and never
+    # reach the text fallback: 34 ms of 43 ms per call on the sample export (measured 2026-12-10).
+    real, seen = evaluate.norm_text, []
+    monkeypatch.setattr(evaluate, 'norm_text', lambda t: seen.append(t) or real(t))
+    j, unmatched = evaluate.attach(CLASSIFIED, labels([('c1', None, '1'), ('c4', None, '0')]))
+    assert sorted(j.comment_id) == ['c1', 'c4'] and unmatched == 0
+    assert seen == []
+
+
+def test_the_text_fallback_normalizes_only_the_comments_no_id_reached(monkeypatch):
+    real, seen = evaluate.norm_text, []
+    monkeypatch.setattr(evaluate, 'norm_text', lambda t: seen.append(t) or real(t))
+    j, unmatched = evaluate.attach(CLASSIFIED, labels([('c1', None, '1'), (None, 'nice view', '0')]))
+    assert sorted(j.comment_id) == ['c1', 'c4'] and unmatched == 0
+    assert sorted(seen) == ['Nice view', 'Same words twice', 'Same words twice']

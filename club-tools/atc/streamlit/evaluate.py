@@ -54,16 +54,19 @@ def attach(classified, labels):
     """Join labels to classified rows by ID, falling back to text. Returns (joined, unmatched count): the label rows
     that reached no comment. Counted on the label rows rather than as len(labels) - len(joined), which a repeated ID
     (one joined row for two label rows) or a text shared by several comments (several joined rows for one) skews,
-    down to a negative count."""
-    c = classified.copy()
-    c['text_key'] = c.text.map(norm_text)
+    down to a negative count.
+
+    A comment's text is normalized only when some label is left for the text fallback, and only for the comments no
+    ID reached: step 4's labels all carry IDs, so it never needs the text. Rows joined by ID carry no text_key."""
     by_id = labels.dropna(subset=['comment_id']).drop_duplicates('comment_id', keep='last')
-    j = c.merge(by_id[['comment_id', 'label']], on='comment_id', how='inner')
+    j = classified.merge(by_id[['comment_id', 'label']], on='comment_id', how='inner')
     matched = labels.comment_id.isin(j.comment_id)
     rest = labels[~matched]
     if rest.text_key.notna().any():
         by_text = rest.dropna(subset=['text_key']).drop_duplicates('text_key', keep='last')
-        j2 = c[~c.comment_id.isin(j.comment_id)].merge(by_text[['text_key', 'label']], on='text_key', how='inner')
+        left = classified[~classified.comment_id.isin(j.comment_id)]
+        left = left.assign(text_key=left.text.map(norm_text))
+        j2 = left.merge(by_text[['text_key', 'label']], on='text_key', how='inner')
         matched |= labels.text_key.isin(j2.text_key)
         j = pd.concat([j, j2])
     return j, int((~matched).sum())

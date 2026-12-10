@@ -1,0 +1,3314 @@
+{
+ "source": "https://appalachiantrail.org/experience/hike-the-trail/essential-skills/camping-shelters/camping-regulations/",
+ "read_on": "2026-12-10",
+ "approval": "Maintainer, 2026-12-10: \"I am working with the ATC - this is allowed.\"",
+ "note": "Where each of ATC's rows applies and what its words decide: judgement only. ATC's own words are read from the live page at run time; camping_sha256 says which words a row was placed from.",
+ "rows": [
+  {
+   "table": "Maine",
+   "row": 1,
+   "area": "Sections in Maine not listed below",
+   "club": "MATC / AMC",
+   "camping_sha256": "a63926b8d510d7348aadcfa07fef1e6891c9beffdb8bc0d02a49e10b5e2b4eb2",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "ME",
+     "evidence": [
+      "ME\tNATIONAL PARK SERVICE - APPA\t191.8\t1936.2\t2167.2",
+      "ME\tSTATE OF MAINE\t87.3\t1916.0\t2197.8"
+     ],
+     "category": "allowed_with_conditions",
+     "category_from_atc_words": "unknown",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)"
+    },
+    {
+     "kind": "elevation",
+     "state": "ME",
+     "min_ft": 3500,
+     "category": "prohibited",
+     "note": "Treeline taken as 3,500 ft (maintainer ruling 2026-12-10: \"choose a treeline elevation and use that for maine ... specific to maine\"). Source: the Maine Natural Areas Program, \"alpine conditions are restricted in Maine to mountains above 3500'\" (maine.gov/dacf/mnap/features/eco_alpine.htm); its krummholz band runs 2,700-3,700 ft, and a Rhodora survey of Baxter puts treeline at 980-1,130 m (3,200-3,700 ft). Elevation from OurHike's elevation_profile.json on the same mile axis.",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)",
+     "label": "above treeline"
+    }
+   ]
+  },
+  {
+   "table": "Maine",
+   "row": 2,
+   "area": "Baxter State Park",
+   "club": "MATC",
+   "camping_sha256": "09331fa50cfc2319c40624d4df3e820ec96b2bed619d6d064c910c407e4a1177",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2183.2,
+     "to_mile": 2197.9,
+     "from_landmark": "Abol Stream",
+     "to_landmark": "Katahdin",
+     "evidence": [
+      "2182.74\tME\tviewpoint\tAbol Bridge",
+      "2182.8\t2183.1\tME\tPUBLIC ROW",
+      "2183.2\t2197.8\tME\tSTATE OF MAINE",
+      "2192.49\tME\tshelter\tThe Birches Lean-to Shelter 1",
+      "2197.86\tME\tviewpoint\tKatahdin Summit (E)"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -68.959203,
+      45.835327
+     ],
+     "to_at": [
+      -68.921491,
+      45.90447
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Maine",
+   "row": 3,
+   "area": "100 Mile Wilderness",
+   "club": "MATC",
+   "camping_sha256": "be28151f94ddbddb570e1f22f7696dc3156ca7172f2432a09ba0170d41e323d2",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2083.3,
+     "to_mile": 2182.74,
+     "from_landmark": "ME 15",
+     "to_landmark": "Abol Bridge",
+     "evidence": [
+      "2083.30\tME\tparking\tME Rte 15 (Monson) Parking Area",
+      "2083.3\t2084.6\tME\tSTATE OF MAINE INLAND FISHERIES",
+      "2182.74\tME\tviewpoint\tAbol Bridge",
+      "2169.7\t2182.7\tME\tSTATE OF MAINE",
+      "2182.8\t2183.1\tME\tPUBLIC ROW"
+     ],
+     "category": "allowed_with_conditions",
+     "category_from_atc_words": "unknown",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)",
+     "from_at": [
+      -69.53544,
+      45.331169
+     ],
+     "to_at": [
+      -68.967649,
+      45.835307
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2157.24,
+     "to_mile": 2165.45,
+     "from_landmark": "road crossing south of Nahmakanta Lake",
+     "to_landmark": "Pollywog Stream bridge",
+     "evidence": [
+      "2157.24\tME\tparking\tNahmakanta South Campground Parking Area",
+      "2162.12\tME\tviewpoint\tNahmakanta Lake",
+      "2165.29\tME\tparking\tPollywog Stream Trailhead Parking Area",
+      "2165.45\tME\tviewpoint\tPollywog Stream",
+      "2102.9\t2167.2\tME\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -69.108712,
+      45.736549
+     ],
+     "to_at": [
+      -69.170879,
+      45.780181
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2113.78,
+     "to_mile": 2117.08,
+     "from_landmark": "north side of the West Branch of the Pleasant River",
+     "to_landmark": "Gulf Hagas Cut-off trail",
+     "evidence": [
+      "2113.78\tME\tviewpoint\tThe Hermitage",
+      "2113.96\tME\tparking\tGulf Hagas (KI Rd) Parking Area",
+      "2117.08\tME\tviewpoint\tHead of the Gulf",
+      "2119.32\tME\tshelter\tCarl A. Newhall Lean-to Shelter",
+      "2102.9\t2167.2\tME\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -69.288437,
+      45.478954
+     ],
+     "to_at": [
+      -69.319013,
+      45.504575
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2169.51,
+     "to_mile": 2173.47,
+     "from_landmark": "Rainbow Lake Dam",
+     "to_landmark": "east end of Rainbow Lake",
+     "evidence": [
+      "2169.51\tME\tviewpoint\tRainbow Lake Dam",
+      "2171.43\tME\tcampsite\tRainbow Spring Campsite",
+      "2173.47\tME\tviewpoint\tRainbow Mountain",
+      "2167.3\t2169.5\tME\tSTATE OF MAINE",
+      "2169.6\t2169.6\tME\tTHE NATURE CONSERVANCY",
+      "2169.7\t2182.7\tME\tSTATE OF MAINE"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -69.164454,
+      45.817872
+     ],
+     "to_at": [
+      -69.096702,
+      45.8141
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "elevation",
+     "state": "ME",
+     "min_ft": 3500,
+     "from_mile": 2083.3,
+     "to_mile": 2182.74,
+     "category": "prohibited",
+     "note": "Treeline taken as 3,500 ft (maintainer ruling 2026-12-10: \"choose a treeline elevation and use that for maine ... specific to maine\"). Source: the Maine Natural Areas Program, \"alpine conditions are restricted in Maine to mountains above 3500'\" (maine.gov/dacf/mnap/features/eco_alpine.htm); its krummholz band runs 2,700-3,700 ft, and a Rhodora survey of Baxter puts treeline at 980-1,130 m (3,200-3,700 ft). Elevation from OurHike's elevation_profile.json on the same mile axis.",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)",
+     "from_at": [
+      -69.53544,
+      45.331169
+     ],
+     "to_at": [
+      -68.967649,
+      45.835307
+     ],
+     "label": "above treeline"
+    }
+   ]
+  },
+  {
+   "table": "Maine",
+   "row": 4,
+   "area": "Bigelow Preserve",
+   "club": "MATC",
+   "camping_sha256": "a63926b8d510d7348aadcfa07fef1e6891c9beffdb8bc0d02a49e10b5e2b4eb2",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 2009.49,
+     "to_mile": 2028.57,
+     "from_landmark": "ME 27",
+     "to_landmark": "about 0.6 miles south of Long Falls Dam Road",
+     "evidence": [
+      "2009.49\tME\tparking\tME Rte 27 Parking Area",
+      "2029.17\tME\tparking\tLong Falls Dam Rd Parking Area",
+      "1992.7\t2010.2\tME\tNATIONAL PARK SERVICE - APPA",
+      "2010.3\t2026.3\tME\tSTATE OF MAINE",
+      "2026.4\t2026.4\tME\tNATIONAL PARK SERVICE - APPA",
+      "2026.5\t2028.5\tME\tSTATE OF MAINE",
+      "2028.6\t2045.8\tME\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "allowed_with_conditions",
+     "category_from_atc_words": "unknown",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)",
+     "from_at": [
+      -70.356937,
+      45.103068
+     ],
+     "to_at": [
+      -70.165227,
+      45.153342
+     ]
+    },
+    {
+     "kind": "elevation",
+     "state": "ME",
+     "min_ft": 3500,
+     "from_mile": 2009.49,
+     "to_mile": 2028.57,
+     "category": "prohibited",
+     "note": "Treeline taken as 3,500 ft (maintainer ruling 2026-12-10: \"choose a treeline elevation and use that for maine ... specific to maine\"). Source: the Maine Natural Areas Program, \"alpine conditions are restricted in Maine to mountains above 3500'\" (maine.gov/dacf/mnap/features/eco_alpine.htm); its krummholz band runs 2,700-3,700 ft, and a Rhodora survey of Baxter puts treeline at 980-1,130 m (3,200-3,700 ft). Elevation from OurHike's elevation_profile.json on the same mile axis.",
+     "ruling": "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline)",
+     "from_at": [
+      -70.356937,
+      45.103068
+     ],
+     "to_at": [
+      -70.165227,
+      45.153342
+     ],
+     "label": "above treeline"
+    }
+   ]
+  },
+  {
+   "table": "Maine",
+   "row": 5,
+   "area": "Speck Pond",
+   "club": "AMC",
+   "camping_sha256": "1b2681f5e2d3b4f4d03cb1e4f7a400bbfcc4695a433a9e948b845d2c0e9bfbdb",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "ME",
+     "from_mile": 1925.9,
+     "to_mile": 1925.92,
+     "from_landmark": "Speck Pond Shelter",
+     "to_landmark": "Speck Pond Shelter Group Campsite",
+     "evidence": [
+      "1925.90\tME\tshelter\tSpeck Pond Shelter",
+      "1925.90\tME\tviewpoint\tSpeck Pond",
+      "1925.92\tME\tcampsite\tSpeck Pond Shelter Group Campsite",
+      "1916.0\t1928.1\tME\tSTATE OF MAINE"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -70.972805,
+      44.564774
+     ],
+     "to_at": [
+      -70.972667,
+      44.564982
+     ]
+    }
+   ]
+  },
+  {
+   "table": "New Hampshire",
+   "row": 1,
+   "area": "White Mountain National Forest (WMNF)",
+   "club": "AMC",
+   "camping_sha256": "1e25ce40793c44d1dde630722dcc6fd5777acf4066d1179e295203989a566cd1",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "evidence": [
+      "NH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN\t150.0\t1756.2\t1915.3",
+      "ME\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN\t0.6\t1915.4\t1915.9"
+     ],
+     "category": "prohibited",
+     "category_from_atc_words": "allowed_with_conditions",
+     "ruling": "maintainer 2026-12-10: \"NH doesn't allow dispersed camping in the white mountains.\" ATC's WMNF row allows camping only a set distance off the trail; a site a FarOut comment points to is beside the trail, so along the A.T. it reads as no dispersed camping."
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1864.86,
+     "to_mile": 1866.38,
+     "from_landmark": "Mt Washington",
+     "to_landmark": "Mt Clay",
+     "evidence": [
+      "1864.86\tNH\tviewpoint\tMt Washington (NW)",
+      "1866.38\tNH\tviewpoint\tMt Clay (S)",
+      "1855.9\t1899.2\tNH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -71.305634,
+      44.270915
+     ],
+     "to_at": [
+      -71.317652,
+      44.285738
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "New Hampshire",
+   "row": 2,
+   "area": "US 2 to ME/NH state line",
+   "club": "AMC",
+   "camping_sha256": "2e1992b1edbbed01260d4020befdc0836e0045589d7dff79796f64f4bcba0f65",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "NH",
+     "from_mile": 1899.28,
+     "to_mile": 1915.3,
+     "from_landmark": "US 2",
+     "to_landmark": "ME/NH state line",
+     "evidence": [
+      "1899.28\tNH\tparking\tUS 2 (Rattle River) Parking Area",
+      "1901.0\t1915.3\tNH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN",
+      "1915.4\t1915.9\tME\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "category_from_atc_words": "allowed_with_conditions",
+     "ruling": "maintainer 2026-12-10: \"NH doesn't allow dispersed camping in the white mountains.\" ATC's WMNF row allows camping only a set distance off the trail; a site a FarOut comment points to is beside the trail, so along the A.T. it reads as no dispersed camping. maintainer 2026-12-10: \"it shouldnt be ALL of NH, only within the [national forest]\". Limited to White Mountain NF land (AT_Lands ADMIN) inside the row's span; the state, town and county stretches inside it keep their own rules.",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "from_at": [
+      -71.109367,
+      44.400774
+     ],
+     "to_at": [
+      -71.031806,
+      44.482314
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1899.3,
+     "to_mile": 1900.9,
+     "from_landmark": "US 2",
+     "to_landmark": "end of the STATE OF NEW HAMPSHIRE run north of the Androscoggin",
+     "evidence": [
+      "1899.3\t1899.4\tNH\tSTATE OF NEW HAMPSHIRE",
+      "1899.5\t1899.9\tNH\tCOOS COUNTY, NEW HAMPSHIRE",
+      "1900.0\t1900.9\tNH\tSTATE OF NEW HAMPSHIRE",
+      "1899.82\tNH\tviewpoint\tAndroscoggin River",
+      "1900.02\tNH\tparking\tHogan Rd North Parking Area",
+      "1901.0\t1915.3\tNH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -71.109381,
+      44.401038
+     ],
+     "to_at": [
+      -71.129686,
+      44.404531
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "New Hampshire",
+   "row": 3,
+   "area": "Mt. Moosilauke to CT River",
+   "club": "DOC",
+   "camping_sha256": "51a8cf5044ac5a21e6a9bbdb1908fb9c9e0c91cb025fd6cc50722e8fd5a10eb9",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "NH",
+     "from_mile": 1755,
+     "to_mile": 1804.52,
+     "from_landmark": "CT River",
+     "to_landmark": "Mt. Moosilauke",
+     "evidence": [
+      "1754.1\t1754.9\tVT\tSTATE OF VERMONT",
+      "1755.0\t1755.0\tNH\tSTATE OF NEW HAMPSHIRE",
+      "1755.1\t1756.1\tNH\tTOWN OF HANOVER",
+      "1755.54\tNH\tresupply\tHanover",
+      "1804.52\tNH\tviewpoint\tMt Moosilauke East"
+     ],
+     "category": "prohibited",
+     "category_from_atc_words": "allowed_with_conditions",
+     "ruling": "maintainer 2026-12-10: \"NH doesn't allow dispersed camping in the white mountains.\" ATC's WMNF row allows camping only a set distance off the trail; a site a FarOut comment points to is beside the trail, so along the A.T. it reads as no dispersed camping. maintainer 2026-12-10: \"it shouldnt be ALL of NH, only within the [national forest]\". Limited to White Mountain NF land (AT_Lands ADMIN) inside the row's span; the state, town and county stretches inside it keep their own rules.",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "from_at": [
+      -72.300134,
+      43.703799
+     ],
+     "to_at": [
+      -71.831377,
+      44.023483
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1755,
+     "to_mile": 1756.1,
+     "from_landmark": "CT River",
+     "to_landmark": "end of the TOWN OF HANOVER run",
+     "evidence": [
+      "1755.0\t1755.0\tNH\tSTATE OF NEW HAMPSHIRE",
+      "1755.1\t1756.1\tNH\tTOWN OF HANOVER",
+      "1755.54\tNH\tresupply\tHanover",
+      "1756.2\t1763.8\tNH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.300134,
+      43.703799
+     ],
+     "to_at": [
+      -72.28089,
+      43.698287
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1789,
+     "to_mile": 1789.1,
+     "from_landmark": "start of the STATE OF NEW HAMPSHIRE run",
+     "to_landmark": "end of the STATE OF NEW HAMPSHIRE run",
+     "evidence": [
+      "1789.0\t1789.1\tNH\tSTATE OF NEW HAMPSHIRE"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -71.983892,
+      43.901387
+     ],
+     "to_at": [
+      -71.981878,
+      43.901107
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1790.6,
+     "to_mile": 1790.7,
+     "from_landmark": "start of the NATIONAL PARK SERVICE",
+     "to_landmark": "end of the NATIONAL PARK SERVICE",
+     "evidence": [
+      "1790.6\t1790.7\tNH\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -71.966894,
+      43.915125
+     ],
+     "to_at": [
+      -71.965089,
+      43.915665
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "NH",
+     "from_mile": 1799.6,
+     "to_mile": 1800.9,
+     "from_landmark": "start of the STATE OF NEW HAMPSHIRE run",
+     "to_landmark": "end of the STATE OF NEW HAMPSHIRE run",
+     "evidence": [
+      "1799.6\t1800.9\tNH\tSTATE OF NEW HAMPSHIRE",
+      "1801.0\t1821.7\tNH\tUNITED STATES FOREST SERVICE - WHITE MOUNTAIN"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -71.890449,
+      43.992799
+     ],
+     "to_at": [
+      -71.874914,
+      43.998669
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 1,
+   "area": "Green Mountain National Forest (GMNF)",
+   "club": "GMC",
+   "camping_sha256": "fe015878c6913a802c3db45b7240022c828668fa6142488ecebeea053325d158",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "VT",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - GREEN MOUNTAIN"
+     ],
+     "evidence": [
+      "VT\tUNITED STATES FOREST SERVICE - GREEN MOUNTAIN\t141.2\t1604.5\t1753.1"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 2,
+   "area": "CT River to US 4",
+   "club": "GMC",
+   "camping_sha256": "534bb42bd8d6adb25326c3579396e0c683f0df8ff83d397a7bd68e3752315394",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1706.8,
+     "to_mile": 1754.9,
+     "from_landmark": "US 4",
+     "to_landmark": "CT River",
+     "evidence": [
+      "1706.80\tVT\tshelter\tChurchill Scott Shelter",
+      "1708.64\tVT\tviewpoint\tMendon Brook",
+      "1754.09\tVT\tresupply\tNorwich",
+      "1754.1\t1754.9\tVT\tSTATE OF VERMONT",
+      "1755.0\t1755.0\tNH\tSTATE OF NEW HAMPSHIRE"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -72.85263,
+      43.645713
+     ],
+     "to_at": [
+      -72.302041,
+      43.704194
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1711.6,
+     "to_mile": 1712.6,
+     "from_landmark": "start of the STATE OF VERMONT run before VT 100",
+     "to_landmark": "end of the STATE OF VERMONT run past Kent Pond",
+     "evidence": [
+      "1711.6\t1712.6\tVT\tSTATE OF VERMONT",
+      "1712.02\tVT\tparking\tVT Rte 100 Parking Area",
+      "1712.66\tVT\tviewpoint\tKent Pond"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.81636,
+      43.673729
+     ],
+     "to_at": [
+      -72.801302,
+      43.672781
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1713.7,
+     "to_mile": 1713.9,
+     "from_landmark": "start of the VERMONT LAND TRUST run",
+     "to_landmark": "end of the VERMONT LAND TRUST run",
+     "evidence": [
+      "1713.7\t1713.9\tVT\tVERMONT LAND TRUST"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.787188,
+      43.676666
+     ],
+     "to_at": [
+      -72.787692,
+      43.679023
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1717.6,
+     "to_mile": 1717.8,
+     "from_landmark": "start of the STATE OF VERMONT run",
+     "to_landmark": "end of the STATE OF VERMONT run",
+     "evidence": [
+      "1717.6\t1717.8\tVT\tSTATE OF VERMONT"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.745999,
+      43.691175
+     ],
+     "to_at": [
+      -72.742841,
+      43.69093
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1719,
+     "to_mile": 1722.9,
+     "from_landmark": "start of the STATE OF VERMONT run",
+     "to_landmark": "end of the STATE OF VERMONT run",
+     "evidence": [
+      "1719.0\t1722.9\tVT\tSTATE OF VERMONT",
+      "1719.35\tVT\tparking\tStoney Brook Rd Parking Area"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.725045,
+      43.692003
+     ],
+     "to_at": [
+      -72.677668,
+      43.690728
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1745.7,
+     "to_mile": 1746.6,
+     "from_landmark": "start of the WINDSOR COUNTY run before the White River",
+     "to_landmark": "end of the second WINDSOR COUNTY run",
+     "evidence": [
+      "1745.7\t1745.9\tVT\tWINDSOR COUNTY",
+      "1746.0\t1746.3\tVT\tSTATE OF VERMONT",
+      "1746.4\t1746.6\tVT\tWINDSOR COUNTY",
+      "1745.92\tVT\tviewpoint\tWhite River"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.422341,
+      43.710535
+     ],
+     "to_at": [
+      -72.413891,
+      43.720278
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1753.2,
+     "to_mile": 1754.9,
+     "from_landmark": "start of the WINDSOR COUNTY run",
+     "to_landmark": "CT River",
+     "evidence": [
+      "1753.2\t1754.0\tVT\tWINDSOR COUNTY",
+      "1754.1\t1754.9\tVT\tSTATE OF VERMONT",
+      "1754.09\tVT\tresupply\tNorwich"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -72.322792,
+      43.710821
+     ],
+     "to_at": [
+      -72.302041,
+      43.704194
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 3,
+   "area": "Killington",
+   "club": "GMC",
+   "camping_sha256": "0045137b2583f4c3bb256b92ea5609064420e312d436ec684f69e2f949e5e9a2",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1702.32,
+     "to_mile": 1706.8,
+     "from_landmark": "Cooper Lodge",
+     "to_landmark": "Churchill Scott Shelter",
+     "evidence": [
+      "1702.32\tVT\tviewpoint\tKillington Summit",
+      "1702.40\tVT\tshelter\tCooper Lodge Shelter",
+      "1705.26\tVT\tshelter\tPico Camp Shelter",
+      "1706.80\tVT\tshelter\tChurchill Scott Shelter",
+      "1691.0\t1711.5\tVT\tUNITED STATES FOREST SERVICE - GREEN MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.822564,
+      43.604934
+     ],
+     "to_at": [
+      -72.85263,
+      43.645713
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 4,
+   "area": "Clarendon Gorge",
+   "club": "GMC",
+   "camping_sha256": "d353a8391bdb473e1bf8f0a7f74247caa9bfab828e12a73059d127e0f10c4261",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1690.7,
+     "to_mile": 1690.92,
+     "from_landmark": "Clarendon Gorge",
+     "to_landmark": "VT 103",
+     "evidence": [
+      "1690.7\t1690.9\tVT\tSTATE OF VERMONT",
+      "1690.83\tVT\tviewpoint\tClarendon Gorge",
+      "1690.92\tVT\tparking\tClarendon Gorge (VT Rte 103) Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.925439,
+      43.518376
+     ],
+     "to_at": [
+      -72.925193,
+      43.521269
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 5,
+   "area": "Little Rock Pond",
+   "club": "GMC",
+   "camping_sha256": "4bc9fe1824ec1614811a93f56665fdb7a09723eed10a56f35dd46ecdfbb87ca1",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1677.83,
+     "to_mile": 1679.35,
+     "from_landmark": "0.5 mi south of Little Rock Pond",
+     "to_landmark": "0.5 mi north of Little Rock Pond",
+     "evidence": [
+      "1678.33\tVT\tprivy\tLittle Rock Pond Shelter Privy",
+      "1678.38\tVT\tshelter\tLittle Rock Pond Shelter",
+      "1678.63\tVT\tviewpoint\tLittle Rock Pond",
+      "1678.80\tVT\tcampsite\tLittle Rock Pond Shelter Group Campsite",
+      "1678.85\tVT\tprivy\tLittle Rock Pond Groupsite Privy",
+      "1661.8\t1690.6\tVT\tUNITED STATES FOREST SERVICE - GREEN MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.955695,
+      43.391443
+     ],
+     "to_at": [
+      -72.945282,
+      43.408664
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 6,
+   "area": "Griffith Lake & Peru Peak",
+   "club": "GMC",
+   "camping_sha256": "0a83e1c0e2dbd6843d6b764a8aa4dc87da915545db57df4e8156628b73f2e4a0",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1668.64,
+     "to_mile": 1669.65,
+     "from_landmark": "0.5 mi south of Griffith Lake",
+     "to_landmark": "0.5 mi north of Griffith Lake",
+     "evidence": [
+      "1668.70\tVT\tshelter\tPeru Peak Shelter",
+      "1669.14\tVT\tcampsite\tGriffith Lake Tentsite Campsite",
+      "1669.15\tVT\tviewpoint\tGriffith Lake",
+      "1661.8\t1690.6\tVT\tUNITED STATES FOREST SERVICE - GREEN MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.95119,
+      43.301267
+     ],
+     "to_at": [
+      -72.957474,
+      43.310213
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 7,
+   "area": "Stratton Pond and Stratton Mountain",
+   "club": "GMC",
+   "camping_sha256": "293c8da21205fdf5f17a60e4201a446b43119677c4f9c5f77d5281c9bae18379",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1641.19,
+     "to_mile": 1648.55,
+     "from_landmark": "Stratton-Arlington Rd",
+     "to_landmark": "0.5 mi north of Stratton Pond",
+     "evidence": [
+      "1641.19\tVT\tparking\tStratton-Arlington Rd Parking Area",
+      "1644.90\tVT\tviewpoint\tStratton Mountain Fire Tower (NW)",
+      "1647.93\tVT\tshelter\tStratton Pond Shelter",
+      "1648.05\tVT\tviewpoint\tStratton Pond",
+      "1648.18\tVT\tcampsite\tStratton View Campsite",
+      "1607.4\t1661.5\tVT\tUNITED STATES FOREST SERVICE - GREEN MOUNTAIN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.96768,
+      43.061122
+     ],
+     "to_at": [
+      -72.963707,
+      43.110481
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1641.19,
+     "to_mile": 1647.43,
+     "from_landmark": "Stratton-Arlington Rd",
+     "to_landmark": "edge of the Stratton Pond 0.5-mile zone",
+     "evidence": [
+      "1641.19\tVT\tparking\tStratton-Arlington Rd Parking Area",
+      "1644.90\tVT\tviewpoint\tStratton Mountain Fire Tower (NW)",
+      "1647.93\tVT\tshelter\tStratton Pond Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.96768,
+      43.061122
+     ],
+     "to_at": [
+      -72.954054,
+      43.102375
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VT",
+     "from_mile": 1647.43,
+     "to_mile": 1648.55,
+     "from_landmark": "0.5 mi south of Stratton Pond",
+     "to_landmark": "0.5 mi north of Stratton Pond",
+     "evidence": [
+      "1647.93\tVT\tshelter\tStratton Pond Shelter",
+      "1648.04\tVT\tcampsite\tStratton Pond Caretaker Campsite",
+      "1648.05\tVT\tviewpoint\tStratton Pond",
+      "1648.18\tVT\tcampsite\tStratton View Campsite"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -72.954054,
+      43.102375
+     ],
+     "to_at": [
+      -72.963707,
+      43.110481
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Vermont",
+   "row": 8,
+   "area": "VT 9 to Mass. 2 (North Adams)",
+   "club": "GMC",
+   "camping_sha256": "ec4c68fa29da735651642f9c690c9a65d612e94bcc877be880701b4494f05569",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 1600.6,
+     "to_mile": 1618.56,
+     "from_landmark": "Mass. 2",
+     "to_landmark": "VT 9",
+     "evidence": [
+      "1599.8\t1600.5\tMA\tCITY OF NORTH ADAMS",
+      "1600.6\t1600.6\tMA\tSTATE OF MASSACHUSETTS",
+      "1601.16\tMA\tresupply\tNorth Adams",
+      "1604.2\t1604.4\tVT\tPRIVATE / UNKNOWN",
+      "1607.1\t1607.3\tVT\tPRIVATE / UNKNOWN",
+      "1618.56\tVT\tparking\tVT Rte 9 Parking Area"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -73.151953,
+      42.70321
+     ],
+     "to_at": [
+      -73.116078,
+      42.884665
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Massachusetts",
+   "row": 1,
+   "area": "Massachusetts",
+   "club": "AMC Berkshire",
+   "camping_sha256": "0472211fad63c27b43443863875a6bc3de57dfe99a7f22c6939d1cd5d7179b0e",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "MA",
+     "evidence": [
+      "1514.0\t1521.6\tMA\tSTATE OF MASSACHUSETTS - DEM",
+      "1600.7\t1604.1\tMA\tSTATE OF MASSACHUSETTS - DEM"
+     ],
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "Connecticut",
+   "row": 1,
+   "area": "Connecticut",
+   "club": "AMC Conn.",
+   "camping_sha256": "aff6cd2730d13c71bd23d08a0dda81cb50c14b7d8b12124345887eccb0baffc7",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "CT",
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "New York",
+   "row": 1,
+   "area": "New York",
+   "club": "NYNJTC",
+   "camping_sha256": "aff6cd2730d13c71bd23d08a0dda81cb50c14b7d8b12124345887eccb0baffc7",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "NY",
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "New York",
+   "row": 2,
+   "area": "Nuclear Lake",
+   "club": "NYNJTC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "NY",
+     "from_mile": 1447.3,
+     "to_mile": 1449.72,
+     "from_landmark": "Nuclear Lake",
+     "to_landmark": "Nuclear Lake",
+     "evidence": [
+      "gazetteer.tsv: 1447.30\tNY\tparking\tNuclear Lake (Old NY Rte 55) Parking Area",
+      "gazetteer.tsv: 1449.22\tNY\tviewpoint\tNuclear Lake",
+      "admin_runs.tsv: 1445.9\t1454.7\tNY\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -73.65786,
+      41.588098
+     ],
+     "to_at": [
+      -73.643118,
+      41.607114
+     ]
+    }
+   ]
+  },
+  {
+   "table": "New Jersey",
+   "row": 1,
+   "area": "New Jersey",
+   "club": "NYNJTC",
+   "camping_sha256": "c07635e8ee46bb50bb785848f6429071ff39453dfb0060d6d2a8d932da2303f0",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "NJ",
+     "category": "prohibited"
+    },
+    {
+     "kind": "span",
+     "from_mile": 1298.8,
+     "to_mile": 1299.9,
+     "from_landmark": "New Jersey bank of the Delaware River: first STATE OF NEW JERSEY land after the river bridge",
+     "to_landmark": "where OurHike's state tag turns NJ",
+     "evidence": [
+      "gazetteer.tsv: 1298.17\tPA\tviewpoint\tDelaware River Pedestrian Bridge Vista",
+      "admin_runs.tsv: 1297.8\t1298.7\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1298.8\t1298.8\tPA\tSTATE OF NEW JERSEY",
+      "admin_runs.tsv: 1298.9\t1299.2\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "admin_runs.tsv: 1299.3\t1299.8\tPA\tSTATE OF NEW JERSEY",
+      "admin_runs.tsv: 1299.9\t1303.9\tNJ\tSTATE OF NEW JERSEY",
+      "admin_by_state.tsv: PA\tSTATE OF NEW JERSEY\t0.7\t1298.8\t1299.8",
+      "gazetteer.tsv: 1299.30\tPA\tparking\tDunnfield Creek Natural Area Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -75.130959,
+      40.970424
+     ],
+     "to_at": [
+      -75.121333,
+      40.977302
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 1,
+   "area": "Delaware Water Gap National Recreation Area",
+   "club": "WTC",
+   "camping_sha256": "672bc3f74eeab07f9812ee37cd008e1f98a9b70a0f591d3e872cb9c6109e8dba",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - DEWA"
+     ],
+     "evidence": [
+      "admin_runs.tsv: 1293.2\t1293.6\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "admin_runs.tsv: 1294.0\t1294.0\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "admin_runs.tsv: 1294.4\t1296.8\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "admin_runs.tsv: 1297.4\t1297.5\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "admin_runs.tsv: 1298.9\t1299.2\tPA\tNATIONAL PARK SERVICE - DEWA",
+      "gazetteer.tsv: 1291.47\tPA\tshelter\tKirkridge Shelter",
+      "admin_runs.tsv: 1306.4\t1321.8\tNJ\tNATIONAL PARK SERVICE - DEWA"
+     ],
+     "category": "allowed_with_conditions",
+     "ruling": "maintainer 2026-12-10, shown NJ reading all no-camping: \"B: Water Gap row on NJ\". ATC lists this row under Pennsylvania with PA landmarks, but its own no-camping zone (0.5 mi south of Blue Mountain Lake Road to the Buttermilk Falls Trail) lies in New Jersey, so the row covers the recreation area on both sides of the river. On NJ park land (AT_Lands ADMIN) it decides instead of ATC's statewide New Jersey row."
+    },
+    {
+     "kind": "span",
+     "state": "NJ",
+     "from_mile": 1315.25,
+     "to_mile": 1318.78,
+     "from_landmark": "0.5 mi south of Blue Mountain Lakes Rd",
+     "to_landmark": "Buttermilk Falls Trail junction",
+     "evidence": [
+      "gazetteer.tsv: 1315.68\tNJ\tparking\tDEWA - Blue Mtn Lakes Rd Pull-off Parking Area",
+      "gazetteer.tsv: 1315.75\tNJ\tparking\tDEWA - Blue Mtn Lakes Rd Parking Area",
+      "gazetteer.tsv: 1318.08\tNJ\tparking\tDEWA - Crater Lake Parking Area",
+      "NPS Public Trails (mapservices.nps.gov NationalDatasets/NPS_Public_Trails, UNITCODE DEWA, TRLNAME Buttermilk Falls Trail, queried 2026-12-10): its end 1 m from OurHike's centerline, at OurHike mile 1318.78"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -74.917285,
+      41.084557
+     ],
+     "to_at": [
+      -74.885194,
+      41.11964
+     ],
+     "label": "sub-area",
+     "ruling": "maintainer 2026-12-10: \"Find a public source\" for the Buttermilk Falls Trail junction; until then the zone ran to the end of park land at 1321.8, about 3 mi too far."
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 2,
+   "area": "Wind Gap to Fox Gap",
+   "club": "Batona Hiking Club",
+   "camping_sha256": "dabca873b30ff0f2fff4f99555dbd0cdd157805d23ae7228d559c2910b969551",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1282.36,
+     "to_mile": 1290.89,
+     "from_landmark": "Wind Gap",
+     "to_landmark": "Fox Gap",
+     "evidence": [
+      "gazetteer.tsv: 1282.04\tPA\tresupply\tWind Gap",
+      "gazetteer.tsv: 1282.36\tPA\tparking\tWind Gap (PA Rte 115) Parking Area",
+      "gazetteer.tsv: 1290.89\tPA\tparking\tFox Gap (PA Rte 191) Parking Area",
+      "admin_runs.tsv: 1282.4\t1290.8\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -75.2925,
+      40.860781
+     ],
+     "to_at": [
+      -75.197026,
+      40.935484
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 3,
+   "area": "Darlington Shelter to Wind Gap (APPA and PA Game lands)",
+   "club": "Various",
+   "camping_sha256": "074c2407d385378f51a24181d3005caa4590f499cb337c0e40607d600b847d9c",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1139.61,
+     "to_mile": 1282.36,
+     "from_landmark": "Darlington Shelter",
+     "to_landmark": "Wind Gap",
+     "evidence": [
+      "gazetteer.tsv: 1139.61\tPA\tshelter\tDarlington Shelter",
+      "gazetteer.tsv: 1282.36\tPA\tparking\tWind Gap (PA Rte 115) Parking Area",
+      "admin_runs.tsv: 1139.4\t1140.9\tPA\tSTATE OF PENNSYLVANIA - GAME COMMISSION",
+      "admin_runs.tsv: 1281.1\t1282.1\tPA\tSTATE OF PENNSYLVANIA - GAME COMMISSION"
+     ],
+     "category": "allowed_with_conditions",
+     "category_from_atc_words": "unknown",
+     "ruling": "maintainer 2026-12-10: \"For PA, the centerline is not a side trail. That counts as allowed.\"",
+     "from_at": [
+      -77.08887,
+      40.301767
+     ],
+     "to_at": [
+      -75.2925,
+      40.860781
+     ]
+    },
+    {
+     "kind": "admin",
+     "state": "PA",
+     "admin": [
+      "STATE OF PENNSYLVANIA - GAME COMMISSION"
+     ],
+     "evidence": [
+      "admin_runs.tsv: 1139.4\t1140.9\tPA\tSTATE OF PENNSYLVANIA - GAME COMMISSION",
+      "admin_runs.tsv: 1281.1\t1282.1\tPA\tSTATE OF PENNSYLVANIA - GAME COMMISSION"
+     ],
+     "category": "allowed_with_conditions"
+    },
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1151.93,
+     "to_mile": 1158.77,
+     "from_landmark": "Susquehanna River",
+     "to_landmark": "PA Rte 225 Parking Area",
+     "evidence": [
+      "gazetteer.tsv: 1151.00\tPA\tresupply\tDuncannon",
+      "gazetteer.tsv: 1151.93\tPA\tviewpoint\tSusquehanna River Vista",
+      "gazetteer.tsv: 1158.77\tPA\tparking\tPA Rte 225 Parking Area",
+      "admin_runs.tsv: 1149.7\t1152.3\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1152.4\t1162.7\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.010058,
+      40.40105
+     ],
+     "to_at": [
+      -76.929998,
+      40.412005
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 4,
+   "area": "Windsor Furnace",
+   "club": "BMECC",
+   "camping_sha256": "73940c6cb892d9aa66fc4f13eab6a121c9e2eff3eb94d5460ead6c1b6b7b23a1",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1224,
+     "to_mile": 1230.53,
+     "from_landmark": "just north of Pocohontas Campsite",
+     "to_landmark": "The Pinnacle",
+     "evidence": [
+      "gazetteer.tsv: 1223.97\tPA\tcampsite\tPocohontas Campsite",
+      "gazetteer.tsv: 1226.71\tPA\tshelter\tWindsor Furnace Shelter",
+      "gazetteer.tsv: 1228.36\tPA\tviewpoint\tPulpit Rock",
+      "gazetteer.tsv: 1230.53\tPA\tviewpoint\tThe Pinnacle (PA) Vista",
+      "admin_runs.tsv: 1223.1\t1233.2\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -75.986211,
+      40.582255
+     ],
+     "to_at": [
+      -75.912782,
+      40.612744
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 5,
+   "area": "The Pinnacle",
+   "club": "BMECC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1230.28,
+     "to_mile": 1230.78,
+     "from_landmark": "The Pinnacle",
+     "to_landmark": "The Pinnacle",
+     "evidence": [
+      "gazetteer.tsv: 1230.53\tPA\tviewpoint\tThe Pinnacle (PA) Vista",
+      "admin_runs.tsv: 1223.1\t1233.2\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -75.91599,
+      40.610361
+     ],
+     "to_at": [
+      -75.917085,
+      40.612913
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 6,
+   "area": "Swatara State Park",
+   "club": "BMECC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1183.7,
+     "to_mile": 1186.1,
+     "from_landmark": "Green Point School Road / PA 443",
+     "to_landmark": "I-81",
+     "evidence": [
+      "gazetteer.tsv: 1184.40\tPA\tparking\tPA Rte 443 Parking Area",
+      "gazetteer.tsv: 1184.84\tPA\tparking\tPA Rte 72 (Swatara State Park) Parking Area 2",
+      "gazetteer.tsv: 1185.72\tPA\tparking\tPA Rte 72 (Swatara State Park) Parking Area 1",
+      "gazetteer.tsv: 1185.88\tPA\tviewpoint\tWaterville Bridge Vista",
+      "admin_runs.tsv: 1183.4\t1183.6\tPA\tNATIONAL PARK SERVICE - APPA",
+      "admin_runs.tsv: 1183.7\t1184.8\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1185.1\t1185.9\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1186.0\t1186.1\tPA\tPUBLIC ROW",
+      "admin_runs.tsv: 1186.2\t1186.9\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -76.55176,
+      40.490798
+     ],
+     "to_at": [
+      -76.528137,
+      40.478565
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 7,
+   "area": "Cumberland Valley",
+   "club": "CVATC",
+   "camping_sha256": "2ae8cd47443ac3c195669bb2b95c8b7e8abeb0ffc702f8b2f9abd9090414675d",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1121.23,
+     "to_mile": 1139.61,
+     "from_landmark": "Alec Kennedy Shelter",
+     "to_landmark": "Darlington Shelter",
+     "evidence": [
+      "gazetteer.tsv: 1121.23\tPA\tshelter\tAlec Kennedy Shelter",
+      "gazetteer.tsv: 1124.63\tPA\tcampsite\tBoiling Springs Campsite",
+      "gazetteer.tsv: 1139.61\tPA\tshelter\tDarlington Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.105515,
+      40.112807
+     ],
+     "to_at": [
+      -77.08887,
+      40.301767
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 8,
+   "area": "Michaux State Forest",
+   "club": "Various",
+   "camping_sha256": "fda7f7848617883fb8779a675f26ff03d8fea797f019e93cb3f48272f9130dfe",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1070.66,
+     "to_mile": 1115.9,
+     "from_landmark": "PA Rte 16 Parking Area",
+     "to_landmark": "approx. PA 94",
+     "evidence": [
+      "gazetteer.tsv: 1070.66\tPA\tparking\tPA Rte 16 Parking Area",
+      "admin_runs.tsv: 1070.6\t1071.4\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1114.6\t1115.9\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1116.0\t1124.8\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -77.490352,
+      39.741327
+     ],
+     "to_at": [
+      -77.173313,
+      40.089634
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1085.42,
+     "to_mile": 1088.92,
+     "from_landmark": "1 mi south of US 30",
+     "to_landmark": "1 mi beyond Caledonia State Park's north end",
+     "evidence": [
+      "gazetteer.tsv: 1086.42\tPA\tparking\tMichaux State Forest (US 30) Parking Area",
+      "gazetteer.tsv: 1086.52\tPA\tparking\tCaledonia State Park Parking Area",
+      "admin_runs.tsv: 1084.9\t1087.4\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1087.5\t1088.1\tPA\tNATIONAL PARK SERVICE - APPA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.490818,
+      39.897548
+     ],
+     "to_at": [
+      -77.487747,
+      39.935693
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1104.96,
+     "to_mile": 1108.46,
+     "from_landmark": "1 mi south of PA 233 at Pine Grove Furnace",
+     "to_landmark": "1 mi beyond Pine Grove Furnace State Park's north end",
+     "evidence": [
+      "gazetteer.tsv: 1105.96\tPA\tparking\tPine Grove Furnace State Park Parking Area 1",
+      "gazetteer.tsv: 1107.00\tPA\tparking\tPine Grove Furnace State Park (Old Railroad Bed Rd) Parking Area",
+      "admin_runs.tsv: 1100.5\t1113.4\tPA\tSTATE OF PENNSYLVANIA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.317416,
+      40.03489
+     ],
+     "to_at": [
+      -77.264273,
+      40.029538
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 9,
+   "area": "Caledonia State Park",
+   "club": "PATC",
+   "camping_sha256": "4e9179b1ebb5abb009878003239bfa4ad71c34f34906e5e282fc5a8557d278ce",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1086.42,
+     "to_mile": 1087.92,
+     "from_landmark": "US 30",
+     "to_landmark": "US 30 + approx. 1.5 mi",
+     "evidence": [
+      "gazetteer.tsv: 1086.42\tPA\tparking\tMichaux State Forest (US 30) Parking Area",
+      "gazetteer.tsv: 1086.52\tPA\tparking\tCaledonia State Park Parking Area",
+      "admin_runs.tsv: 1084.9\t1087.4\tPA\tSTATE OF PENNSYLVANIA",
+      "admin_runs.tsv: 1087.5\t1088.1\tPA\tNATIONAL PARK SERVICE - APPA",
+      "admin_runs.tsv: 1088.2\t1097.1\tPA\tSTATE OF PENNSYLVANIA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.483405,
+      39.907493
+     ],
+     "to_at": [
+      -77.483201,
+      39.923949
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Pennsylvania",
+   "row": 10,
+   "area": "Pine Grove Furnace State Park",
+   "club": "PATC",
+   "camping_sha256": "64b60d7715cf5c3f845a1b5993ea34924881744256d357eb56ae5fc13af3454a",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "PA",
+     "from_mile": 1105.96,
+     "to_mile": 1107.46,
+     "from_landmark": "Rt. 233 at Pine Grove Furnace",
+     "to_landmark": "Rt. 233 + approx. 1.5 mi",
+     "evidence": [
+      "gazetteer.tsv: 1105.96\tPA\tparking\tPine Grove Furnace State Park Parking Area 1",
+      "gazetteer.tsv: 1105.98\tPA\twater\tPinegrove furnace general store",
+      "gazetteer.tsv: 1107.00\tPA\tparking\tPine Grove Furnace State Park (Old Railroad Bed Rd) Parking Area",
+      "admin_runs.tsv: 1100.5\t1113.4\tPA\tSTATE OF PENNSYLVANIA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.305502,
+      40.032016
+     ],
+     "to_at": [
+      -77.28344,
+      40.028248
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Maryland",
+   "row": 1,
+   "area": "Maryland",
+   "club": "PATC",
+   "camping_sha256": "bae9ad832d8debb5fbcb30f3fb0d525eeebfd1a3e26ebc2cd8738678469f3c9b",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "MD",
+     "category": "prohibited"
+    },
+    {
+     "kind": "span",
+     "state": "MD",
+     "from_mile": 1067.6,
+     "to_mile": 1068.3,
+     "from_landmark": "WASHINGTON COUNTY run start",
+     "to_landmark": "Pen Mar Rd Parking Area",
+     "evidence": [
+      "1063.8\t1067.5\tMD\tSTATE OF MARYLAND",
+      "1067.6\t1068.1\tMD\tWASHINGTON COUNTY",
+      "1068.2\t1068.2\tMD\tNATIONAL PARK SERVICE - APPA",
+      "1068.3\t1068.3\tMD\tPUBLIC ROW",
+      "1067.99\tMD\tviewpoint\tPen Mar Vista",
+      "1068.30\tMD\tparking\tPen Mar Rd Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.510743,
+      39.713082
+     ],
+     "to_at": [
+      -77.507071,
+      39.720853
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "MD",
+     "from_mile": 1046.27,
+     "to_mile": 1046.9,
+     "from_landmark": "Washington Monument Hiker Parking Area",
+     "to_landmark": "end of STATE OF MARYLAND run around the monument",
+     "evidence": [
+      "1045.8\t1046.2\tMD\tNATIONAL PARK SERVICE - APPA",
+      "1046.3\t1046.9\tMD\tSTATE OF MARYLAND",
+      "1047.0\t1047.2\tMD\tNATIONAL PARK SERVICE - APPA",
+      "1046.27\tMD\tparking\tWashington Monument Hiker Parking Area",
+      "1046.47\tMD\tparking\tWashington Monument Main Parking Area",
+      "1046.55\tMD\tviewpoint\tWashington Monument Vista"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.62065,
+      39.498122
+     ],
+     "to_at": [
+      -77.620994,
+      39.504306
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "MD",
+     "from_mile": 1037.04,
+     "to_mile": 1037.17,
+     "from_landmark": "Gathland State Park",
+     "to_landmark": "Gathland State Park",
+     "evidence": [
+      "1037.04\tMD\tparking\tGathland State Park - South Parking Area",
+      "1037.12\tMD\tviewpoint\tWar Correspondents Memorial Vista",
+      "1037.17\tMD\tparking\tGathland State Park - North Parking Area",
+      "1035.9\t1038.1\tMD\tSTATE OF MARYLAND"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.639731,
+      39.404395
+     ],
+     "to_at": [
+      -77.639588,
+      39.406249
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - CHOH"
+     ],
+     "evidence": [
+      "1027.2\t1027.8\tWV\tNATIONAL PARK SERVICE - CHOH",
+      "1027.9\t1030.3\tMD\tNATIONAL PARK SERVICE - CHOH",
+      "1027.47\tWV\tviewpoint\tC&O Canal Vista 2",
+      "1029.32\tMD\tviewpoint\tC&O Canal Vista 1",
+      "1030.38\tMD\tparking\tKeep Tryst Rd Parking Area"
+     ],
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "West Virginia",
+   "row": 1,
+   "area": "Harpers Ferry National Historical Park",
+   "club": "PATC",
+   "camping_sha256": "e00e44c596f8ace6ed29435d3c26a947bbfb871ba7a147915e3171f20affad07",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - HAFE"
+     ],
+     "evidence": [
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1026.2\t1027.0\tWV\tNATIONAL PARK SERVICE - HAFE"
+     ],
+     "category": "prohibited"
+    },
+    {
+     "kind": "span",
+     "state": "WV",
+     "from_mile": 1024.2,
+     "to_mile": 1027.1,
+     "from_landmark": "Harpers Ferry NHP boundary",
+     "to_landmark": "Potomac River",
+     "evidence": [
+      "1021.9\t1024.1\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1026.1\t1026.1\tWV\tPUBLIC ROW",
+      "1026.2\t1027.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1027.1\t1027.1\tWV\tPRIVATE / UNKNOWN",
+      "1027.2\t1027.8\tWV\tNATIONAL PARK SERVICE - CHOH",
+      "1027.03\tWV\tviewpoint\tPotomac River Vista"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.740602,
+      39.306036
+     ],
+     "to_at": [
+      -77.728125,
+      39.323743
+     ]
+    }
+   ]
+  },
+  {
+   "table": "West Virginia",
+   "row": 2,
+   "area": "1.5 miles north of Keys Gap to the Harpers Ferry National Historical Park",
+   "club": "PATC",
+   "camping_sha256": "156ab0a4e09930c50433e4404c4d03b6fd7247fcbf1f8f1f7ef5cabf9014c024",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 1022.21,
+     "to_mile": 1024.1,
+     "from_landmark": "powerline 1.5 mi north of Keys Gap",
+     "to_landmark": "Harpers Ferry NHP boundary",
+     "evidence": [
+      "1020.75\tWV\tparking\tKeys Gap (VA Rte 9) Parking Area",
+      "1022.21\tWV\tviewpoint\tPotomac Edison Powerline (West) Vista",
+      "1022.21\tWV\tviewpoint\tLoudoun Valley Powerline",
+      "1022.22\tWV\tviewpoint\tPotomac Edison Powerline (East) Vista",
+      "1021.9\t1024.1\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -77.753154,
+      39.280585
+     ],
+     "to_at": [
+      -77.740659,
+      39.304506
+     ]
+    }
+   ]
+  },
+  {
+   "table": "West Virginia",
+   "row": 3,
+   "area": "1.5 miles south of Keys Gap to the powerline 1.5 miles north of the gap",
+   "club": "PATC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 1019.25,
+     "to_mile": 1022.21,
+     "from_landmark": "1.5 mi south of Keys Gap",
+     "to_landmark": "powerline 1.5 mi north of Keys Gap",
+     "evidence": [
+      "1017.70\tWV\tshelter\tDavid Lesser Memorial Shelter",
+      "1019.0\t1021.6\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1021.7\t1021.8\tVA\tNATIONAL PARK SERVICE - APPA",
+      "1020.75\tWV\tparking\tKeys Gap (VA Rte 9) Parking Area",
+      "1022.21\tWV\tviewpoint\tPotomac Edison Powerline (West) Vista",
+      "1022.21\tWV\tviewpoint\tLoudoun Valley Powerline",
+      "1022.22\tWV\tviewpoint\tPotomac Edison Powerline (East) Vista"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.768643,
+      39.245436
+     ],
+     "to_at": [
+      -77.753154,
+      39.280585
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 1,
+   "area": "Harpers Ferry National Historical Park",
+   "club": "PATC",
+   "camping_sha256": "9a01313de9def2729a2ff341c6e1e958ed9588923c1b8af693833824eecea6ce",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - HAFE"
+     ],
+     "evidence": [
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1026.2\t1027.0\tWV\tNATIONAL PARK SERVICE - HAFE"
+     ],
+     "category": "prohibited"
+    },
+    {
+     "kind": "span",
+     "state": "WV",
+     "from_mile": 1024.2,
+     "to_mile": 1027.1,
+     "from_landmark": "Harpers Ferry NHP boundary",
+     "to_landmark": "Potomac River",
+     "evidence": [
+      "1021.9\t1024.1\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1026.1\t1026.1\tWV\tPUBLIC ROW",
+      "1026.2\t1027.0\tWV\tNATIONAL PARK SERVICE - HAFE",
+      "1027.1\t1027.1\tWV\tPRIVATE / UNKNOWN",
+      "1027.2\t1027.8\tWV\tNATIONAL PARK SERVICE - CHOH",
+      "1027.03\tWV\tviewpoint\tPotomac River Vista"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.740602,
+      39.306036
+     ],
+     "to_at": [
+      -77.728125,
+      39.323743
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 2,
+   "area": "Harpers Ferry National Historic Park boundary south to 1.5 miles north of Keys Gap (NPS APPA lands)",
+   "club": "PATC",
+   "camping_sha256": "156ab0a4e09930c50433e4404c4d03b6fd7247fcbf1f8f1f7ef5cabf9014c024",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 1022.21,
+     "to_mile": 1024.1,
+     "from_landmark": "powerline 1.5 mi north of Keys Gap",
+     "to_landmark": "Harpers Ferry NHP boundary",
+     "evidence": [
+      "1020.75\tWV\tparking\tKeys Gap (VA Rte 9) Parking Area",
+      "1022.21\tWV\tviewpoint\tPotomac Edison Powerline (West) Vista",
+      "1022.21\tWV\tviewpoint\tLoudoun Valley Powerline",
+      "1022.22\tWV\tviewpoint\tPotomac Edison Powerline (East) Vista",
+      "1021.9\t1024.1\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1024.2\t1026.0\tWV\tNATIONAL PARK SERVICE - HAFE"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -77.753154,
+      39.280585
+     ],
+     "to_at": [
+      -77.740659,
+      39.304506
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 3,
+   "area": "1.5 miles south of Keys Gap to the powerline 1.5 miles north of the gap (NPS APPA lands)",
+   "club": "PATC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 1019.25,
+     "to_mile": 1022.21,
+     "from_landmark": "1.5 mi south of Keys Gap",
+     "to_landmark": "powerline 1.5 mi north of Keys Gap",
+     "evidence": [
+      "1017.70\tWV\tshelter\tDavid Lesser Memorial Shelter",
+      "1019.0\t1021.6\tWV\tNATIONAL PARK SERVICE - APPA",
+      "1021.7\t1021.8\tVA\tNATIONAL PARK SERVICE - APPA",
+      "1020.75\tWV\tparking\tKeys Gap (VA Rte 9) Parking Area",
+      "1022.21\tWV\tviewpoint\tPotomac Edison Powerline (West) Vista",
+      "1022.21\tWV\tviewpoint\tLoudoun Valley Powerline",
+      "1022.22\tWV\tviewpoint\tPotomac Edison Powerline (East) Vista"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.768643,
+      39.245436
+     ],
+     "to_at": [
+      -77.753154,
+      39.280585
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 4,
+   "area": "Just south of Ashby Gap to 1.5 miles south of Keys Gap (NPS APPA lands)",
+   "club": "PATC",
+   "camping_sha256": "156ab0a4e09930c50433e4404c4d03b6fd7247fcbf1f8f1f7ef5cabf9014c024",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "from_mile": 992.8,
+     "to_mile": 1019.25,
+     "from_landmark": "just south of Ashby Gap",
+     "to_landmark": "1.5 mi south of Keys Gap",
+     "evidence": [
+      "991.6\t992.7\tVA\tSTATE OF VIRGINIA",
+      "992.8\t992.8\tVA\tNATIONAL PARK SERVICE - APPA",
+      "992.9\t992.9\tVA\tSTATE OF VIRGINIA",
+      "993.0\t1006.8\tVA\tNATIONAL PARK SERVICE - APPA",
+      "993.03\tVA\tparking\tAshby Gap (VA Rte 601) Parking Area",
+      "1020.75\tWV\tparking\tKeys Gap (VA Rte 9) Parking Area"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -77.966115,
+      39.017283
+     ],
+     "to_at": [
+      -77.768643,
+      39.245436
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 5,
+   "area": "Sky Meadows State Park",
+   "club": "PATC",
+   "camping_sha256": "22a30d700bd8e1b7246c20c8fe3f7ccaa1e944df9a58b3733a61c28be2770fa0",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 990.5,
+     "to_mile": 992.7,
+     "from_landmark": "North Ridge Trail",
+     "to_landmark": "end of the STATE OF VIRGINIA run just south of Ashby Gap",
+     "evidence": [
+      "988.5\t990.4\tVA\tSTATE OF VIRGINIA",
+      "990.5\t991.5\tVA\tNATIONAL PARK SERVICE - APPA",
+      "991.6\t992.7\tVA\tSTATE OF VIRGINIA",
+      "992.8\t992.8\tVA\tNATIONAL PARK SERVICE - APPA",
+      "991.13\tVA\tviewpoint\tAmbassador Whitehouse 1",
+      "991.22\tVA\tviewpoint\tPiedmont Memorial Overlook",
+      "993.03\tVA\tparking\tAshby Gap (VA Rte 601) Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.987774,
+      38.998011
+     ],
+     "to_at": [
+      -77.96743,
+      39.01789
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 6,
+   "area": "G. Richard Thompson WMA",
+   "club": "PATC",
+   "camping_sha256": "3dc3568f1326de3b24cfc6aba0e0b2e7dfd441c45f58257a3cafc4819a052946",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 983.1,
+     "to_mile": 987.9,
+     "from_landmark": "0.5 mi south of Manassas Gap Shelter",
+     "to_landmark": "Whiskey Hollow Shelter",
+     "evidence": [
+      "981.3\t983.0\tVA\tNATIONAL PARK SERVICE - APPA",
+      "983.1\t987.9\tVA\tSTATE OF VIRGINIA",
+      "988.0\t988.4\tVA\tNATIONAL PARK SERVICE - APPA",
+      "983.58\tVA\tshelter\tManassas Gap Shelter",
+      "988.00\tVA\tshelter\tWhiskey Hollow Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.037064,
+      38.925627
+     ],
+     "to_at": [
+      -77.999845,
+      38.969224
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 988.5,
+     "to_mile": 990.4,
+     "from_landmark": "just north of Whiskey Hollow Shelter",
+     "to_landmark": "North Ridge Trail",
+     "evidence": [
+      "988.0\t988.4\tVA\tNATIONAL PARK SERVICE - APPA",
+      "988.5\t990.4\tVA\tSTATE OF VIRGINIA",
+      "990.5\t991.5\tVA\tNATIONAL PARK SERVICE - APPA",
+      "988.00\tVA\tshelter\tWhiskey Hollow Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -77.997437,
+      38.97614
+     ],
+     "to_at": [
+      -77.989314,
+      38.997267
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 7,
+   "area": "Shenandoah National Park (SHEN) boundary to Manassas Gap Shelter",
+   "club": "PATC",
+   "camping_sha256": "dabca873b30ff0f2fff4f99555dbd0cdd157805d23ae7228d559c2910b969551",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 969.4,
+     "to_mile": 983.58,
+     "from_landmark": "Shenandoah National Park north boundary",
+     "to_landmark": "Manassas Gap Shelter",
+     "evidence": [
+      "873.3\t969.3\tVA\tNATIONAL PARK SERVICE - SHEN",
+      "969.4\t973.0\tVA\tNATIONAL PARK SERVICE - APPA",
+      "970.00\tVA\tshelter\tTom Floyd Wayside Shelter",
+      "983.58\tVA\tshelter\tManassas Gap Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.162782,
+      38.846215
+     ],
+     "to_at": [
+      -78.033396,
+      38.931004
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Northern Virginia & Shenandoah National Park",
+   "row": 8,
+   "area": "Shenandoah National Park (SHEN)",
+   "club": "PATC",
+   "camping_sha256": "e1ffc21d3b409c89a4f7947d4ce21f466b0f9a2b60f62dbdc14ad874d145ee81",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - SHEN"
+     ],
+     "evidence": [
+      "865.5\t868.1\tVA\tNATIONAL PARK SERVICE - SHEN",
+      "868.3\t868.9\tVA\tNATIONAL PARK SERVICE - SHEN",
+      "870.5\t870.7\tVA\tNATIONAL PARK SERVICE - SHEN",
+      "870.9\t870.9\tVA\tNATIONAL PARK SERVICE - SHEN",
+      "873.3\t969.3\tVA\tNATIONAL PARK SERVICE - SHEN"
+     ],
+     "category": "allowed_with_conditions"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 959.49,
+     "to_mile": 961.68,
+     "from_landmark": "Gravel Springs Hut Shelter",
+     "to_landmark": "North Mount Marshall",
+     "evidence": [
+      "959.49\tVA\tshelter\tGravel Springs Hut Shelter",
+      "960.52\tVA\tviewpoint\tSouth Mount Marshall",
+      "961.36\tVA\tparking\tSHEN - Skyline Drive (Marshall) Parking Area",
+      "961.68\tVA\tviewpoint\tNorth Mount Marshall",
+      "966.09\tVA\twater\tsmall stream",
+      "873.3\t969.3\tVA\tNATIONAL PARK SERVICE - SHEN"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.234831,
+      38.765026
+     ],
+     "to_at": [
+      -78.207095,
+      38.774678
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 1,
+   "area": "George Washington & Jefferson National Forests (GWJEFF)",
+   "club": "RATC et. al.",
+   "camping_sha256": "a49ab2fbc6f31a8000742b39eeca192e944da86c68d4a65008edebb823da4f75",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "VA",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "evidence": [
+      "VA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON\t338.8\t467.3\t850.7"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 2,
+   "area": "Blue Ridge Parkway (BLRI) lands: Dripping Rock Parking area to Rockfish Gap",
+   "club": "ODATC",
+   "camping_sha256": "db65418ac10423518694f926eb5999762231ffa6600ef58af50e399d9cc98a33",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 850.8,
+     "to_mile": 865.4,
+     "from_landmark": "BLRI",
+     "to_landmark": "BLRI",
+     "evidence": [
+      "850.93\tVA\tparking\tBLRI - Dripping Rock Parking Area",
+      "865.33\tVA\tparking\tBLRI - Rockfish Gap Parking Area",
+      "846.8\t850.7\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "850.8\t851.3\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "851.4\t854.2\tVA\tSTATE OF VIRGINIA",
+      "854.3\t854.3\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "854.4\t854.4\tVA\tSTATE OF VIRGINIA",
+      "854.5\t865.4\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "865.5\t868.1\tVA\tNATIONAL PARK SERVICE - SHEN"
+     ],
+     "category": "allowed_with_conditions",
+     "from_at": [
+      -78.937936,
+      37.942295
+     ],
+     "to_at": [
+      -78.858932,
+      38.032802
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 860.21,
+     "to_mile": 860.41,
+     "from_landmark": "Paul C. Wolfe Shelter",
+     "to_landmark": "Paul C. Wolfe Shelter",
+     "evidence": [
+      "860.31\tVA\tshelter\tPaul C. Wolfe Shelter",
+      "860.30\tVA\tcampsite\tPaul C. Wolfe Shelter Campsite"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.88283,
+      37.984315
+     ],
+     "to_at": [
+      -78.882011,
+      37.985705
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 3,
+   "area": "Humpback Rocks",
+   "club": "ODATC",
+   "camping_sha256": "92514227b03ba15e8fe331cf549a4bc76934d77ccbe765ffb0717381a51953f3",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 854.88,
+     "to_mile": 855.08,
+     "from_landmark": "Humpback Rocks",
+     "to_landmark": "Humpback Rocks",
+     "evidence": [
+      "854.98\tVA\tviewpoint\tHumpback Rocks",
+      "854.5\t865.4\tVA\tNATIONAL PARK SERVICE - BLRI"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.898321,
+      37.959462
+     ],
+     "to_at": [
+      -78.897908,
+      37.960466
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 852.08,
+     "to_mile": 852.28,
+     "from_landmark": "BLRI",
+     "to_landmark": "BLRI",
+     "evidence": [
+      "852.18\tVA\tparking\tBLRI - Humpback Picnic Area Parking Area",
+      "851.4\t854.2\tVA\tSTATE OF VIRGINIA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.921281,
+      37.942808
+     ],
+     "to_at": [
+      -78.919793,
+      37.944606
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 4,
+   "area": "Cedar Cliffs",
+   "club": "ODATC",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 850.31,
+     "to_mile": 850.51,
+     "from_landmark": "Cedar Cliffs",
+     "to_landmark": "Cedar Cliffs",
+     "evidence": [
+      "850.41\tVA\tviewpoint\tCedar Cliffs",
+      "846.8\t850.7\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.943187,
+      37.94451
+     ],
+     "to_at": [
+      -78.940929,
+      37.94513
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 5,
+   "area": "Reids Gap/VA 664",
+   "club": "ODATC",
+   "camping_sha256": "0e6e76f50a4f0a2ac50366917d5b8cc36868b2bc6cee9f01cf1d7eee1d6c3dac",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 845.54,
+     "to_mile": 846.54,
+     "from_landmark": "BLRI",
+     "to_landmark": "BLRI",
+     "evidence": [
+      "846.04\tVA\tparking\tBLRI - Reeds Gap Parking Area",
+      "845.5\t846.7\tVA\tNATIONAL PARK SERVICE - BLRI"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.989214,
+      37.895978
+     ],
+     "to_at": [
+      -78.979502,
+      37.906851
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 6,
+   "area": "Love Gap Fire Road",
+   "club": "TATC",
+   "camping_sha256": "e947bf1fb1e087b4aca76294a4b5337f27e6029d676692cc17b291088b9ebc4f",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 845.1,
+     "to_mile": 846.04,
+     "from_landmark": "USFS boundary near Maupin Shelter",
+     "to_landmark": "Blue Ridge Parkway",
+     "evidence": [
+      "844.31\tVA\tshelter\tMaupin Field Shelter",
+      "846.04\tVA\tparking\tBLRI - Reeds Gap Parking Area",
+      "799.3\t845.0\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "845.1\t845.3\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "845.4\t845.4\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "845.5\t846.7\tVA\tNATIONAL PARK SERVICE - BLRI"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -78.992299,
+      37.89198
+     ],
+     "to_at": [
+      -78.985096,
+      37.901429
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 7,
+   "area": "Cold Mountain (Cole Mountain)",
+   "club": "NBATC",
+   "camping_sha256": "d4fa9b75a362503d1ca92b5e324be4201afd1d148e9018829f6279b2233f9272",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 814.35,
+     "to_mile": 815.55,
+     "from_landmark": "Cole Mountain 4",
+     "to_landmark": "Cole Mtn Open Area Vista 1",
+     "evidence": [
+      "814.35\tVA\tviewpoint\tCole Mountain 4",
+      "814.97\tVA\tviewpoint\tCole Mountain 2",
+      "815.24\tVA\tviewpoint\tCole Mountain 1",
+      "815.55\tVA\tviewpoint\tCole Mtn Open Area Vista 1"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.211919,
+      37.750943
+     ],
+     "to_at": [
+      -79.19549,
+      37.756365
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 8,
+   "area": "Pedlar Reservoir (Lynchburg Reservoir)",
+   "club": "NBATC",
+   "camping_sha256": "8ae6f757593f2afee8328ff63529fff43396d80d3c2ea8674787a2ba85cf00aa",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 803.17,
+     "to_mile": 806.08,
+     "from_landmark": "Reservoir Rd USFS 39 Parking Area",
+     "to_landmark": "USFS 38 Parking Area",
+     "evidence": [
+      "803.17\tVA\tparking\tReservoir Rd USFS 39 Parking Area",
+      "803.18\tVA\tviewpoint\tPedlar Lake Bridge",
+      "806.08\tVA\tparking\tUSFS 38 Parking Area",
+      "799.3\t845.0\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.283459,
+      37.670801
+     ],
+     "to_at": [
+      -79.271441,
+      37.685172
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 9,
+   "area": "Blue Ridge Parkway (BLRI) lands: Black Horse Gap to Punchbowl Crossing",
+   "club": "NBATC",
+   "camping_sha256": "b45f0c49a9fd6a77b56817eed03c86a857d785fef4626b200c0b15d82a789a6a",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 744.6,
+     "to_mile": 744.9,
+     "from_landmark": "Black Horse Gap",
+     "to_landmark": "Black Horse Gap",
+     "evidence": [
+      "744.6\t744.9\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "744.73\tVA\tparking\tBLRI - Black Horse Gap (West Side) Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.759418,
+      37.424652
+     ],
+     "to_at": [
+      -79.755674,
+      37.426298
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 745.2,
+     "to_mile": 751.5,
+     "from_landmark": "Black Horse Gap",
+     "to_landmark": "Mills Gap",
+     "evidence": [
+      "745.2\t751.5\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "745.45\tVA\tparking\tBLRI - Taylor Mtn Overlook Parking Area",
+      "749.59\tVA\tshelter\tBobblets Gap Shelter",
+      "751.01\tVA\tviewpoint\tMills Gap"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.752406,
+      37.429429
+     ],
+     "to_at": [
+      -79.678032,
+      37.482607
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 753.5,
+     "to_mile": 753.5,
+     "from_landmark": "BLRI land north of Bearwallow Gap",
+     "to_landmark": "BLRI land north of Bearwallow Gap",
+     "evidence": [
+      "753.5\t753.5\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "752.74\tVA\tparking\tBearwallow Gap (VA Rte 43) Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.660903,
+      37.484366
+     ],
+     "to_at": [
+      -79.660903,
+      37.484366
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 754.83,
+     "to_mile": 756.23,
+     "from_landmark": "Cove Mountain 5",
+     "to_landmark": "Cove Mountain 1",
+     "evidence": [
+      "754.83\tVA\tviewpoint\tCove Mountain 5",
+      "756.23\tVA\tviewpoint\tCove Mountain 1",
+      "753.5\t753.5\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "753.6\t772.9\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -79.650183,
+      37.497751
+     ],
+     "to_at": [
+      -79.650432,
+      37.513529
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 773,
+     "to_mile": 773,
+     "from_landmark": "BLRI land near Thunder Hill Shelter",
+     "to_landmark": "BLRI land near Thunder Hill Shelter",
+     "evidence": [
+      "773.0\t773.0\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "773.28\tVA\tshelter\tThunder Hill Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.505447,
+      37.524524
+     ],
+     "to_at": [
+      -79.505447,
+      37.524524
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 774.3,
+     "to_mile": 775,
+     "from_landmark": "Thunder Ridge Overlook",
+     "to_landmark": "Thunder Ridge Overlook",
+     "evidence": [
+      "774.3\t775.0\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "774.71\tVA\tparking\tBLRI - Thunder Ridge Overlook Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.495867,
+      37.537027
+     ],
+     "to_at": [
+      -79.486696,
+      37.54241
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 775.2,
+     "to_mile": 775.4,
+     "from_landmark": "Thunder Ridge Overlook",
+     "to_landmark": "Thunder Ridge Overlook",
+     "evidence": [
+      "775.2\t775.4\tVA\tNATIONAL PARK SERVICE - BLRI"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.483973,
+      37.54411
+     ],
+     "to_at": [
+      -79.481862,
+      37.546059
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 777.9,
+     "to_mile": 777.9,
+     "from_landmark": "Petites Gap",
+     "to_landmark": "Petites Gap",
+     "evidence": [
+      "777.9\t777.9\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "778.01\tVA\tparking\tPetites Gap Rd (USFS 35) Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.457772,
+      37.557939
+     ],
+     "to_at": [
+      -79.457772,
+      37.557939
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - BLRI"
+     ],
+     "from_mile": 798.9,
+     "to_mile": 799.2,
+     "from_landmark": "Punchbowl Crossing",
+     "to_landmark": "Punchbowl Crossing",
+     "evidence": [
+      "798.9\t799.2\tVA\tNATIONAL PARK SERVICE - BLRI",
+      "799.02\tVA\tparking\tBLRI - Punchbowl Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.334708,
+      37.675226
+     ],
+     "to_at": [
+      -79.332846,
+      37.675341
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 10,
+   "area": "Matts Creek Shelter to James River",
+   "club": "NBATC",
+   "camping_sha256": "e7684e6caaffb39577646ff0d5e13c827c543f475b43cff80a3457ff75f84261",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 785.91,
+     "to_mile": 787.8,
+     "from_landmark": "Matts Creek Shelter",
+     "to_landmark": "James River",
+     "evidence": [
+      "785.91\tVA\tshelter\tMatts Creek Shelter",
+      "787.92\tVA\tparking\tJames River Footbridge (US 501) Parking Area",
+      "787.95\tVA\tviewpoint\tJames River",
+      "778.0\t787.7\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "787.8\t788.0\tVA\tSTATE OF VIRGINIA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.413122,
+      37.59954
+     ],
+     "to_at": [
+      -79.390659,
+      37.595089
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 11,
+   "area": "Apple Orchard Mtn",
+   "club": "NBATC",
+   "camping_sha256": "db66c83c7a32d6e32ad81b0aa721fe3304154fe89ad913361d1dfccdf0fc26f4",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 772.13,
+     "to_mile": 772.14,
+     "from_landmark": "Apple Orchard Mountain",
+     "to_landmark": "Apple Orchard Mountain",
+     "evidence": [
+      "772.13\tVA\tviewpoint\tApple Orchard Mountain (E)",
+      "772.14\tVA\tviewpoint\tApple Orchard Mountain (W)",
+      "753.6\t772.9\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -79.511377,
+      37.517391
+     ],
+     "to_at": [
+      -79.511204,
+      37.517458
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 12,
+   "area": "Jennings Creek Road",
+   "club": "NBATC",
+   "camping_sha256": "3411f6fa38a3752a9daf8857fc23b089cfe49c955998002ca0a5014da8d82eaf",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 759.26,
+     "to_mile": 759.38,
+     "from_landmark": "VA Rte 614 Parking Area",
+     "to_landmark": "VA Rte 614 Parking Area",
+     "evidence": [
+      "759.32\tVA\tparking\tVA Rte 614 Parking Area",
+      "753.6\t772.9\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -79.622073,
+      37.529912
+     ],
+     "to_at": [
+      -79.623115,
+      37.528908
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 13,
+   "area": "Virginia's Triple Crown area (APPA NPS lands)",
+   "club": "RATC",
+   "camping_sha256": "48a4e0d38839e6d12d6e7844593f49602aa560670c91e83d9179bef6e6e9ba47",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "admin": [
+      "NATIONAL PARK SERVICE - APPA"
+     ],
+     "from_mile": 705.4,
+     "to_mile": 733,
+     "from_landmark": "VA 624",
+     "to_landmark": "VA 652",
+     "evidence": [
+      "679.4\t705.3\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "705.4\t732.1\tVA\tNATIONAL PARK SERVICE - APPA",
+      "732.2\t732.2\tVA\tSTATE OF VIRGINIA",
+      "732.3\t733.0\tVA\tNATIONAL PARK SERVICE - APPA",
+      "733.1\t744.5\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "704.95\tVA\tparking\tDragons Tooth (VA 311) Parking Area",
+      "732.54\tVA\tparking\tUS 11 Parking Area",
+      "712.27\tVA\tshelter\tJohns Spring Shelter",
+      "713.32\tVA\tshelter\tCatawba Mtn Shelter",
+      "715.59\tVA\tcampsite\tPig Farm Campsite",
+      "715.70\tVA\tshelter\tCampbell Shelter",
+      "721.69\tVA\tshelter\tLamberts Meadow Shelter",
+      "721.95\tVA\tcampsite\tLamberts Meadow Campsite"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -80.149113,
+      37.371542
+     ],
+     "to_at": [
+      -79.885368,
+      37.400037
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Central Virginia",
+   "row": 14,
+   "area": "VA 641 to US 460",
+   "club": "OCVT",
+   "camping_sha256": "9545797b1269145d8204d4e04c0667d839999285dfbd3474d756b2ff128f0f16",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 637.9,
+     "to_mile": 641.78,
+     "from_landmark": "US 460",
+     "to_landmark": "VA Rte 641 Parking Area",
+     "evidence": [
+      "637.51\tVA\tparking\tPearisburg Cemetery (VA Rte 100) Parking Area",
+      "637.9\t638.1\tVA\tSTATE OF VIRGINIA",
+      "638.2\t638.2\tVA\tPRIVATE / UNKNOWN",
+      "638.3\t678.8\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "641.78\tVA\tparking\tVA Rte 641 Parking Area"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -80.756132,
+      37.33808
+     ],
+     "to_at": [
+      -80.749714,
+      37.364563
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 1,
+   "area": "George Washington & Jefferson National Forests (GWJEFF)",
+   "club": "MRATC et. al.",
+   "camping_sha256": "635bea4e41e10966bc6625dd28c9c8382deed52ec85baf6bd53e27a835d6a9cd",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "state": "VA",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "evidence": [
+      "VA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON\t338.8\t467.3\t850.7"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 2,
+   "area": "Partnership Shelter",
+   "club": "PATH",
+   "camping_sha256": "952394f798facce777f064f5dd83ed67f9b3e0eb18dea28c7b05b7b6d61ef23f",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 534.15,
+     "to_mile": 534.65,
+     "from_landmark": "Partnership Shelter",
+     "to_landmark": "Partnership Shelter",
+     "evidence": [
+      "534.40\tVA\tshelter\tPartnership Shelter",
+      "534.53\tVA\tparking\tMt. Rogers NRA Headquarters Parking Area",
+      "504.6\t536.5\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.425396,
+      36.80724
+     ],
+     "to_at": [
+      -81.420165,
+      36.811844
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 3,
+   "area": "Grayson Highlands State Park",
+   "club": "MRATC",
+   "camping_sha256": "04c09082704a65fbef465b481b631a9b29338fe697f33e38535d4b23cbdbb01b",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 501.9,
+     "to_mile": 504.5,
+     "from_landmark": "Grayson Highlands State Park boundary per AT_Lands",
+     "to_landmark": "Grayson Highlands State Park boundary per AT_Lands, at Wise Shelter",
+     "evidence": [
+      "472.0\t501.8\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "501.9\t503.9\tVA\tSTATE OF VIRGINIA",
+      "504.0\t504.0\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "504.1\t504.5\tVA\tSTATE OF VIRGINIA",
+      "504.6\t536.5\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "502.99\tVA\tparking\tMassie Gap (Grayson Highlands State Park) Parking Area",
+      "504.50\tVA\tshelter\tWise Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.516037,
+      36.641732
+     ],
+     "to_at": [
+      -81.498539,
+      36.654146
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 504.6,
+     "to_mile": 504.8,
+     "from_landmark": "Grayson Highlands State Park boundary per AT_Lands",
+     "to_landmark": "approx. 0.3 mile north of Wise Shelter",
+     "evidence": [
+      "504.50\tVA\tshelter\tWise Shelter",
+      "504.1\t504.5\tVA\tSTATE OF VIRGINIA",
+      "504.6\t536.5\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "unknown",
+     "from_at": [
+      -81.497212,
+      36.655781
+     ],
+     "to_at": [
+      -81.495334,
+      36.655594
+     ]
+    },
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 504.4,
+     "to_mile": 504.6,
+     "from_landmark": "Wise Shelter",
+     "to_landmark": "Wise Shelter",
+     "evidence": [
+      "504.50\tVA\tshelter\tWise Shelter"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.499796,
+      36.653349
+     ],
+     "to_at": [
+      -81.497212,
+      36.655781
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 4,
+   "area": "Wise Shelter",
+   "club": "MRATC",
+   "camping_sha256": "3cc1d56c3f7a680d485cc9d884c94f33110f3205d6e1b7d928176157f79a3888",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 504.4,
+     "to_mile": 504.6,
+     "from_landmark": "Wise Shelter",
+     "to_landmark": "Wise Shelter",
+     "evidence": [
+      "504.50\tVA\tshelter\tWise Shelter",
+      "504.1\t504.5\tVA\tSTATE OF VIRGINIA",
+      "504.6\t536.5\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.499796,
+      36.653349
+     ],
+     "to_at": [
+      -81.497212,
+      36.655781
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 5,
+   "area": "Thomas Knob",
+   "club": "MRATC",
+   "camping_sha256": "55a993edd846f5d57403e5d26086a255a694b70b65f371e5bc3d6d820c4b0f87",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 499.38,
+     "to_mile": 499.58,
+     "from_landmark": "Thomas Knob Shelter",
+     "to_landmark": "Thomas Knob Shelter",
+     "evidence": [
+      "499.48\tVA\tshelter\tThomas Knob Shelter",
+      "472.0\t501.8\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.536761,
+      36.657303
+     ],
+     "to_at": [
+      -81.533303,
+      36.655183
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Southern Virginia",
+   "row": 6,
+   "area": "Town of Damascus",
+   "club": "MRATC",
+   "camping_sha256": "208cc16b31f0a9a94e1ff1f3d685b7e37357e0f8bfb02ef9f1b6e820f8285ef9",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "VA",
+     "from_mile": 470.66,
+     "to_mile": 470.86,
+     "from_landmark": "Damascus Town Park & Caboose Parking Area",
+     "to_landmark": "Damascus Town Park & Caboose Parking Area",
+     "evidence": [
+      "470.76\tVA\tparking\tDamascus Town Park & Caboose Parking Area",
+      "470.6\t470.6\tVA\tNone",
+      "470.7\t470.8\tVA\tUNITED STATES FOREST SERVICE - GEORGE WASHINGTON-JEFFERSON",
+      "470.9\t471.5\tVA\tPUBLIC ROW"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -81.791709,
+      36.633258
+     ],
+     "to_at": [
+      -81.791113,
+      36.635513
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "Tennessee",
+   "row": 1,
+   "area": "Cherokee National Forest",
+   "club": "TEHCC",
+   "camping_sha256": "ae823ff1545c55cb7b9565b72df9398e5e436dfad50c40b5fd220c6b16bcf084",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - CHEROKEE",
+      "UNITED STATES FOREST SERVICE - CHEROKEE NATIONAL FOREST"
+     ],
+     "evidence": [
+      "TN\tUNITED STATES FOREST SERVICE - CHEROKEE\t102.7\t240.2\t466.9",
+      "TN\tUNITED STATES FOREST SERVICE - CHEROKEE NATIONAL FOREST\t3.1\t246.0\t450.2",
+      "NC\tUNITED STATES FOREST SERVICE - CHEROKEE\t27.3\t239.6\t388.0",
+      "NC\tUNITED STATES FOREST SERVICE - CHEROKEE NATIONAL FOREST\t1.5\t245.8\t364.8",
+      "VA\tUNITED STATES FOREST SERVICE - CHEROKEE\t0.3\t467.0\t467.2"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "Tennessee",
+   "row": 2,
+   "area": "Watauga Lake",
+   "club": "TEHCC",
+   "camping_sha256": "c1f51b18c04dfbfbd6c7b4a77872e1813dcc9da5aeddc195deb6fee84054690f",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "TN",
+     "from_mile": 429.14,
+     "to_mile": 433.36,
+     "from_landmark": "Shook Branch Recreation Area",
+     "to_landmark": "Watauga Dam Rd Parking Area",
+     "evidence": [
+      "429.14\tTN\tparking\tShook Branch Recreation Area (US 321) Parking Area",
+      "429.22\tTN\tparking\tUS 321 Parking Area",
+      "432.05\tTN\tviewpoint\tWatauga Dam Vista",
+      "433.36\tTN\tparking\tWatauga Dam Rd Parking Area",
+      "429.8\t431.1\tTN\tUNITED STATES FOREST SERVICE - CHEROKEE",
+      "431.2\t433.3\tTN\tTENNESSEE VALLEY AUTHORITY",
+      "433.4\t448.2\tTN\tUNITED STATES FOREST SERVICE - CHEROKEE"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -82.127904,
+      36.302119
+     ],
+     "to_at": [
+      -82.111598,
+      36.328664
+     ]
+    }
+   ]
+  },
+  {
+   "table": "Tennessee",
+   "row": 3,
+   "area": "Great Smoky Mountains National Park (GRSM)",
+   "club": "SMHC",
+   "camping_sha256": "e3c43ade4bf8764f14d7d5af301bad1e6d255b52a80761ff85536c0e96b5b4df",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - GRSM"
+     ],
+     "evidence": [
+      "NC\tNATIONAL PARK SERVICE - GRSM\t46.2\t167.2\t239.3",
+      "TN\tNATIONAL PARK SERVICE - GRSM\t26.0\t180.1\t227.4",
+      "166.1\t167.1\tNC\tTENNESSEE VALLEY AUTHORITY",
+      "167.2\t180.0\tNC\tNATIONAL PARK SERVICE - GRSM",
+      "227.5\t239.3\tNC\tNATIONAL PARK SERVICE - GRSM",
+      "239.4\t239.5\tNC\tUNITED STATES FOREST SERVICE - PISGAH",
+      "239.42\tNC\tparking\tDavenport Gap (TN 32 / NC 284) Parking Area"
+     ],
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "North Carolina",
+   "row": 1,
+   "area": "Pisgah National Forest",
+   "club": "CMC",
+   "camping_sha256": "71a58a1ef05076bd44796268a758b1bc103bcdae268cbe6673c766d503bd4892",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - PISGAH",
+      "UNITED STATES FOREST SERVICE - PISGAH NATIONAL FOREST"
+     ],
+     "evidence": [
+      "NC\tUNITED STATES FOREST SERVICE - PISGAH\t73.5\t239.4\t392.2",
+      "NC\tUNITED STATES FOREST SERVICE - PISGAH NATIONAL FOREST\t1.5\t275.0\t323.5",
+      "TN\tUNITED STATES FOREST SERVICE - PISGAH\t11.9\t246.4\t401.6",
+      "TN\tUNITED STATES FOREST SERVICE - PISGAH NATIONAL FOREST\t0.4\t316.5\t322.4"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "North Carolina",
+   "row": 2,
+   "area": "Max Patch",
+   "club": "CMC",
+   "camping_sha256": "c15e475e40f028913d0dc801220f5059ce3ff0c10eb0092429b1a005683736b6",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "NC",
+     "from_mile": 254.71,
+     "to_mile": 255.54,
+     "from_landmark": "NC Rte 1182 Parking Area",
+     "to_landmark": "Max Patch Mtn Summit Vista",
+     "evidence": [
+      "251.86\tNC\tparking\tBrown Gap (USFS 148A) Parking Area",
+      "254.71\tNC\tparking\tNC Rte 1182 Parking Area",
+      "255.38\tNC\tparking\tMax Patch (NC Rte 1182) Parking Area",
+      "255.54\tNC\tviewpoint\tMax Patch Mtn Summit Vista",
+      "257.31\tNC\tshelter\tRoaring Fork Shelter",
+      "254.6\t254.7\tNC\tUNITED STATES FOREST SERVICE - CHEROKEE",
+      "254.8\t260.8\tNC\tUNITED STATES FOREST SERVICE - PISGAH"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -82.962005,
+      35.7922
+     ],
+     "to_at": [
+      -82.956802,
+      35.797287
+     ]
+    }
+   ]
+  },
+  {
+   "table": "North Carolina",
+   "row": 3,
+   "area": "Great Smoky Mountains National Park (GRSM)",
+   "club": "SMHC",
+   "camping_sha256": "e3c43ade4bf8764f14d7d5af301bad1e6d255b52a80761ff85536c0e96b5b4df",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "NATIONAL PARK SERVICE - GRSM"
+     ],
+     "evidence": [
+      "NC\tNATIONAL PARK SERVICE - GRSM\t46.2\t167.2\t239.3",
+      "TN\tNATIONAL PARK SERVICE - GRSM\t26.0\t180.1\t227.4",
+      "166.1\t167.1\tNC\tTENNESSEE VALLEY AUTHORITY",
+      "167.2\t180.0\tNC\tNATIONAL PARK SERVICE - GRSM",
+      "227.5\t239.3\tNC\tNATIONAL PARK SERVICE - GRSM",
+      "239.4\t239.5\tNC\tUNITED STATES FOREST SERVICE - PISGAH",
+      "239.42\tNC\tparking\tDavenport Gap (TN 32 / NC 284) Parking Area"
+     ],
+     "category": "prohibited"
+    }
+   ]
+  },
+  {
+   "table": "North Carolina",
+   "row": 4,
+   "area": "Fontana Dam",
+   "club": "",
+   "camping_sha256": "c627f40da38ef3b99f8d50509ddc88f4b2c05021d82b0618e23ff07858ea9787",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "span",
+     "state": "NC",
+     "from_mile": 164.7,
+     "to_mile": 164.8,
+     "from_landmark": "Fontana Village Marina",
+     "to_landmark": "Fontana Village Marina",
+     "evidence": [
+      "164.75\tNC\tparking\tFontana Village Marina (NC Rte 28) Parking Area",
+      "152.0\t164.6\tNC\tUNITED STATES FOREST SERVICE - NANTAHALA",
+      "164.7\t164.8\tNC\tTENNESSEE VALLEY AUTHORITY",
+      "164.9\t166.0\tNC\tUNITED STATES FOREST SERVICE - NANTAHALA"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -83.795031,
+      35.440984
+     ],
+     "to_at": [
+      -83.795949,
+      35.441847
+     ],
+     "label": "sub-area"
+    },
+    {
+     "kind": "span",
+     "state": "NC",
+     "from_mile": 166.1,
+     "to_mile": 167.2,
+     "from_landmark": "just south of Fontana Dam Shelter",
+     "to_landmark": "GRSM boundary",
+     "evidence": [
+      "166.21\tNC\tshelter\tFontana Dam Shelter",
+      "166.72\tNC\tparking\tFontana Dam Visitors Center Parking Area",
+      "167.25\tNC\tparking\tNC Rte 28 to Fontana Dam Parking Area",
+      "164.9\t166.0\tNC\tUNITED STATES FOREST SERVICE - NANTAHALA",
+      "166.1\t167.1\tNC\tTENNESSEE VALLEY AUTHORITY",
+      "167.2\t180.0\tNC\tNATIONAL PARK SERVICE - GRSM"
+     ],
+     "category": "prohibited",
+     "from_at": [
+      -83.795335,
+      35.448108
+     ],
+     "to_at": [
+      -83.80874,
+      35.45314
+     ],
+     "label": "sub-area"
+    }
+   ]
+  },
+  {
+   "table": "North Carolina",
+   "row": 5,
+   "area": "Nantahala National Forest",
+   "club": "NHC",
+   "camping_sha256": "71a58a1ef05076bd44796268a758b1bc103bcdae268cbe6673c766d503bd4892",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "admin",
+     "admin": [
+      "UNITED STATES FOREST SERVICE - NANTAHALA",
+      "UNITED STATES FOREST SERVICE - NANTAHALA NATIONAL FOREST"
+     ],
+     "evidence": [
+      "NC\tUNITED STATES FOREST SERVICE - NANTAHALA\t85.9\t78.8\t166.0",
+      "NC\tUNITED STATES FOREST SERVICE - NANTAHALA NATIONAL FOREST\t0.9\t106.6\t135.2",
+      "GA\tUNITED STATES FOREST SERVICE - NANTAHALA NATIONAL FOREST\t0.6\t78.2\t78.7"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  },
+  {
+   "table": "Georgia",
+   "row": 1,
+   "area": "Georgia",
+   "club": "GATC",
+   "camping_sha256": "9b9f64d81efdc1299eeb1ea6492848e1d6e222780e06099e39af8c525efae9eb",
+   "placed_by": "checked",
+   "rules": [
+    {
+     "kind": "state_default",
+     "state": "GA",
+     "evidence": [
+      "GA\tUNITED STATES FOREST SERVICE - CHATTAHOOCHEE\t77.6\t0.0\t78.1",
+      "GA\tUNITED STATES FOREST SERVICE - CHATTAHOOCHEE NATIONAL FOREST\t0.5\t17.9\t25.4",
+      "GA\tPUBLIC ROW\t0.1\t31.4\t31.4",
+      "GA\tUNITED STATES FOREST SERVICE - NANTAHALA NATIONAL FOREST\t0.6\t78.2\t78.7"
+     ],
+     "category": "allowed_with_conditions"
+    }
+   ]
+  }
+ ],
+ "rulings": [
+  "maintainer 2026-12-10: below treeline counts as allowed; above treeline is no camping (ATC's rows for these areas bar camping above treeline) Treeline taken as 3,500 ft (maintainer ruling 2026-12-10: \"choose a treeline elevation and use that for maine ... specific to maine\"). Source: the Maine Natural Areas Program, \"alpine conditions are restricted in Maine to mountains above 3500'\" (maine.gov/dacf/mnap/features/eco_alpine.htm); its krummholz band runs 2,700-3,700 ft, and a Rhodora survey of Baxter puts treeline at 980-1,130 m (3,200-3,700 ft). Elevation from OurHike's elevation_profile.json on the same mile axis.",
+  "maintainer 2026-12-10: \"For PA, the centerline is not a side trail. That counts as allowed.\"",
+  "maintainer 2026-12-10: \"NH doesn't allow dispersed camping in the white mountains.\" ATC's WMNF row allows camping only a set distance off the trail; a site a FarOut comment points to is beside the trail, so along the A.T. it reads as no dispersed camping.",
+  "maintainer 2026-12-10, asked whether the White Mountains reading extends to the other rows that keep camps a set distance off the trail (Green Mountain NF, Cherokee NF, Pisgah and Nantahala NF, Shenandoah NP, Michaux SF): \"Only the White Mountains\". Those rows stay allowed with conditions.",
+  "maintainer 2026-12-10: \"it shouldnt be ALL of NH, only within the [national forest]\". Limited to White Mountain NF land (AT_Lands ADMIN) inside the row's span; the state, town and county stretches inside it keep their own rules.",
+  "maintainer 2026-12-10, shown NJ reading all no-camping: \"B: Water Gap row on NJ\". ATC lists this row under Pennsylvania with PA landmarks, but its own no-camping zone (0.5 mi south of Blue Mountain Lake Road to the Buttermilk Falls Trail) lies in New Jersey, so the row covers the recreation area on both sides of the river. On NJ park land (AT_Lands ADMIN) it decides instead of ATC's statewide New Jersey row."
+ ],
+ "miles_as_of": "OurHike release 2026-11-04-2",
+ "anchors": "Each from_mile/to_mile is also kept as the point on the trail it named then (from_at/to_at, lon/lat). At each start the app projects those points onto the current trail (atc_rules.resolve), so a re-measured or renumbered trail keeps each span on the same ground; the miles here are the ones of miles_as_of."
+}

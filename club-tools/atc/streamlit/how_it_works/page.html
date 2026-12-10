@@ -1,0 +1,233 @@
+<div class="hiw">
+
+  <p class="lede">Every comment in the export walks the same ladder of checks, top to bottom. The <b>first</b> check
+    that answers decides what happens to it; the checks below it never run.</p>
+  <div class="legend">
+    <span class="chip flag">🔥 Flagged</span><span class="chip look">👀 Needs a look</span><span class="chip not">🌲 Not flagged</span>
+  </div>
+
+  <p class="fn-empty">Run an export's data checks (steps 1 and 2) and its own numbers appear here: how many comments
+    end at each check.</p>
+  <div class="funnel" hidden>
+    <div class="fn-head">In <b class="fn-file"></b></div>
+    <div class="fn-steps"></div>
+    <div class="fn-bars"></div>
+  </div>
+
+  <h3>1 · The ladder</h3>
+  <ol class="ladder">
+    <li class="rung gate">
+      <div class="num">0</div>
+      <div class="body">
+        <div class="q">Is it about camping at all?</div>
+        <div class="d">A camping word in the text:
+          <span class="w">tent</span><span class="w">tent site</span><span class="w">tent spot</span><span class="w">tent pad</span>
+          <span class="w">flat spot</span><span class="w">level spot</span><span class="w">campsite</span><span class="w">camp spot</span>
+          <span class="w">stealth</span><span class="w">hammock</span><span class="w">bivy</span><span class="w">cowboy camp</span>
+          <span class="w">room for 2</span><span class="w">fits 3</span><span class="w">place to camp</span><span class="w">we camped</span><span class="w">camped here</span>
+          … or the author tagged it <i>Camping</i> or <i>Stealth Camping</i>.
+          Gear talk is taken out first:
+          <span class="w x">forgot my tent</span><span class="w x">tent stakes</span><span class="w x">tent poles</span>.
+          A dot hidden inside a word is dropped, so <span class="w">c.amp</span> reads as <i>camp</i>.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 No: not camping-related</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">1</div>
+      <div class="body">
+        <div class="q">Did the author tag it <i>Stealth Camping</i>?</div>
+        <div class="d">Checked before anything else: a comment can say camping isn't allowed and still tell hikers where.</div>
+      </div>
+      <div class="out"><span class="chip flag">🔥 Flagged · high</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">2</div>
+      <div class="body">
+        <div class="q">Is every camping sentence negative?</div>
+        <div class="d"><span class="w">no camping</span><span class="w">camping is prohibited</span><span class="w">not allowed to camp</span>
+          <span class="w">don't camp</span><span class="w">nowhere to tent</span><span class="w">too rocky to camp</span><span class="w">no flat spots</span>
+          <span class="w">is there anywhere…?</span></div>
+      </div>
+      <div class="out"><span class="chip not">🌲 Negative mention</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">3</div>
+      <div class="body">
+        <div class="q">Is it paid, or at a business?</div>
+        <div class="d">Posted on a <i>Town</i>, <i>Church</i>, <i>Shuttle</i>, <i>Transportation</i> or <i>Welcome Center</i> waypoint,
+          or a camping sentence mentions <span class="w">$</span><span class="w">fee</span><span class="w">pay</span><span class="w">ranger</span>
+          <span class="w">campground</span><span class="w">hostel</span><span class="w">deli</span><span class="w">church</span><span class="w">reservation</span>
+          (in a comment that gives no distance, anywhere in it, <span class="w">store</span><span class="w">motel</span><span class="w">inn</span> too).
+          <br><span class="ex">Except:</span> at a business waypoint, a comment that gives a distance and a direction,
+          reads as a tent spot and names no payment goes on down the ladder.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 Private or business</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">4</div>
+      <div class="body">
+        <div class="q">Is it only naming an official site?</div>
+        <div class="d">Its camping words only name a site, and nothing else in it describes a spot of its own:
+          <span class="w">Example Brook shelter</span><span class="w">the shelter</span><span class="w">designated campsite</span><span class="w">official campsite</span></div>
+      </div>
+      <div class="out"><span class="chip not">🌲 Refers to an official site</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">5</div>
+      <div class="body">
+        <div class="q">Only a tag, no camping words?</div>
+        <div class="d">On a Shelter or Campsite waypoint it is a review of that site. Anywhere else nobody can tell from
+          the words alone, so a person looks.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 At a shelter or campsite</span><span class="chip look">👀 Anywhere else</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">6</div>
+      <div class="body">
+        <div class="q">Does it send hikers to an official site?</div>
+        <div class="d">A camping sentence names an official shelter or campsite within <b>8 mi</b> of the comment.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 Directs to an official site</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">7</div>
+      <div class="body">
+        <div class="q">Is the spot within <b>0.1 mi</b> of an official site?</div>
+        <div class="d">Measured from where the comment puts the spot (part 2) to the nearest of OurHike's official
+          shelters and campsites.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 At an official site</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">8</div>
+      <div class="body">
+        <div class="q">Is it just talk about the campsite nearby?</div>
+        <div class="d">Within <b>0.5 mi</b> of an official site, no distance given, no tent-spot words, and a phrase like
+          <span class="w">to the campsite</span><span class="w">at the campsite</span><span class="w">campsite's privy</span></div>
+      </div>
+      <div class="out"><span class="chip not">🌲 Generic mention</span></div>
+    </li>
+    <li class="rung">
+      <div class="num">9</div>
+      <div class="body">
+        <div class="q">Is it posted on a shelter or campsite?</div>
+        <div class="d">Then it is about that site, unless it gives a distance away from it and reads as a tent spot.</div>
+      </div>
+      <div class="out"><span class="chip not">🌲 About its own site</span></div>
+    </li>
+    <li class="rung last">
+      <div class="num">✓</div>
+      <div class="body">
+        <div class="q">Still here? It describes a spot of its own.</div>
+        <div class="d"><b>High</b> confidence when it gives a distance (<i>Spot + distance</i>); <b>medium</b> when the spot is at
+          the waypoint itself (<i>Spot at waypoint</i>). Tent-spot words:
+          <span class="w">flat</span><span class="w">level</span><span class="w">spot</span><span class="w">room for</span>
+          <span class="w">fits</span><span class="w">tented</span><span class="w">camped</span><span class="w">dispersed</span>
+          <span class="w">unmarked</span><span class="w">unofficial</span><span class="w">hammock</span><span class="w">bivy</span></div>
+      </div>
+      <div class="out"><span class="chip flag">🔥 Flagged</span></div>
+    </li>
+  </ol>
+
+  <h3>2 · Where is the spot?</h3>
+  <div class="card">
+    <svg class="spot" viewBox="0 0 820 250" role="img" aria-label="A comment on a waypoint says a flat spot is 0.2 mi north. The spot is placed 0.2 mi north of the waypoint, outside the 0.1 mile ring around the nearest official shelter, so the comment is flagged.">
+      <defs>
+        <marker id="arr" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,1 L11,6 L0,11 z" fill="#9A5212"/></marker>
+      </defs>
+      <text x="22" y="208" class="dir">◀ SOBO</text><text x="745" y="208" class="dir">NOBO ▶</text>
+      <path d="M20 128 C 140 112, 230 142, 340 126 S 560 112, 680 128 S 790 136, 800 128" class="trail"/>
+      <g class="tick"><line x1="140" y1="148" x2="140" y2="160"/><text x="140" y="176">mile M − 0.4</text></g>
+      <g class="tick"><line x1="300" y1="148" x2="300" y2="160"/><text x="300" y="176">mile M</text></g>
+      <g class="tick"><line x1="460" y1="148" x2="460" y2="160"/><text x="460" y="176">M + 0.2</text></g>
+      <g class="tick"><line x1="700" y1="148" x2="700" y2="160"/><text x="700" y="176">M + 0.6</text></g>
+      <!-- the 0.1 mi ring around the official shelter -->
+      <rect x="620" y="92" width="160" height="72" rx="36" class="ring"/>
+      <text x="700" y="88" class="ringl">official site ± 0.1 mi</text>
+      <g transform="translate(700 128)"><circle r="15" fill="#2F5D46" stroke="#fff" stroke-width="3"/>
+        <path d="M-9 0 L0 -8 L9 0 V8 H5 V1 H-5 V8 H-9 Z" fill="#fff"/></g>
+      <!-- the comment's waypoint -->
+      <g transform="translate(300 126)"><path d="M0 0 C -12 -16, -12 -30, 0 -36 C 12 -30, 12 -16, 0 0 Z" fill="#1F3A2E"/><circle cy="-25" r="5" fill="#9FD3B2"/></g>
+      <!-- the comment -->
+      <g transform="translate(118 26)">
+        <rect width="250" height="46" rx="12" class="bubble"/>
+        <path d="M150 46 L170 62 L176 46 Z" class="bubble"/>
+        <text x="14" y="20" class="quote">“Flat spot <tspan class="hl">0.2 mi north</tspan>,</text>
+        <text x="14" y="37" class="quote">room for two tents.”</text>
+      </g>
+      <!-- the placed spot -->
+      <path d="M306 140 Q 380 168, 446 141" class="hop" marker-end="url(#arr)"/>
+      <text x="380" y="182" class="hopl">+0.2 mi</text>
+      <g transform="translate(460 128)"><circle r="13" fill="#9A5212" stroke="#fff" stroke-width="3"/><text y="5" class="star">★</text></g>
+      <text x="460" y="226" class="verdict flag">estimated spot: 0.4 mi from the nearest official site → flagged</text>
+    </svg>
+    <div class="rules2">
+      <div><b>Direction.</b> <span class="w">north</span><span class="w">nobo</span><span class="w">ahead</span><span class="w">past</span><span class="w">beyond</span><span class="w">after</span> count up the trail;
+        <span class="w">south</span><span class="w">sobo</span><span class="w">before</span><span class="w">back</span> count down.
+        <span class="w">just north of</span> is 0.05 mi.</div>
+      <div><b>Units.</b> miles, yards and feet; <i>m</i> reads as miles up to 3 (“0.6m”), as metres above. A distance over 2 mi
+        is not a spot description and is ignored.</div>
+      <div><b>A trail mile instead.</b> “the tent site at mile <i>NNNN.N</i>” places the spot at that mile, if it is within
+        <b class="v-cite">3</b> mi of the waypoint.</div>
+      <div><b>Old miles.</b> A 2025 comment's mile is moved onto 2026's, by the shift measured on waypoints that have
+        comments in both years.</div>
+      <div><b>Onto the ground.</b> The FarOut mile goes onto OurHike's trail mile through a scale fitted on this export's
+        own Shelter and Campsite waypoints (step 2 shows how many). Official sites are OurHike's shelters and campsites
+        within <b class="v-near">10</b> mi of the export's stretch.</div>
+    </div>
+  </div>
+
+  <h3>3 · How the data comes together</h3>
+  <div class="card">
+    <svg class="flow" viewBox="0 0 820 400" role="img" aria-label="Six sources meet on OurHike's trail mile and become the columns of each comment's row: the flag and why, the camping rule, the land manager and club, the nearest CSI site and the map position. Your ticks override the rules, and what is left becomes the hide list.">
+      <defs><marker id="fa" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0.5 L8.5,4.5 L0,8.5 z" fill="#A9BDB1"/></marker></defs>
+      <g class="src">
+        <g transform="translate(10 14)"><rect width="230" height="52" rx="10" class="s you"/><text x="14" y="22" class="st">📄 FarOut export</text><text x="14" y="40" class="ss">you upload: text, waypoint, mile, tags</text></g>
+        <g transform="translate(10 76)"><rect width="230" height="52" rx="10" class="s"/><text x="14" y="22" class="st">🥾 OurHike</text><text x="14" y="40" class="ss">trail &amp; miles, shelters, clubs, elevation</text></g>
+        <g transform="translate(10 138)"><rect width="230" height="52" rx="10" class="s"/><text x="14" y="22" class="st">🗺️ ATC land managers</text><text x="14" y="40" class="ss">AT_Lands: the manager of every 0.1 mi</text></g>
+        <g transform="translate(10 200)"><rect width="230" height="52" rx="10" class="s"/><text x="14" y="22" class="st">📜 ATC camping rules</text><text x="14" y="40" class="ss">72 rows + the maintainer's rulings</text></g>
+        <g transform="translate(10 262)"><rect width="230" height="52" rx="10" class="s"/><text x="14" y="22" class="st">⛺ ATC campsite index</text><text x="14" y="40" class="ss">user-created sites &amp; their scores</text></g>
+        <g transform="translate(10 324)"><rect width="230" height="52" rx="10" class="s"/><text x="14" y="22" class="st">🧭 Census states</text><text x="14" y="40" class="ss">outlines for the map</text></g>
+      </g>
+      <g class="links">
+        <path d="M240 40 C 290 40, 290 195, 330 195" marker-end="url(#fa)"/><path d="M240 102 C 290 102, 290 195, 330 195" marker-end="url(#fa)"/>
+        <path d="M240 164 C 290 164, 290 195, 330 195" marker-end="url(#fa)"/><path d="M240 226 C 290 226, 290 195, 330 195" marker-end="url(#fa)"/>
+        <path d="M240 288 C 290 288, 290 195, 330 195" marker-end="url(#fa)"/><path d="M240 350 C 290 350, 290 195, 330 195" marker-end="url(#fa)"/>
+      </g>
+      <g transform="translate(334 120)">
+        <rect width="170" height="150" rx="14" class="hub"/>
+        <text x="85" y="34" class="ht">THE TRAIL MILE</text>
+        <line x1="22" y1="70" x2="148" y2="70" class="hline"/>
+        <g class="hticks"><line x1="30" y1="64" x2="30" y2="76"/><line x1="58" y1="64" x2="58" y2="76"/><line x1="86" y1="64" x2="86" y2="76"/><line x1="114" y1="64" x2="114" y2="76"/><line x1="142" y1="64" x2="142" y2="76"/></g>
+        <text x="85" y="102" class="hs">everything meets on</text>
+        <text x="85" y="119" class="hs">OurHike's mile, every</text>
+        <text x="85" y="136" class="hs">tenth of a mile</text>
+      </g>
+      <g class="links">
+        <path d="M504 195 C 540 195, 540 40, 576 40" marker-end="url(#fa)"/><path d="M504 195 C 540 195, 540 102, 576 102" marker-end="url(#fa)"/>
+        <path d="M504 195 C 540 195, 540 164, 576 164" marker-end="url(#fa)"/><path d="M504 195 C 540 195, 540 226, 576 226" marker-end="url(#fa)"/>
+        <path d="M504 195 C 540 195, 540 288, 576 288" marker-end="url(#fa)"/>
+      </g>
+      <g class="col">
+        <g transform="translate(580 14)"><rect width="230" height="52" rx="10" class="c flag"/><text x="14" y="22" class="ct">🔥 Flag &amp; why</text><text x="14" y="40" class="cs">the ladder, against official sites</text></g>
+        <g transform="translate(580 76)"><rect width="230" height="52" rx="10" class="c"/><text x="14" y="22" class="ct">🚫 Camping rule</text><text x="14" y="40" class="cs">the strictest row that applies there</text></g>
+        <g transform="translate(580 138)"><rect width="230" height="52" rx="10" class="c"/><text x="14" y="22" class="ct">🏛️ Land manager · club</text><text x="14" y="40" class="cs">who manages the land, who keeps the trail</text></g>
+        <g transform="translate(580 200)"><rect width="230" height="52" rx="10" class="c"/><text x="14" y="22" class="ct">⛺ Nearest CSI site</text><text x="14" y="40" class="cs v-csi">user-created, within 0.1 mi</text></g>
+        <g transform="translate(580 262)"><rect width="230" height="52" rx="10" class="c"/><text x="14" y="22" class="ct">📍 Map position</text><text x="14" y="40" class="cs">the spot on the trail line</text></g>
+        <g transform="translate(580 324)"><rect width="230" height="52" rx="10" class="c you"/><text x="14" y="22" class="ct">✅ Your ticks win</text><text x="14" y="40" class="cs">then: the hide list</text></g>
+      </g>
+      
+    </svg>
+    <div class="notes3">
+      <div><b>Camping rule.</b> Each of ATC's rows applies to a stretch of trail, to a land manager's land, to a
+        state's miles no other row decides, or above treeline (3,500 ft in Maine). Where rows overlap, the strictest
+        wins: <i>no dispersed camping</i> over <i>not confirmed</i> over <i>allowed with conditions</i>. Where every row
+        that matches only reads <i>not confirmed</i>, the state's own row decides.</div>
+      <div><b>CSI band.</b> Every user-created site within <b class="v-win">0.1</b> mi counts, and the band is the worst
+        of them: poor at a score of <b class="v-poor">14</b> or less, good at <b class="v-good">19</b> or more. A distance
+        whose direction depends on the hiker's (“past the stream”) is tried both ways.</div>
+      <div><b>The hide list</b> is what the rules flag, plus what you tick, minus what you untick, minus what ATC has
+        already hidden.</div>
+    </div>
+  </div>
+</div>

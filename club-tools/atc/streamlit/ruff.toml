@@ -1,0 +1,8 @@
+# The screener's own lint, run by .github/workflows/club-tools-tests.yml and scripts/test.sh. Errors only for now
+# (syntax errors and pyflakes: undefined and unused names): the folder came in from a private copy written to a
+# different style, and ruff's default rules or its formatter over it would be a rewrite of every file for no change
+# in behaviour. Widening this is a follow-up worth its own pull request.
+line-length = 120
+
+[lint]
+select = ["E9", "F"]

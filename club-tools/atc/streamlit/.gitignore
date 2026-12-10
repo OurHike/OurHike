@@ -1,0 +1,21 @@
+# Everything the screener reads or writes at run time stays on the machine that runs it. A commit to this
+# repository is a permanent publication (.github/tests/test_no_committed_data.py says why), and these hold an
+# export of hikers' comments, reviewer labels, ATC's campsite index (user-created site locations) or files
+# derived from them.
+cache/
+state/
+inputs/
+reference/
+data/
+out/
+local/
+screenshots/
+*.xlsx
+*.xls
+*.png
+*mock/
+.streamlit/secrets.toml
+*.csv
+__pycache__/
+.pytest_cache/
+.venv/

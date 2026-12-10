@@ -1,0 +1,78 @@
+/* Step 3's review table, drawn as the wireframe's (Results.dc.html). A component's stylesheet cannot read Python, so
+   seven colours here repeat look.py's by hand: #1B2A22 INK, #4A5751 MUTED, #E2E1D9 LINE, #2F5D46 GREEN, #1F3A2E
+   FOREST, and #9A5212 and #2A5180 from STRIPE. The blue note and the green "allowed" chip repeat the blue and green
+   pills of .streamlit/config.toml's theme, also by hand. The rest are this table's own, from the wireframe
+   (.claude/skills/screener-look/SKILL.md lists #5A6660, #F7F7F3 and #FCE3BF), #5A6660 among them: a second muted
+   grey beside look.MUTED. */
+.rt { font-family: Inter, system-ui, sans-serif; color: #1B2A22; font-size: 14px; }
+.rt .card { background: #FFFFFF; border: 1px solid #E2E1D9; border-radius: 14px; overflow: hidden; }
+.rt table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
+.rt th { font-weight: 600; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #5A6660;
+  text-align: left; padding: 10px 14px; background: #F7F7F3; border-bottom: 1px solid #E2E1D9; }
+.rt td { padding: 12px 14px; border-bottom: 1px solid #ECEBE4; vertical-align: top; line-height: 1.45; }
+.rt tbody tr:last-child td { border-bottom: none; }
+.rt tbody tr.fixed td { background: #F3F7FB; }
+.rt tbody tr:hover td { background: #FAFAF7; }
+.rt tbody tr.fixed:hover td { background: #EDF3F9; }
+
+/* the tick: 20px, filled in the flagged amber, as the wireframe draws it */
+.rt input[type=checkbox] { appearance: none; width: 20px; height: 20px; margin: 2px 0 0; border: 1.5px solid #9AA39D;
+  border-radius: 5px; background: #FFFFFF; cursor: pointer; display: grid; place-content: center; }
+.rt input[type=checkbox]:checked { background: #9A5212; border-color: #9A5212; }
+.rt input[type=checkbox]:checked::after { content: ''; width: 10px; height: 6px; border: 2px solid #FFFFFF;
+  border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.rt input[type=checkbox]:focus-visible { outline: 2px solid #2F5D46; outline-offset: 2px; }
+
+.rt .quote { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  cursor: help; border-radius: 4px; }
+.rt .quote.open { -webkit-line-clamp: unset; }
+/* a run with no spaces (a pasted link) breaks rather than running out of the cell or past the tooltip's edge */
+.rt .quote, .rt .tip { overflow-wrap: anywhere; }
+.rt .quote:focus-visible { outline: 2px solid #2F5D46; outline-offset: 2px; }
+.rt mark { background: #FCE3BF; color: inherit; border-radius: 3px; padding: 0 2px; }
+.rt .sub { font-size: 12px; color: #5A6660; margin-top: 3px; }
+.rt td.mile { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.rt td.mile.none { color: #A3AAA5; font-weight: 400; }
+
+/* the two sort buttons (Mile, and Date in the Comment header) keep the header's look */
+.rt th button.sort { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit;
+  color: inherit; white-space: nowrap; border-radius: 4px; }
+.rt th button.sort:hover { color: #1B2A22; }
+.rt th button.sort:focus-visible { outline: 2px solid #2F5D46; outline-offset: 2px; }
+.rt th button.sort.on { color: #1B2A22; }
+.rt th .split { display: flex; justify-content: space-between; gap: 8px; }
+.rt th .arrow { font-size: 10px; }
+.rt .note { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; padding: 3px 9px;
+  border-radius: 99px; background: #E6EEF6; color: #2A5180; }
+.rt .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+  background: #F1F0EA; color: #3D4A43; }
+.rt .chip.rule { margin-top: 6px; }
+.rt .rule-prohibited { background: #FBE6DC; color: #8E3412; }
+.rt .rule-allowed { background: #E3F0E7; color: #1F5A3A; }
+.rt .rule-unknown { background: #F1F0EA; color: #4A5751; }
+.rt .conf-High { color: #9A5212; font-weight: 600; }
+.rt .conf-Medium { color: #4A5751; font-weight: 600; }
+.rt .conf-Low { color: #5A6660; }
+
+.rt .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px;
+  border-top: 1px solid #ECEBE4; font-size: 12px; color: #5A6660; }
+.rt .pager { display: flex; gap: 6px; align-items: center; }
+.rt .pager button { font: inherit; font-weight: 600; font-size: 12px; color: #1B2A22; background: #FFFFFF;
+  border: 1px solid #CFCEC5; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.rt .pager button:disabled { color: #A3AAA5; cursor: default; }
+
+/* the full comment on hover or keyboard focus: fixed, so no container clips it */
+.rt .tip { position: fixed; z-index: 1000; max-width: 460px; padding: 12px 14px; border-radius: 10px;
+  background: #1F3A2E; color: #F4F3EE; font-size: 13px; line-height: 1.5; box-shadow: 0 6px 20px rgba(0,0,0,.18);
+  pointer-events: none; white-space: pre-wrap; }
+.rt .tip mark { background: #6B5326; color: #FFFFFF; }
+.rt .tip[hidden] { display: none; }
+.rt .empty { padding: 28px 14px; color: #5A6660; text-align: center; }
+
+/* the nearest CSI site under the waypoint; the score chip takes the rule chips' colours: poor rust, good green */
+.rt .csi { font-size: 12px; color: #3D4A43; margin-top: 6px; line-height: 1.4; }
+.rt .csi .sc { display: inline-block; font-weight: 600; border-radius: 6px; padding: 1px 6px; margin-right: 5px;
+  background: #F1F0EA; color: #4A5751; }
+.rt .csi-poor .sc { background: #FBE6DC; color: #8E3412; }
+.rt .csi-good .sc { background: #E3F0E7; color: #1F5A3A; }
+.rt .csi-none { color: #8A877C; }

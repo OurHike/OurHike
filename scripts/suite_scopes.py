@@ -48,6 +48,7 @@ WORKFLOWS = {
     "remediation-web": (".github/workflows/remediation-tests.yml", "remediation-web"),
     # ...and its database schema (#1906, #1910), the third.
     "remediation-db": (".github/workflows/remediation-tests.yml", "remediation-db"),
+    "club-tools": (".github/workflows/club-tools-tests.yml", "screener"),
 }
 
 

@@ -51,17 +51,22 @@ def read_labels(path):
 
 
 def attach(classified, labels):
-    """Join labels to classified rows by ID, falling back to text. Returns (joined, unmatched count)."""
+    """Join labels to classified rows by ID, falling back to text. Returns (joined, unmatched count): the label rows
+    that reached no comment. Counted on the label rows rather than as len(labels) - len(joined), which a repeated ID
+    (one joined row for two label rows) or a text shared by several comments (several joined rows for one) skews,
+    down to a negative count."""
     c = classified.copy()
     c['text_key'] = c.text.map(norm_text)
     by_id = labels.dropna(subset=['comment_id']).drop_duplicates('comment_id', keep='last')
     j = c.merge(by_id[['comment_id', 'label']], on='comment_id', how='inner')
-    rest = labels[~labels.comment_id.isin(j.comment_id)]
+    matched = labels.comment_id.isin(j.comment_id)
+    rest = labels[~matched]
     if rest.text_key.notna().any():
         by_text = rest.dropna(subset=['text_key']).drop_duplicates('text_key', keep='last')
         j2 = c[~c.comment_id.isin(j.comment_id)].merge(by_text[['text_key', 'label']], on='text_key', how='inner')
+        matched |= labels.text_key.isin(j2.text_key)
         j = pd.concat([j, j2])
-    return j, len(labels) - len(j)
+    return j, int((~matched).sum())
 
 
 def wilson(k, n, z=1.96):

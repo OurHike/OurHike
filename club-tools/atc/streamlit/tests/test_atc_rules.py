@@ -122,8 +122,8 @@ def test_a_row_atc_inserts_at_the_top_of_a_table_turns_every_later_row_of_that_t
 
 
 def test_whitespace_and_case_do_not_count_as_a_change():
-    assert R.camping_hash('No  camping\n above treeline.') != R.camping_hash('No camping below treeline.')
-    assert R.camping_hash('No  camping   above Treeline.') == R.camping_hash('no camping above treeline.')
+    assert R.camping_hash('Tents  only\n by the privy.') != R.camping_hash('Tents only past the privy.')
+    assert R.camping_hash('Tents  only   by the Privy.') == R.camping_hash('tents only by the privy.')
 
 
 def test_sections_lists_every_separate_stretch_a_row_covers():

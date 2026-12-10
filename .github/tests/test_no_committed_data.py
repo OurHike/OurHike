@@ -311,7 +311,7 @@ def test_no_exported_json_is_tracked_under_pipeline(tracked):
         ("pipeline/dbt/.user.yml", "dbt"),
         ("pipeline/dbt/warehouse.duckdb", "suffix"),
         ("pipeline/data.duckdb.wal", "suffix"),
-        ("club-tools/atc/streamlit/inputs/AT07NJNYCT.xlsx", "suffix"),
+        ("club-tools/atc/streamlit/inputs/comment_export.xlsx", "suffix"),
         ("club-tools/atc/streamlit/cache/csi/sites.json", "club"),
         ("club-tools/atc/streamlit/state/labels.csv", "club"),
         ("club-tools/atc/streamlit/reference/official_sites.csv", "club"),

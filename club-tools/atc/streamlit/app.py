@@ -1302,7 +1302,7 @@ def placed_rules(grid_file, grid_mtime, page_file, page_mtime, ruleset_mtime, tr
     use streamlit to manage that"), on the CSV this page downloads; a correction lands in the rules file.
 
     trail_dir is OurHike's download: its trail line re-places each anchored span end on this year's miles
-    (atc_rules.resolve), and its elevation_profile.json places "No camping above treeline"."""
+    (atc_rules.resolve), and its elevation_profile.json places the above-treeline rule."""
     grid = json.load(open(grid_file))
     page = atc_rules.parse_page(open(page_file, encoding='utf-8').read()) if page_file else None
     route = trail_route(trail_dir, trail_mtime)

@@ -4,7 +4,7 @@ What the October 2026 classifier had and this export does not: lat/lon, waypoint
 FarOut waypoint types. What the export has instead:
   - 'Waypoint ID' of the form '<ST> <Type> <nn>' (e.g. 'XX Shelter 01') -> state prefix, waypoint type, sequence number
   - 'Trail Distance (miles)' -> the FarOut mile of the waypoint AS OF THE COMMENT'S EDITION.
-    Measured on AT07NJNYCT.xlsx (9,546 rows): 414 waypoints carry two miles, a 2025 one on
+    Measured on the sample export (NJ to MA, 9,546 rows): 414 waypoints carry two miles, a 2025 one on
     comments written in 2025 and a 2026 one on comments written from 2026 on; the 2026 value is
     +0.4 to +0.6 mi higher in NJ/NY/MA and up to +1.5 in western CT. Comparing a 2025 comment's
     mile with a 2026 shelter mile would be off by that much, so every comment is moved onto one

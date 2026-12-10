@@ -7,15 +7,14 @@ allowed"). Each row names an area, the camping rule there and the maintaining cl
 Where each row applies, and what its words decide, is a judgement made once and kept in RULESET
 (research/atc_camping_rules.json): a row applies to a land manager (an ADMIN value of ATC's AT_Lands layer,
 at_lands.py), to a span of OurHike miles between two named landmarks, to the rest of a state, or above an
-elevation ("No camping above treeline": Maine's treeline is taken as 3,500 ft, its source in the file). Where the
+elevation (the Maine rows that bar camping above treeline: Maine's treeline is taken as 3,500 ft, its source in the file). Where the
 maintainer ruled on a row, the file says so beside ATC's own reading (category_from_atc_words, ruling). That file holds
 the judgement only: ATC's own words are read from the live page each start (data_cache), and the file keeps a
 SHA-256 of each row's Camping cell and the row's Area, so a row ATC has since reworded or renamed is noticed instead
 of trusted.
 
-Which rule wins where rows overlap follows ATC's own instruction on that page: "Some of the land managing areas
-listed in the tables below overlap with others listed for the same state. Please follow the most restrictive
-guidelines." So at each tenth of a mile:
+Which rule wins where rows overlap follows ATC's own instruction on that page: where one state's land-managing areas
+overlap, follow the most restrictive of their rules. So at each tenth of a mile:
   1. every row that matches by manager or span applies, and the most restrictive category wins
      (prohibited, then unknown, then allowed with conditions: an unknown might be a prohibition);
   2. only where none does, or where every row that does reads unknown, the state's own row applies ("Sections in
@@ -177,7 +176,7 @@ def place(miles, admin, state, ruleset, page_rows=None, elevation_ft=None):
 
 
 def _mask(r, miles, admin, state, elevation_ft=None):
-    if r['kind'] == 'elevation':  # "No camping above treeline": at or above min_ft, in a state, optionally a stretch
+    if r['kind'] == 'elevation':  # the above-treeline rule: at or above min_ft, in a state, optionally a stretch
         if elevation_ft is None:
             return np.zeros(len(miles), bool)
         m = np.asarray(elevation_ft, float) >= r['min_ft']

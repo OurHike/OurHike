@@ -4,7 +4,7 @@ Four sources, each reported to the sidebar's DATA block as a `Status` (a dot col
 
 OurHike trail data
     The route, its miles, shelters, campsites, club sections and elevation profile (OURHIKE_FILES; the profile places
-    'No camping above treeline'), from OurHike's public bucket (https://data.ourhike.org, UA environment). Checked
+    the above-treeline rule), from OurHike's public bucket (https://data.ourhike.org, UA environment). Checked
     once per app start, as the maintainer chose (2026-12-10): `latest.json` is OurHike's release manifest and carries
     a SHA-256 for every file, so a file is downloaded only when its hash differs from the saved copy. A file that
     fails its hash is not saved. Checked 2026-12-10 for five of the six: every file but elevation_profile.json
@@ -59,7 +59,7 @@ from typing import Callable
 CACHE = Path(os.environ.get('SCREENER_CACHE', Path(__file__).resolve().parent / 'cache'))
 OURHIKE = os.environ.get('SCREENER_OURHIKE_BASE', 'https://data.ourhike.org/environments/ua')
 OURHIKE_FILES = ['trails.geojson', 'trail_miles.json', 'poi_shelter.geojson', 'poi_campsite.geojson',
-                 'club_sections.json', 'elevation_profile.json']  # the last places 'No camping above treeline'
+                 'club_sections.json', 'elevation_profile.json']  # the last places the above-treeline rule
 USER_AGENT = 'ourhike-club-tools/0.1'
 CHECK_TIMEOUT_S = 15   # @unvalidated: long enough for latest.json on a slow link (0.47 s here), short enough
                        # that an offline start falls back to the saved copy before the reviewer gives up.
@@ -119,7 +119,7 @@ def _reason(e):
 
 def _when(ts):
     d = dt.datetime.fromtimestamp(ts)
-    return f'{d:%b} {d.day}'  # not '%-d': Windows' strftime refuses it (the owner runs Windows)
+    return f'{d:%b} {d.day}'  # not '%-d': Windows' strftime refuses it
 
 
 def _day(ms):
@@ -471,8 +471,8 @@ def _run(keys):
 
 def _report(name, status, phases, t0):
     """One line per source in the window the app was started from, with how long each part took, so a slow first
-    start on somebody's own connection says which download was slow. The owner's took several minutes (2026-12-10)
-    where this folder's sandbox took 13.4 s from an empty cache, so the difference is the link or the machine."""
+    start on somebody's own connection says which download was slow. One real first start took several minutes
+    (2026-12-10) where a cloud sandbox took 13.4 s from an empty cache, so the difference is the link or the machine."""
     end = time.perf_counter()
     parts = [f'{step} {b - a:.1f} s' for (step, a), (_, b) in zip(phases, [*phases[1:], (None, end)])]
     print(f'[downloads] {name}: {status.word} in {end - t0:.1f} s' + (f" ({' · '.join(parts)})" if parts else ''),

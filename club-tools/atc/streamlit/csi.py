@@ -13,8 +13,8 @@ they are read into the local cache only, shown inside this app only, and never w
 fields below are requested; Site_Photo_1 and GlobalID are not.
 
 "Near", never "is": a comment carries only its waypoint's FarOut mile (plus any offset it states), so a CSI site is
-matched by trail mile alone. Measured 2026-12-10 on the sample export (AT07NJNYCT, 424 non-shelter CSI sites in
-NJ-MA): a CSI site lies within WINDOW_MI of 41% of flagged comments, 42% of the comments ATC already hid, 35% of
+matched by trail mile alone. Measured 2026-12-10 on the sample export (NJ to MA, 424 non-shelter CSI sites
+there): a CSI site lies within WINDOW_MI of 41% of flagged comments, 42% of the comments ATC already hid, 35% of
 unflagged comments and 20% of random trail miles. That is a lead worth showing, not an identification.
 """
 from __future__ import annotations

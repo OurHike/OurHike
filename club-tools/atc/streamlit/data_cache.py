@@ -3,18 +3,21 @@
 Four sources, each reported to the sidebar's DATA block as a `Status` (a dot colour, a word, a detail line):
 
 OurHike trail data
-    The route, its miles, shelters, campsites and club sections, from OurHike's public bucket
-    (https://data.ourhike.org, UA environment). Checked once per app start, as the maintainer chose
-    (2026-12-10): `latest.json` is OurHike's release manifest and carries a SHA-256 for every file
-    (checked 2026-12-10: all five files below matched the copies fetched by hand), so a file is
-    downloaded only when its hash differs from the saved copy. A file that fails its hash is not saved.
+    The route, its miles, shelters, campsites, club sections and elevation profile (OURHIKE_FILES; the profile places
+    'No camping above treeline'), from OurHike's public bucket (https://data.ourhike.org, UA environment). Checked
+    once per app start, as the maintainer chose (2026-12-10): `latest.json` is OurHike's release manifest and carries
+    a SHA-256 for every file, so a file is downloaded only when its hash differs from the saved copy. A file that
+    fails its hash is not saved. Checked 2026-12-10 for five of the six: every file but elevation_profile.json
+    matched the copies fetched by hand; elevation_profile.json has passed only this module's own hash check.
     `latest.json` is 858 KB, 272 KB compressed, fetched in 0.47 s from here (measured 2026-12-10).
 
 ATC land managers
     ATC's AT_Lands layer (at_lands.py): the manager (ADMIN) of the land under every 0.1 mi of the trail, which the
     camping rules hang on. It carries no release number but publishes when its data was last edited, so it is
     downloaded again whenever that date moves (checked once per app start, like OurHike's files). The table is in
-    OurHike's miles, so a new OurHike release places the saved parcels again on the new release's miles.
+    OurHike's miles, so a new OurHike release places the saved parcels again on the new release's miles. Each
+    download also fetches the 14 A.T. states' outlines from the Census Bureau's TIGERweb (tigerweb.geo.census.gov,
+    at_lands.fetch_states), which put each tenth-mile in a state and draw the map's state outlines.
 
 ATC camping rules
     ATC's camping-regulations page (atc_rules.parse_page), read every start and checked against the placed rules:
@@ -23,6 +26,11 @@ ATC camping rules
 ATC campsite index
     ATC's Campsite Sustainability Index (csi.py), downloaded again when the layer's edit date moves or OurHike
     publishes a new release (the saved sites keep only the OurHike mile each was placed at, not where it is).
+
+The hosts these reach: data.ourhike.org, ATC's map servers (services1.arcgis.com for AT_Lands, services9.arcgis.com
+for the index), appalachiantrail.org and tigerweb.geo.census.gov. Outside this module (app.py), the app reaches
+docs.google.com only when the reviewer pastes a Google Sheets link on step 1, and the reviewer's browser asks Carto
+for map tiles only when the map's 'Background map' toggle is on.
 
 Nothing is ever written back to any source. The cache folder (default `cache/` beside this file,
 or $SCREENER_CACHE) is listed in .gitignore; on a hosted copy it is the server's temporary disk and

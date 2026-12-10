@@ -18,7 +18,6 @@ import geo
 STATE_DIR = 'state'
 LABELS_PATH = f'{STATE_DIR}/labels.csv'
 MAPPING_PATH = f'{STATE_DIR}/mapping.json'
-METRICS_PATH = f'{STATE_DIR}/last_metrics.json'
 LABEL_COLS = ['comment_id', 'label', 'source', 'labeled_on', 'waypoint', 'text', 'note']
 
 def ourhike_clubs(folder):
@@ -359,12 +358,3 @@ def load_mapping():
 def save_mapping(mapping):
     os.makedirs(STATE_DIR, exist_ok=True)
     json.dump(mapping, open(MAPPING_PATH, 'w'), indent=1)
-
-
-def load_last_metrics():
-    return json.load(open(METRICS_PATH)) if os.path.exists(METRICS_PATH) else None
-
-
-def save_metrics(m):
-    os.makedirs(STATE_DIR, exist_ok=True)
-    json.dump(m, open(METRICS_PATH, 'w'), indent=1)

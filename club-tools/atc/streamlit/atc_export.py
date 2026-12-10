@@ -11,6 +11,7 @@ FarOut waypoint types. What the export has instead:
     newest edition's scale before any distance rule runs (normalize_miles).
 """
 import datetime as dt
+import hashlib
 import io
 import re
 
@@ -96,13 +97,45 @@ def parse_waypoint(wid):
     return state, (m2[1] if m2 else 'Unknown'), None, True
 
 
+def _id_text(v):
+    """A comment ID cell as text, or None when blank. A numeric ID column with a blank cell is read as floats,
+    so 1234567 arrives as 1234567.0; it is written back as '1234567', as it would be with no blank."""
+    if v is None or pd.isna(v):
+        return None
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip() or None
+
+
+def content_ids(waypoints, texts):
+    """An ID made from what a comment says, for rows with no comment ID: 'text-' and 12 hex digits of the SHA-1 of
+    its waypoint and text. A label saved on one follows the comment to wherever it sits in a later file, where a
+    row number would land on whatever comment took that row. A repeat of the same waypoint and text gets -2, -3, ...
+    in file order, so in a re-sorted file a repeat can swap IDs with its twin, which says the same thing at the
+    same waypoint (its date, category or score may differ).
+
+    Measured 2026-12-10 on the sample export with its ID column left unmapped: 9,546 IDs, all unique; after a
+    shuffle of the rows 0 of them name a different waypoint and text, where row numbers named a different one
+    for 9,544."""
+    seen, out = {}, []
+    for w, t in zip(waypoints, texts):
+        h = 'text-' + hashlib.sha1(f'{w}\x1f{t}'.encode()).hexdigest()[:12]
+        seen[h] = seen.get(h, 0) + 1
+        out.append(h if seen[h] == 1 else f'{h}-{seen[h]}')
+    return out
+
+
 def apply_mapping(raw, mapping):
     d = pd.DataFrame({f: raw[c] if c is not None else np.nan for f, (c, _) in mapping.items()})
     d['text'] = d.text.map(_as_text)
-    if mapping.get('comment_id', (None,))[0] is None:  # no ID column: number the rows so labels still attach
-        d['comment_id'] = [f'row-{i + 1}' for i in range(len(d))]
-    d['comment_id'] = d.comment_id.astype('string')
     d['waypoint'] = d.waypoint.where(d.waypoint.notna(), '').astype(str)
+    # an unmapped ID column is all blank: every row, or each row with a blank ID, gets its content's ID
+    ids = [_id_text(v) for v in d.comment_id]
+    blank = np.array([i is None for i in ids], dtype=bool)
+    if blank.any():
+        fill = iter(content_ids(d.waypoint[blank], d.text[blank]))
+        ids = [next(fill) if i is None else i for i in ids]
+    d['comment_id'] = pd.Series(ids, index=d.index, dtype='string')
     d['date'] = pd.to_datetime(d.date, errors='coerce')
     d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
     d['hidden'] = pd.to_numeric(d.hidden, errors='coerce').fillna(0).astype(int).clip(0, 1)
@@ -111,7 +144,7 @@ def apply_mapping(raw, mapping):
     parsed = d.waypoint.map(parse_waypoint)
     d['state'] = [p[0] for p in parsed]
     d['wtype'] = [p[1] for p in parsed]
-    d['temporary_wp'] = [p[3] for p in parsed]
+    d['temporary_wp'] = np.array([p[3] for p in parsed], dtype=bool)  # bool even with no rows, so it can index
     d['row'] = np.arange(len(d))
     return d.drop(columns='mile')
 
@@ -180,8 +213,9 @@ def data_checks(d):
     nomile = d.mile_raw.isna()
     by_type = d[nomile].wtype.value_counts().head(4)
     checks.append(dict(name=f'{int(nomile.sum()):,} rows without a trail mile', level='WARNING' if nomile.any() else 'PASS',
-                       detail='Most are ' + ', '.join(f'{k} ({v})' for k, v in by_type.items()) +
-                              '. Town-type waypoints are treated as off-trail businesses; on the rest the distance-to-official-site rule is skipped.',
+                       detail=('Most are ' + ', '.join(f'{k} ({v})' for k, v in by_type.items()) + '. '
+                               if len(by_type) else '') +
+                              'Town-type waypoints are treated as off-trail businesses; on the rest the distance-to-official-site rule is skipped.',
                        rows=d[nomile]))
     hid = d.hidden.eq(1) & ~dup
     hid_camp = hid & d.category.isin(['Camping', 'Stealth Camping'])

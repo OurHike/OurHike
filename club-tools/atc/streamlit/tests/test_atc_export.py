@@ -77,3 +77,67 @@ def test_a_comment_excel_turned_into_a_date_reads_as_the_date_alone():
 def test_an_empty_cell_reads_as_no_text():
     assert [atc_export._as_text(v) for v in (None, float('nan'), pd.NaT)] == ['', '', '']
     assert atc_export._as_text('6-8 tents') == '6-8 tents'
+
+
+def _mapped(raw, **cols):
+    """apply_mapping on raw with only the given fields mapped (field=column)."""
+    mapping = {f: (None, 'Missing') for f in atc_export.FIELDS}
+    mapping.update({f: (c, 'Chosen') for f, c in cols.items()})
+    return atc_export.apply_mapping(raw, mapping)
+
+
+def _csv_frame(text):
+    return atc_export.read_any(io.BytesIO(text.encode()), name='x.csv')
+
+
+def test_a_header_only_file_passes_the_data_checks_with_no_rows():
+    raw = _csv_frame('Comment Id,Text,Waypoint ID,Trail Distance (miles),Date Written\n')
+    d = atc_export.apply_mapping(raw, atc_export.guess_mapping(raw.columns))
+    clean, checks = atc_export.data_checks(d)
+    assert len(clean) == 0 and len(checks) == 5
+    assert atc_export.normalize_miles(clean)[0].empty
+
+
+def test_the_no_mile_check_names_no_types_when_every_row_has_a_mile():
+    raw = pd.DataFrame({'Text': ['a', 'b'], 'Waypoint ID': ['XX Shelter 01', 'XX Campsite 02'],
+                        'Trail Distance (miles)': [1.0, 2.0]})
+    _, checks = atc_export.data_checks(_mapped(raw, text='Text', waypoint='Waypoint ID', mile='Trail Distance (miles)'))
+    nomile = next(ch for ch in checks if 'without a trail mile' in ch['name'])
+    assert nomile['level'] == 'PASS' and nomile['detail'].startswith('Town-type waypoints')
+
+
+def test_numeric_comment_ids_read_as_whole_numbers_and_a_blank_one_still_gets_an_id():
+    raw = _csv_frame('Comment Id,Text\n1234567,first\n,second\n7654321,third\n')
+    assert raw['Comment Id'].dtype == float  # the blank makes pandas read the column as floats
+    ids = _mapped(raw, text='Text', comment_id='Comment Id').comment_id.tolist()
+    assert ids[0] == '1234567' and ids[2] == '7654321'
+    assert isinstance(ids[1], str) and ids[1].startswith('text-')
+
+
+def test_without_an_id_column_a_comment_keeps_its_id_when_the_rows_are_reordered():
+    raw = pd.DataFrame({'Waypoint ID': ['XX Shelter 01', 'XX Shelter 01', 'XX Campsite 02', 'XX Town 03'],
+                        'Text': ['water low', 'tent pads full', 'water low', 'shuttle ran late']})
+    first = _mapped(raw, text='Text', waypoint='Waypoint ID')
+    again = _mapped(raw.iloc[::-1].reset_index(drop=True), text='Text', waypoint='Waypoint ID')
+
+    def by_content(d):
+        return dict(zip(zip(d.waypoint, d.text), d.comment_id))
+    assert by_content(first) == by_content(again)
+    assert first.comment_id.is_unique  # the same text at two waypoints is two comments
+    assert not any(i.startswith('row-') for i in first.comment_id)
+
+
+def test_without_an_id_column_a_repeated_comment_gets_a_numbered_id_and_is_kept():
+    raw = pd.DataFrame({'Waypoint ID': ['XX Shelter 01'] * 3, 'Text': ['water low', 'water low', 'bear box']})
+    d = _mapped(raw, text='Text', waypoint='Waypoint ID')
+    a, b, _ = d.comment_id.tolist()
+    assert b == a + '-2'
+    clean, checks = atc_export.data_checks(d)
+    assert len(clean) == 3 and checks[1]['level'] == 'PASS'
+
+
+def test_rows_with_a_blank_id_get_an_id_and_are_not_counted_as_duplicates():
+    raw = pd.DataFrame({'Comment Id': ['c1', None, ' ', 'c1'], 'Text': ['a', 'b', 'c', 'a again']})
+    clean, checks = atc_export.data_checks(_mapped(raw, text='Text', comment_id='Comment Id'))
+    assert checks[1]['name'] == '1 duplicate comment IDs' and len(clean) == 3
+    assert clean.comment_id.notna().all() and clean.comment_id.is_unique

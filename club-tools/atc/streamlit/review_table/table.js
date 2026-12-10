@@ -37,6 +37,12 @@ function marked(text, spans, hl) {
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const root = parentElement.querySelector('.rt');
+  // A tick, a sort or a page change reruns the app, which draws this table again from nothing and would drop
+  // keyboard focus to the top of the page. Every control that takes focus carries a data-k naming it, and the one
+  // that had focus gets it back at the end. The root sits in the component's shadow root (Streamlit isolates its
+  // styles there), so the focused element is the shadow root's activeElement, not the document's.
+  const active = root.getRootNode().activeElement;
+  const keep = active && root.contains(active) ? active.dataset.k : null;
   root.replaceChildren();
   const rows = (data && data.rows) || [];
   const hl = !data || data.hl !== false;
@@ -75,6 +81,7 @@ export default function (component) {
     const on = !!sort && sort.key === key;
     if (on) th.setAttribute('aria-sort', sort.dir === 'asc' ? 'ascending' : 'descending');
     const btn = el('button', 'sort' + (on ? ' on' : ''), label + ' ');
+    btn.dataset.k = 'sort:' + key;
     btn.appendChild(el('span', 'arrow', on ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'));
     btn.title = title;
     btn.addEventListener('click', () =>
@@ -102,6 +109,7 @@ export default function (component) {
     const box = el('input');
     box.type = 'checkbox';
     box.checked = !!r.stealth;
+    box.dataset.k = 'box:' + r.id;
     box.setAttribute('aria-label', 'Stealth site');
     box.addEventListener('change', () => setTriggerValue('toggle', { id: r.id, value: box.checked }));
     tr.appendChild(el('td')).appendChild(box);
@@ -111,6 +119,7 @@ export default function (component) {
     const c = el('td');
     const q = el('div', 'quote');
     q.tabIndex = 0;
+    q.dataset.k = 'q:' + r.id;
     q.appendChild(marked(r.text, r.spans, hl));
     q.addEventListener('mouseenter', () => { if (!q.classList.contains('open')) showTip(q, r); });
     q.addEventListener('mouseleave', hideTip);
@@ -155,6 +164,8 @@ export default function (component) {
     const pg = el('div', 'pager');
     const prev = el('button', null, '← Previous');
     const next = el('button', null, 'Next →');
+    prev.dataset.k = 'prev';
+    next.dataset.k = 'next';
     prev.disabled = data.page <= 1;
     next.disabled = data.page >= data.pages;
     prev.addEventListener('click', () => setTriggerValue('page', data.page - 1));
@@ -165,4 +176,12 @@ export default function (component) {
   foot.appendChild(el('span', null, hl ? 'Highlighted words are what the rules matched' : ''));
   card.appendChild(foot);
   root.append(card, tip);
+  if (keep) {
+    let again = root.querySelector(`[data-k="${CSS.escape(keep)}"]`);
+    // Next is disabled on the last page and Previous on the first: the reader who paged there lands on the other
+    if (again && again.disabled && (keep === 'prev' || keep === 'next')) {
+      again = root.querySelector(`[data-k="${keep === 'next' ? 'prev' : 'next'}"]`);
+    }
+    if (again && !again.disabled) again.focus({ preventScroll: true });
+  }
 }

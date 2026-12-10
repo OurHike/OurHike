@@ -65,6 +65,11 @@ function strip(s) {
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const root = parentElement.querySelector('.rules');
+  // Picking a row reruns the app, which draws this table again from nothing and would drop keyboard focus to the top
+  // of the page; the row that had focus (named by its data-k) gets it back at the end. As in review_table/table.js,
+  // the focused element is the shadow root's activeElement, not the document's.
+  const active = root.getRootNode().activeElement;
+  const keep = active && root.contains(active) ? active.dataset.k : null;
   root.replaceChildren();
   if (data && data.strip) root.appendChild(strip(data.strip));
   const rows = (data && data.rows) || [];
@@ -95,6 +100,7 @@ export default function (component) {
   for (const r of rows) {
     const tr = el('tr', r.picked ? 'picked' : '');
     tr.tabIndex = 0;
+    tr.dataset.k = 'row:' + r.key;
     tr.addEventListener('click', (e) => {
       setTriggerValue('pick', r.key);
     });
@@ -137,4 +143,8 @@ export default function (component) {
   table.appendChild(body);
   card.appendChild(table);
   root.appendChild(card);
+  if (keep) {
+    const again = root.querySelector(`[data-k="${CSS.escape(keep)}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
 }

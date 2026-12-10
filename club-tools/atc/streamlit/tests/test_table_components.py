@@ -105,3 +105,78 @@ def test_a_highlight_after_an_emoji_marks_the_matched_words_in_the_table_and_the
         return {{table: $$('.quote mark').map((m) => m.textContent), tip: $$('.tip mark').map((m) => m.textContent),
                  words: $('.quote').textContent}};''')
     assert out == {'table': ['camp', 'big rock'], 'tip': ['camp', 'big rock'], 'words': text}
+
+
+# ------------------------------------------------------------------ review table: focus across a rerun
+
+
+def test_ticking_a_box_from_the_keyboard_keeps_focus_on_that_box_after_the_rerun(tmp_path):
+    after = [dict(r, stealth=r['id'] == 'c4') for r in SIX]
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review(SIX))});
+        const box = $$('input')[3];
+        box.focus();
+        box.click();  // ticks it, as Space does
+        render({lit(review(after))});  // the rerun's redraw
+        return {{events, at: $$('input').indexOf(focused()), ticked: $$('input')[3].checked}};''')
+    assert out == {'events': [['toggle', {'id': 'c4', 'value': True}]], 'at': 3, 'ticked': True}
+
+
+def test_paging_from_the_keyboard_keeps_focus_on_the_pager_and_lands_on_previous_at_the_last_page(tmp_path):
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review(SIX, page=1, pages=3))});
+        $$('.pager button')[1].focus();
+        focused().click();
+        render({lit(review(SIX, page=2, pages=3))});
+        const second = focused() && focused().textContent;
+        $$('.pager button')[1].click();
+        render({lit(review(SIX, page=3, pages=3))});  // Next is disabled here
+        return {{events, second, last: focused() && focused().textContent}};''')
+    assert out == {'events': [['page', 2], ['page', 3]], 'second': 'Next →', 'last': '← Previous'}
+
+
+def test_sorting_from_the_keyboard_keeps_focus_on_the_sort_button(tmp_path):
+    out = run(tmp_path, 'review_table', f'''
+        render({lit(review(SIX))});
+        $$('button.sort')[1].focus();
+        focused().click();
+        render({lit(review(SIX, sort={'key': 'date', 'dir': 'desc'}))});
+        return {{events, onDate: focused() === $$('button.sort')[1]}};''')
+    assert out == {'events': [['sort', {'key': 'date', 'dir': 'desc'}]], 'onDate': True}
+
+
+def test_a_redraw_takes_focus_only_when_the_table_had_it(tmp_path):
+    # the rest of the page (Streamlit's own widgets) keeps its focus when the table is drawn again
+    out = run(tmp_path, 'review_table', f'''
+        const outside = document.createElement('button');
+        document.body.appendChild(outside);
+        render({lit(review(SIX))});
+        outside.focus();
+        render({lit(review(SIX, page=1, pages=2))});
+        return {{inTable: focused() !== null, outside: document.activeElement === outside}};''')
+    assert out == {'inTable': False, 'outside': True}
+
+
+# ------------------------------------------------------------------ the Camping rules page's table
+
+
+def rule_row(i, **kw):
+    """One Camping rules row as app.rules_page_rows builds it, every value invented."""
+    r = dict(key=f'k{i}', miles=f'{10 * i:.1f} – {10 * i + 5:.1f}', miles_sub='', sections=[[10 * i, 10 * i + 5]],
+             state='XX', area=f'Invented area {i}', where='Invented place', rule='unknown', changed=False,
+             words='Invented words.', picked=False)
+    r.update(kw)
+    return r
+
+
+def test_picking_a_rule_row_from_the_keyboard_keeps_focus_on_that_row_after_the_rerun(tmp_path):
+    rows = [rule_row(i) for i in range(1, 5)]
+    after = [dict(r, picked=r['key'] == 'k2') for r in rows]
+    out = run(tmp_path, 'rules_table', f'''
+        render({{rows: {lit(rows)}, empty: ''}});
+        const tr = $$('tbody tr')[1];
+        tr.focus();
+        press(tr, 'Enter');
+        render({{rows: {lit(after)}, empty: ''}});
+        return {{events, at: $$('tbody tr').indexOf(focused())}};''')
+    assert out == {'events': [['pick', 'k2']], 'at': 1}

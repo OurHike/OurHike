@@ -237,8 +237,9 @@ def classify(d, sites, stealth_tag_rule=True):
     use = (out.camping_related & pd.to_numeric(out.offset_mi, errors='coerce').isna() & cited.notna()
            & (cited - out.mile_raw).abs().le(CITE_WINDOW_MI) & (cited - out.mile_raw).abs().gt(0.05))
     out.loc[use, 'offset_mi'] = (cited - out.mile_raw)[use].round(2)
-    # the text is built per value: 'mile ' + an empty float column (no comment cites a mile) raised UFuncTypeError
-    out.loc[use, 'offset_text'] = cited[use].map('mile {:.1f}'.format)
+    # a list, not 'mile ' + a Series: when no comment cites a mile the Series is empty and float64, and adding a
+    # string to it raises; an empty list assigns nothing
+    out.loc[use, 'offset_text'] = [f'mile {v:.1f}' for v in cited[use]]
     out['est_mile'] = out.mile + pd.to_numeric(out.offset_mi, errors='coerce').fillna(0)
     nd = [rules.nearest_official(m) for m in out.est_mile]
     out['dist_to_official_mi'] = [round(x[0], 2) if not np.isnan(x[0]) else np.nan for x in nd]

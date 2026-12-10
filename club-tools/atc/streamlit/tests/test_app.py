@@ -279,10 +279,18 @@ def test_a_second_upload_with_the_same_name_replaces_the_first(world):
     assert at.selectbox(key='map_mile_same.csv').value == 'Trail Distance (miles)'  # the first file's pick is gone
 
 
-def load_sheet(at, monkeypatch, body):
+class Answer(io.BytesIO):
+    """What urllib.request.urlopen hands back, as far as step 1 reads it: the body and its Content-Type."""
+
+    def __init__(self, body, kind):
+        super().__init__(body)
+        self.headers = {'Content-Type': kind}
+
+
+def load_sheet(at, monkeypatch, body, kind='text/csv'):
     """Pastes an invented Google Sheets link and clicks Load, with the download answered by `body`."""
     import urllib.request
-    monkeypatch.setattr(urllib.request, 'urlopen', lambda url, timeout=None: io.BytesIO(body))
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda url, timeout=None: Answer(body, kind))
     at.text_input[0].input('https://docs.google.com/spreadsheets/d/INVENTED_sheet-id/edit#gid=0')
     next(b for b in at.button if b.label == 'Load').click()
     return at.run()
@@ -298,6 +306,23 @@ def test_a_loaded_sheet_is_not_replaced_by_the_file_still_in_the_uploader(world,
     at.run()
     assert not at.exception, at.exception
     assert at.session_state['file'] == (sheet, 'google-sheet.csv')
+
+
+PAGE = b'<!DOCTYPE html><html><head><title>Sign in</title></head>\n<body><p>An invented page, not a sheet.</p>\n</body></html>'
+
+
+@pytest.mark.parametrize('body, kind', [(PAGE, 'text/html; charset=utf-8'),
+                                        (PAGE.replace(b'\n', b''), 'text/html; charset=utf-8'),
+                                        (b'', 'text/csv')], ids=['a web page', 'a one-line web page', 'nothing'])
+def test_a_sheet_answer_that_is_not_a_table_keeps_the_loaded_export(world, monkeypatch, body, kind):
+    """A Sheets answer was stored before it was read, so a web page or an empty answer replaced the loaded export, and
+    step 1 then said it could not read google-sheet.csv, or that it had headers and no rows, with no word about
+    sharing the sheet."""
+    at = app(1, FILE, mapping=None).run()
+    load_sheet(at, monkeypatch, body, kind)
+    assert not at.exception, at.exception
+    assert at.session_state['file'] == FILE
+    assert any('Anyone with the link' in e.value for e in at.error)
 
 
 def test_a_second_sheet_does_not_inherit_the_first_sheet_s_hide_list(world, monkeypatch):

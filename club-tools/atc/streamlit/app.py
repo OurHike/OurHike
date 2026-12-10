@@ -367,7 +367,14 @@ def step1():
                   (f'&gid={gid.group(1)}' if gid else '')
             try:
                 with urllib.request.urlopen(url, timeout=30) as r:
-                    new_file(r.read(), 'google-sheet.csv')
+                    body, kind = r.read(), r.headers.get('Content-Type') or ''
+                # checked before it replaces the loaded export: an answer that is a web page (a sign-in or error page;
+                # what Google sends for a sheet that is not shared was not observed here) or does not parse as a table
+                # goes to the message below, with its sharing hint, and the export already loaded stays
+                if kind.startswith('text/html'):
+                    raise ValueError('Google answered with a web page, not a CSV')
+                read_file(body, 'google-sheet.csv')
+                new_file(body, 'google-sheet.csv')
             except Exception as e:  # shown to the reviewer as is
                 st.error(f'Could not read the sheet ({e}). Is it shared as "Anyone with the link can view"?')
     st.caption('The sheet must be shared as "Anyone with the link can view".')

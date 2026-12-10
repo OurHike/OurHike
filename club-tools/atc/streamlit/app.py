@@ -196,6 +196,15 @@ ss.setdefault('view', 'Table')
 ss.setdefault('tab', 'Flagged')
 ss.setdefault('packed', None)
 
+# Streamlit forgets a widget's value after a run that does not draw it, so leaving a step dropped step 1's column
+# picks and Remember (Back to mapping showed the guess again, and a second Run data checks saved it in place of the
+# reviewer's mapping) and step 3's filters and search. Writing them back at the start of every run keeps them, as
+# Streamlit's docs advise for widgets on pages that come and go. Not the map's map_<tab> selections: Streamlit
+# refuses a value set for those. new_file() drops the f_ and map_ ones when another export is loaded.
+KEEP = ('f_', 'search', 'remember') + tuple(f'map_{f}_' for f in atc_export.FIELDS)
+for _k in [k for k in ss.keys() if k.startswith(KEEP)]:
+    ss[_k] = ss[_k]
+
 
 def go(step):
     ss.step = step
@@ -422,7 +431,7 @@ def step1():
             chosen[f] = (pick, match)
         matched = counts['Exact'] + counts.get('Saved', 0) + counts.get('Chosen', 0)
         st.caption(f'{matched} matched · {counts["Guessed"]} guessed · {counts["Missing"]} missing')
-    remember = st.checkbox('Remember this mapping for the next run', value=True)
+    remember = st.checkbox('Remember this mapping for the next run', value=True, key='remember')
     ok = chosen['text'][0] is not None
     if not ok:
         st.error('Pick the column that holds the comment text: every rule reads it.')
@@ -556,7 +565,7 @@ def step3():
     # the tabs take 692px of an 868px column and the switch needs 185 (measured 2026-12-10)
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center'):
         search = st.text_input('Search comments', placeholder='Search comment or waypoint',
-                               label_visibility='collapsed', width=300)
+                               label_visibility='collapsed', width=300, key='search')
         st.segmented_control('View', ['Table', 'Map'], key='view', label_visibility='collapsed',
                              format_func=lambda v: f'{look.VIEW_ICON[v]} {v}')
     tab = ss.tab or 'Flagged'
@@ -717,6 +726,11 @@ def draw_filters(d):
     miles = d.est_mile.dropna()
     m_lo, m_hi = 0.0, float(np.ceil(10 * max(trail_end_mile(), miles.max() if len(miles) else 0.0)) / 10)
     span = (m_lo, m_hi)
+    kept = ss.get(f'f_miles_{ss.file[1]}')
+    if kept is not None and not m_lo <= kept[0] <= kept[1] <= m_hi:
+        # a range kept from an earlier visit that the trail's end no longer reaches (it moves when ATC's land
+        # managers arrive, trail_end_mile): Streamlit raises on a value past a slider's max, so it goes back to whole
+        del ss[f'f_miles_{ss.file[1]}']
     if m_hi > m_lo:
         span = r1[2].slider('Trail mile', m_lo, m_hi, (m_lo, m_hi), step=0.1, format='%.1f',
                             key=f'f_miles_{ss.file[1]}',

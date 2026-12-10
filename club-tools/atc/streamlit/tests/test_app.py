@@ -129,9 +129,8 @@ def world(tmp_path, monkeypatch):
     return tmp_path
 
 
-@pytest.fixture
-def ruled(world, monkeypatch):
-    """The invented world with ATC's land managers and camping rules loaded too, so step 3 can draw its map."""
+def load_rules(world, monkeypatch):
+    """ATC's land managers and camping rules arrive in the invented world (also partway through a test)."""
     write_lands(world / 'atlands')
     ruleset = world / 'ruleset.json'
     ruleset.write_text(json.dumps({'rows': RULES}))
@@ -140,6 +139,12 @@ def ruled(world, monkeypatch):
     lands = data_cache.Status('ATC land managers', 'ok', 'Up to date', path=world / 'atlands')
     current = data_cache.current
     monkeypatch.setattr(data_cache, 'current', lambda key: lands if key == 'atlands' else current(key))
+
+
+@pytest.fixture
+def ruled(world, monkeypatch):
+    """The invented world with ATC's land managers and camping rules loaded too, so step 3 can draw its map."""
+    load_rules(world, monkeypatch)
     return world
 
 
@@ -322,6 +327,77 @@ def test_an_uploaded_labels_file_is_saved_and_retires_the_downloaded_hide_list(w
     assert at.session_state['saved'] is True
     assert at.session_state['packed'] is None
     assert set(pd.read_csv(world / 'state' / 'labels.csv', dtype=str).comment_id) == {'c001', 'c002'}
+
+
+def click(at, label):
+    next(b for b in at.button if b.label == label).click()
+    return at.run()
+
+
+def visit(at, *steps):
+    """Goes to each step in turn through the sidebar's step list, as the reviewer would."""
+    for s in steps:
+        at.radio(key='step').set_value(s).run()
+    return at
+
+
+def remember_box(at):
+    return next(c for c in at.checkbox if c.label == 'Remember this mapping for the next run')
+
+
+def test_going_back_to_step_1_shows_the_mapping_that_was_run(world):
+    """quality-app-7: leaving step 1 dropped its column picks and Remember, so Back to mapping showed the guessed
+    columns again and a second Run data checks quietly replaced the reviewer's mapping with the guess (and saved it)."""
+    at = app(1, FILE, mapping=None).run()
+    at.selectbox(key='map_category_invented.csv').set_value('(none)')
+    remember_box(at).uncheck()
+    at.run()
+    click(at, 'Run data checks')
+    assert at.session_state['step'] == 2 and at.session_state['mapping']['category'][0] is None
+    click(at, 'Back to mapping')
+    assert at.selectbox(key='map_category_invented.csv').value == '(none)'
+    assert remember_box(at).value is False
+    click(at, 'Run data checks')
+    assert not at.exception, at.exception
+    assert at.session_state['mapping']['category'][0] is None
+    assert not (world / 'state' / 'mapping.json').exists()  # Remember stayed off
+
+
+def test_step_3_s_filters_and_search_survive_a_visit_to_another_step(world):
+    """quality-app-7: leaving step 3 dropped every filter and the search."""
+    at = app(3, FILE).run()
+    at.multiselect(key='f_state').set_value(['XX'])
+    at.text_input[0].input('tent')
+    at.run()
+    visit(at, 4, 3)
+    assert not at.exception, at.exception
+    assert at.multiselect(key='f_state').value == ['XX']
+    assert at.text_input[0].value == 'tent'
+
+
+def test_a_kept_mile_range_the_trail_no_longer_reaches_is_let_go(world, monkeypatch):
+    """A kept mile range is put back only while it fits: the slider's top is the trail's end, which moves when ATC's
+    land managers arrive, and Streamlit raises on a value past a slider's max rather than clamping it."""
+    at = app(3, FILE).run()
+    key = 'f_miles_invented.csv'
+    lo, hi = at.slider(key=key).min, at.slider(key=key).max
+    at.slider(key=key).set_value((lo, hi - 1.0)).run()  # past the invented trail's end, which the rules will set
+    visit(at, 4)
+    load_rules(world, monkeypatch)
+    visit(at, 3)
+    assert not at.exception, at.exception
+    assert at.slider(key=key).value == (at.slider(key=key).min, at.slider(key=key).max)
+
+
+def test_a_new_export_does_not_inherit_the_last_one_s_kept_filters(world):
+    at = app(3, FILE).run()
+    at.multiselect(key='f_state').set_value(['XX']).run()
+    visit(at, 1)
+    at.file_uploader[0].set_value(('next.csv', FILE[0], 'text/csv')).run()
+    at.session_state['mapping'] = MAPPING
+    visit(at, 3)
+    assert not at.exception, at.exception
+    assert at.multiselect(key='f_state').value == []
 
 
 def classified(world):

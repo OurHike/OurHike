@@ -1,8 +1,12 @@
 """Stealth (unsanctioned) campsite classifier, adapted to ATC's FarOut comment export.
 
 The text rules (CAMP, NEG, REF, STRONG, GEAR, REFNEAR, PAID_*, the offset parser) are
-stealth_classifier.py's (Dec 2026 rebuild of the Oct 2026 rules) copied unchanged. What changed,
-because the export has no lat/lon, no waypoint names and no FarOut waypoint types:
+stealth_classifier.py's (Dec 2026 rebuild of the Oct 2026 rules) with words added, each marked CHANGED
+where it is made: CAMP also reads 'cowboy camp'; STRONG also reads cowboy, tent site(s), tentsite(s),
+unmarked and unofficial; GEAR also reads find/finds; and a dot inside a word is dropped before any rule
+reads the text (DEOBFUSCATE). Accuracy figures quoted for the rebuild (v2026.12) are the rebuild's own,
+so they say nothing about these additions.
+What else changed, because the export has no lat/lon, no waypoint names and no FarOut waypoint types:
 
   1. Waypoint type comes from the Waypoint ID ('<ST> Shelter <nn>' -> Shelter). Business = the types
      in atc_export.BUSINESS_TYPES (Town, Church, Shuttle, Transportation, Welcome Center). The old
@@ -60,7 +64,8 @@ EXTRA = ['shb', 'shs', 'scaghticoke', 'ten mile', '10 mile', 'sages', "sage's", 
          'beartown state forest', 'beartown', 'fahnestock', 'canopus lake', 'canopus beach', 'thru ?hiker', 'thru-hiker', 'designated',
          'official', r'a\.t\.?', 'hiker']
 
-# ------------------------------------------------------------------ text rules (unchanged)
+# ------------------------------------------------------------------ text rules (the rebuild's, additions marked CHANGED)
+# CHANGED: CAMP adds 'cowboy ?camp\w*'.
 CAMP = re.compile(r"\b(tent|tents|tenting|tentsites?|tent ?sites?|tent ?spots?|tent ?pads?|flat (spot|spots|area|space)|"
                   r"camp ?spots?|campsites?|camp sites?|camping (spot|area)|stealth|(could|can|did|we|i) camp(ed)?|camp(ed)? (here|nearby|off|beside|near|along|by the)|hammock(ing)?|place to camp|spot to camp|"
                   r"room for \d|space for \d|fits? \d|bivy|cowboy ?camp\w*|level (spot|spots))\b")
@@ -68,6 +73,7 @@ NEG = re.compile(r"((aren'?t|are not|not|isn'?t) (supposed|allowed|permitted) to
                  r"do not camp|don'?t camp|no camping|nowhere to (camp|tent)|not (a )?(good|great) (place|spot) (to|for) (camp|tent)|"
                  r"too (rocky|steep|sloped|uneven) (to|for) (camp|tent)|wouldn'?t (tent|camp)|is there (anywhere|any place)|any (good )?(camp|tent)\w* (spots? )?(near|around)\??)")
 REF = re.compile(r"\b(this|the|next|previous|last|that|official|designated|past|before|after|from|beyond|behind|below|above) (campsite|camp site|campground|shelter|tenting area|camping area|tent sites?)\b")
+# CHANGED: STRONG adds cowboy, tent ?sites?, tentsites?, unmarked and unofficial; GEAR adds find|finds.
 STRONG = re.compile(r"\b(tents?|tenting|tented|flat|level|spots?|room for|space for|fits?|stealth|camped|camp here|hammock\w*|bivy|cowboy|place to camp|dispersed|tent ?sites?|tentsites?|unmarked|unofficial)\b")
 GEAR = re.compile(r"\b(find|finds|found|lost|left|forgot|carried|dropped) (a |my |his |her |their |the )?tent\b(?! ?(spots?|sites?|pads?|space|area))|\btent (stakes?|stacks?|poles?|bags?|footprint)\b")
 REFNEAR = re.compile(r"\b(in|into|to|toward|at|bridge to|spring in|way to|crossing into) (the )?(actual )?campsites?\b|campsite'?s (spring|water|privy)")
@@ -132,8 +138,12 @@ class Rules:
 
     def names_official(self, sent, mile):
         if mile is None or np.isnan(mile):
+            # CHANGED: the rebuild compared abs(m - mile) <= 8 alone; for a comment with no mile that is
+            # abs(m - NaN) <= 8, which is never true, so such a comment matched no site. Here any named site counts.
             mile_ok = lambda m: True  # noqa: E731 - no mile: any named site counts
         else:
+            # @unvalidated: 8 mi is the rebuild's, with no recorded origin. Settle it against hand labels: how far
+            # from a named site do the comments that name it actually sit.
             mile_ok = lambda m: abs(m - mile) <= 8  # noqa: E731
         s2 = sent.replace('mtn', 'mountain')
         if any(mile_ok(m) and p.search(s2) for m, p in self.PHRASE_RE):
@@ -148,7 +158,8 @@ class Rules:
 
 
 def text_features(t, rules, mile):
-    """The per-comment text half of the October loop, unchanged except that it returns a dict."""
+    """The per-comment text half of the October loop. It returns a dict, and reads a de-obfuscated copy of the text
+    (CHANGED below); the rest is the loop as it was."""
     t = (t or '').replace('’', "'").replace('‘', "'")
     # CHANGED: a dot inside a word is removed first, so 'c.amp' and 'ten.ts' read as camp and tents.
     # ATC's hidden rows include one written that way, plainly to get past a filter.
@@ -167,6 +178,8 @@ def text_features(t, rules, mile):
     off_mi, off_txt = None, ''
     for x in pos_hits:
         o, ot = parse_offset(x)
+        # @unvalidated: an offset over 2 mi is ignored, the rebuild's cap with no recorded origin. Settle it against
+        # hand labels.
         if o is not None and abs(o) <= 2:
             off_mi, off_txt = o, ot
             break
@@ -209,8 +222,12 @@ def classify_row(r, rules):
         return 'tag only at official site' if r.official_wp else 'tag only - review'
     if r.points_to_official:
         return 'directs to official site'
+    # @unvalidated: 0.1 mi is the rebuild's, with no recorded origin, and it decides what is not flagged. Settle it by
+    # the error in placing an official site on the export's miles (each of app_support.fit_mile_scale's anchors
+    # predicted from the others): the gate should sit just above that error.
     if r.dist_to_official_mi <= 0.1:
         return 'within 0.1 mi of official site'
+    # @unvalidated: 0.5 mi is the rebuild's, with no recorded origin. Settle it by sweeping it against step 4's labels.
     if r.dist_to_official_mi <= 0.5 and r.strong is False and pd.isna(r.offset_mi) and REFNEAR.search(str(r.text).lower()):
         return 'generic campsite mention near official site'
     if r.official_wp and not (pd.notna(r.offset_mi) and r.offset_mi != 0 and r.strong):

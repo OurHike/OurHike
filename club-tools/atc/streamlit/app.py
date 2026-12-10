@@ -906,7 +906,10 @@ CLUB_SHORT = {'NYNJTC': 'NYNJTC', 'AMC-CT': 'AMC Connecticut', 'AMC-WMA': 'AMC B
 
 def draw_map(rows, d, tab):
     ref = reference()
-    a, b = st.columns([4, 1])
+    # 2/7 of the row for the Layers column, not 1/5: at 1280 wide with the 300px sidebar 1/5 gave it 169px and cut
+    # 'Official shelters & campsites' (188px of text) with an ellipsis; 5:2 gives 245px and cuts no label (measured in
+    # a browser by the review, 2026-12-10). The labels are the owner's wording, so the column grows, not the label.
+    a, b = st.columns([5, 2])
     with b:
         st.markdown('**Layers**')
         layers_on = [k for k, on in [('Flagged comments', True), ('Camping rules', True),

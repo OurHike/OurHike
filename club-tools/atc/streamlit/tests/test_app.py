@@ -635,6 +635,18 @@ def test_the_strip_sends_the_browser_only_the_columns_its_ticks_draw(ruled):
     assert not any('text' in c for c in columns)
 
 
+def test_the_map_s_layers_column_is_wide_enough_for_its_labels(ruled):
+    """draw_map gave the Layers column 1/5 of the row, 169px at 1280 wide with the 300px sidebar, and the longest
+    label ('Official shelters & campsites', 188px of text) was cut with an ellipsis. 2/7 of the row is 245px."""
+    at = app(3, FILE, view='Map').run()
+    assert not at.exception, at.exception
+    row = next(b for b in at._tree if hasattr(b, 'children') and any(
+        getattr(c, 'type', None) == 'column' and any(getattr(m, 'value', None) == '**Layers**' for m in c)
+        for c in b.children.values()))
+    weights = [c.weight for c in row.children.values()]
+    assert weights[-1] / sum(weights) >= 2 / 7 - 1e-9
+
+
 def test_neighbouring_club_bands_on_the_map_differ_in_colour(ruled):
     """The map's club bands had colours for four NJ-MA clubs only, and every other club fell back to
     one shared colour, so two clubs meeting anywhere else were drawn as one band."""

@@ -87,9 +87,16 @@ class Route:
         return float(np.interp(self.line.project(p), self.cum, self.miles)), self.line.distance(p)
 
     def points_m(self, miles):
-        """Shapely points (EPSG:5070) on the route at OurHike miles."""
+        """Shapely points (EPSG:5070) on the route at OurHike miles.
+
+        Interpolated from the vertices' cumulative distance, not with shapely.line_interpolate_point: that walks
+        the 216,000-vertex whole-trail line from its start for every point, and placing the 21,979 tenth-mile
+        points took 37.9 s of at_lands.per_mile's 38.6 s (measured 2026-12-10). Both are linear along each
+        segment, so the points are the same."""
         import shapely
-        return shapely.line_interpolate_point(self.line, self._d(miles))
+        d = np.atleast_1d(np.asarray(self._d(miles), float))
+        xy = np.asarray(self.line.coords)[:, :2]
+        return shapely.points(np.interp(d, self.cum, xy[:, 0]), np.interp(d, self.cum, xy[:, 1]))
 
     def points(self, miles):
         """lon, lat arrays on the route at OurHike miles."""

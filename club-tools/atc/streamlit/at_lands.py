@@ -31,6 +31,8 @@ USER_AGENT = 'ourhike-club-tools/0.1'
 CHUNK_MI = 20     # trail per pass-1 query: 110 queries for the whole trail
 STEP_MI = 0.05    # vertex spacing of the pass-1 query line, about 80 m
 BATCH = 100       # polygons per pass-2 query
+PARALLEL = 6      # @unvalidated: queries in flight at once. Enough to hide a slow round trip, few enough not to
+                  # load ATC's server; nobody has asked ATC what it tolerates.
 SNAP_M = 30       # @unvalidated: a point on no polygon takes the nearest within this; the trail often runs on a
                   # boundary, and 30 m is about the simplification (20 m) plus OurHike's line-to-ATC-line offset.
                   # What would settle it: the distance at which a snapped point's ADMIN stops matching the one a
@@ -63,31 +65,44 @@ def last_edited(timeout=15):
 
 
 def fetch(route, progress=None):
-    """The AT_Lands polygons that cross the trail, as a GeoJSON FeatureCollection in EPSG:4326."""
-    ids = set()
-    starts = np.arange(route.lo, route.hi, CHUNK_MI)
-    for n, a in enumerate(starts):
+    """The AT_Lands polygons that cross the trail, as a GeoJSON FeatureCollection in EPSG:4326.
+
+    The queries go PARALLEL at a time rather than one after another: on a link where each round trip is slow, 110
+    sequential pass-1 queries and 26 pass-2 queries were most of a first start (128 of 173 s here, measured
+    2026-12-10; the owner found it "extremely slow")."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def ids_near(a):
         miles = np.arange(a, min(a + CHUNK_MI, route.hi) + STEP_MI, STEP_MI)
         lon, lat = route.points(miles)
         line = {'paths': [[[round(x, 6), round(y, 6)] for x, y in zip(lon, lat)]], 'spatialReference': {'wkid': 4326}}
         d = _request('/query', {'where': '1=1', 'geometry': json.dumps(line), 'geometryType': 'esriGeometryPolyline',
                                 'inSR': 4326, 'spatialRel': 'esriSpatialRelIntersects', 'returnIdsOnly': 'true'})
-        ids.update(d.get('objectIds') or [])
-        if progress:
-            progress((n + 1) / len(starts) / 2, f'finding parcels on the trail · {n + 1} of {len(starts)}')
-    ids = sorted(ids)
-    feats = []
-    for n in range(0, len(ids), BATCH):
-        d = _request('/query', {'objectIds': ','.join(map(str, ids[n:n + BATCH])), 'outFields': FIELDS,
-                                'returnGeometry': 'true', 'outSR': 4326, 'maxAllowableOffset': 0.0002,
-                                'geometryPrecision': 6})
-        for f in d.get('features', []):
-            rings = (f.get('geometry') or {}).get('rings')
-            if rings:
-                feats.append({'type': 'Feature', 'properties': f['attributes'], 'geometry': _polygon(rings)})
-        if progress:
-            done = min(n + BATCH, len(ids))
-            progress(0.5 + done / len(ids) / 2, f'parcel outlines · {done:,} of {len(ids):,}')
+        return d.get('objectIds') or []
+
+    def outlines(batch):
+        d = _request('/query', {'objectIds': ','.join(map(str, batch)), 'outFields': FIELDS, 'returnGeometry': 'true',
+                                'outSR': 4326, 'maxAllowableOffset': 0.0002, 'geometryPrecision': 6})
+        return [{'type': 'Feature', 'properties': f['attributes'], 'geometry': _polygon(f['geometry']['rings'])}
+                for f in d.get('features', []) if (f.get('geometry') or {}).get('rings')]
+
+    starts = list(np.arange(route.lo, route.hi, CHUNK_MI))
+    ids = set()
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        for n, fut in enumerate(as_completed([pool.submit(ids_near, a) for a in starts]), 1):
+            ids.update(fut.result())
+            if progress:
+                progress(n / len(starts) / 2, f'finding parcels on the trail · {n} of {len(starts)}')
+        ids = sorted(ids)
+        batches = [ids[i:i + BATCH] for i in range(0, len(ids), BATCH)]
+        feats, done = [], 0
+        for fut in as_completed([pool.submit(outlines, b) for b in batches]):
+            got = fut.result()
+            feats += got
+            done += len(got)
+            if progress:
+                progress(0.5 + min(done, len(ids)) / max(len(ids), 1) / 2, f'parcel outlines · {done:,} of {len(ids):,}')
+    feats.sort(key=lambda f: f['properties'].get('FID') or 0)  # the same order whatever finished first
     return {'type': 'FeatureCollection', 'features': feats}
 
 

@@ -185,26 +185,38 @@ DATA_SOURCES = {'ourhike': 'OurHike trail data', 'atlands': 'ATC land managers',
 def data_block():
     """The DATA block's download rows (maintainer's choice, 2026-12-10: Option A of the sidebar mock).
 
-    data_cache checks each source once per server start, so on most reruns this draws straight from
-    its saved answer. On the first run it redraws the placeholder as each download reports progress.
-    """
-    slot = st.empty()
-    now = {k: data_cache.Status(name, 'wait', 'Waiting') for k, name in DATA_SOURCES.items()}
+    The downloads run in data_cache's background thread, so the page never waits for them (the owner, 2026-12-10:
+    upload and the data checks should work while the land managers download). While any is running, the rows
+    redraw every 2 seconds on their own; when the last one finishes the whole page reruns once, so step 3 picks
+    up what arrived."""
+    data_cache.start(list(DATA_SOURCES))
+    if data_cache.finished(list(DATA_SOURCES)):
+        data_rows()
+    else:
+        data_rows_live()
+    return {k: data_cache.current(k) for k in DATA_SOURCES}
 
-    def tell(key):
-        def show(status):
-            now[key] = status
-            slot.markdown(''.join(look.data_row(s) for s in now.values()), unsafe_allow_html=True)
-        return show
 
+def data_rows():
     for key in DATA_SOURCES:
-        now[key] = data_cache.ensure(key, tell(key))
-    with slot.container():
-        for key, s in now.items():
-            st.markdown(look.data_row(s), unsafe_allow_html=True)
-            if s.extra.get('retry'):
-                st.button('Try again', key=f'retry_{key}', on_click=data_cache.forget, args=(key,))
-    return now
+        s = data_cache.current(key)
+        st.markdown(look.data_row(s), unsafe_allow_html=True)
+        if s.extra.get('retry'):
+            st.button('Try again', key=f'retry_{key}', on_click=retry, args=(key,))
+
+
+def retry(key):
+    data_cache.forget(key)
+    data_cache.start(list(DATA_SOURCES))
+
+
+@st.fragment(run_every=2)
+def data_rows_live():
+    """The rows while downloads run: redrawn every 2 s without rerunning the page the reviewer is on."""
+    for key in DATA_SOURCES:
+        st.markdown(look.data_row(data_cache.current(key)), unsafe_allow_html=True)
+    if data_cache.finished(list(DATA_SOURCES)):
+        st.rerun(scope='app')
 
 
 with st.sidebar:
@@ -392,6 +404,9 @@ def step3():
     c, checks, _ = run_pipeline(*ss.file, mapping_items())
     c = c.join(csi_for(*ss.file, mapping_items(), csi_key()))
     key = rules_key()
+    if key is None and not data_cache.finished(list(DATA_SOURCES)):
+        st.info("ATC's land managers and camping rules are still downloading (see DATA in the sidebar). The camping "
+                'rule, land manager and CSI columns fill in when they arrive.')
     if key is not None:  # until ATC's land managers and rules are loaded, the comments keep the old NJ-MA table's
         c = c.drop(columns=[x for x in RULE_COLS if x in c.columns]).join(rules_for(*ss.file, mapping_items(), key))
     d = decisions(c)

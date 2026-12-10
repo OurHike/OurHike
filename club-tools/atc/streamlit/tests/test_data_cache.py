@@ -225,3 +225,25 @@ def test_atlands_a_failed_update_keeps_the_saved_copy(trail, tmp_path):
     s = dc.atlands(cache=tmp_path, ourhike_dir=trail, layer=layer)
     assert (s.state, s.word) == ('warn', 'Saved copy') and 'failed (timed out)' in s.detail
     assert (tmp_path / 'atlands' / 'per_mile.json').read_bytes() == before
+
+
+def test_downloads_run_in_the_background_and_report_progress_meanwhile(monkeypatch):
+    """start() returns at once; current() shows Waiting or progress until a source's check finishes."""
+    import threading
+    gate = threading.Event()
+
+    def slow(progress=None):
+        progress(dc.Status('OurHike trail data', 'busy', 'Downloading', fraction=0.5))
+        gate.wait(5)
+        return dc.Status('OurHike trail data', 'ok', 'Up to date')
+    monkeypatch.setattr(dc, 'ourhike', slow)
+    dc._done.clear(); dc._live.clear()
+    dc.start(['ourhike'])
+    deadline = __import__('time').time() + 5
+    while dc.current('ourhike').word != 'Downloading' and __import__('time').time() < deadline:
+        __import__('time').sleep(0.01)
+    assert dc.current('ourhike').word == 'Downloading' and not dc.finished(['ourhike'])
+    gate.set()
+    dc._thread.join(5)
+    assert dc.current('ourhike').word == 'Up to date' and dc.finished(['ourhike'])
+    dc._done.clear(); dc._live.clear()

@@ -331,22 +331,70 @@ _done: dict[str, Status] = {}
 
 def ensure(key: str, progress: Progress | None = None) -> Status:
     """Run a source's check once per server process: Streamlit re-runs app.py on every click, but this
-    module is imported once, so `_done` lasts until the app is restarted or `forget` is called."""
+    module is imported once, so `_done` lasts until the app is restarted or `forget` is called.
+
+    The lock guards the dictionary only, never a download: a check can take minutes on a slow link, and a
+    Try again click (forget) must not wait for it."""
     with _lock:
-        if key not in _done:
-            if key in ('atlands', 'csi'):
-                trail = _done.get('ourhike')
-                _done[key] = {'atlands': atlands, 'csi': csi}[key](
-                    progress, ourhike_dir=trail.path if trail and trail.usable else None)
-            else:
-                _done[key] = {'ourhike': ourhike, 'regs': regs}[key](progress)
-        return _done[key]
+        if key in _done:
+            return _done[key]
+        trail = _done.get('ourhike')
+    if key in ('atlands', 'csi'):
+        result = {'atlands': atlands, 'csi': csi}[key](progress, ourhike_dir=trail.path if trail and trail.usable else None)
+    else:
+        result = {'ourhike': ourhike, 'regs': regs}[key](progress)
+    with _lock:
+        _done[key] = result
+        _live.pop(key, None)
+    return result
 
 
 def forget(key: str):
     """The sidebar's Try again: the next `ensure` checks this source afresh."""
     with _lock:
         _done.pop(key, None)
+        _live.pop(key, None)
+
+
+# ------------------------------------------------------------------ in the background
+
+ORDER = ('ourhike', 'regs', 'csi', 'atlands')  # the trail first (csi and atlands need it), the slow one last
+NAMES = {'ourhike': 'OurHike trail data', 'atlands': 'ATC land managers', 'regs': 'ATC camping rules',
+         'csi': 'ATC campsite index'}
+_live: dict[str, Status] = {}
+_thread: threading.Thread | None = None
+_start_lock = threading.Lock()
+
+
+def start(keys=ORDER):
+    """Check every source in a background thread, in ORDER, and return at once.
+
+    The owner asked to upload and run the data checks while the downloads run (2026-12-10: "Donwloading the land
+    managers is extremely slow"); steps 1 and 2 use none of the downloads. One thread per server process: a call
+    while it runs does nothing, and a call after Try again (forget) starts it again for what is missing."""
+    global _thread
+    with _start_lock:
+        if _thread is not None and _thread.is_alive():
+            return
+        if all(k in _done for k in keys):
+            return
+        _thread = threading.Thread(target=_run, args=(tuple(keys),), name='screener-downloads', daemon=True)
+        _thread.start()
+
+
+def _run(keys):
+    for key in keys:
+        if key not in _done:
+            ensure(key, progress=lambda s, k=key: _live.__setitem__(k, s))
+
+
+def current(key: str) -> Status:
+    """A source's answer once its check has finished, else its latest progress, else Waiting."""
+    return _done.get(key) or _live.get(key) or Status(NAMES.get(key, key), 'wait', 'Waiting')
+
+
+def finished(keys=ORDER) -> bool:
+    return all(k in _done for k in keys)
 
 
 def _read_json(path):

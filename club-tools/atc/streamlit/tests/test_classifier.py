@@ -39,18 +39,18 @@ def test_an_export_with_no_mile_at_all_is_classified_row_for_row():
 
 
 def test_a_comment_that_cites_a_trail_mile_is_placed_there():
-    d = export([('Flat tent spot at 1312.4, room for 2', 'XX Water 01', 1311.0, 'Camping'),
+    d = export([('Flat tent spot at 1313.4, room for 2', 'XX Water 01', 1311.0, 'Camping'),
                 ('Steep climb, no views', 'XX Trail 03', 1312.0, None)])
     out = classifier.classify(d, SITES).set_index('comment_id')
-    assert out.loc['c0', 'offset_text'] == 'mile 1312.4'
-    assert out.loc['c0', 'est_mile'] == 1312.4
+    assert out.loc['c0', 'offset_text'] == 'mile 1313.4'
+    assert out.loc['c0', 'est_mile'] == 1313.4
 
 
 def test_rules_names_official_matches_a_named_site_within_8_mi_or_anywhere_without_a_mile():
     # Pins names_official across the change that compiles its patterns once in Rules.__init__.
     rules = classifier.Rules(SITES)
     assert rules.names_official('we tented at bravo campsite', 525.0)
-    assert rules.names_official("stayed at bravo's tent sites", 535.0)
+    assert rules.names_official("stayed at bravo's tent sites", 536.0)
     assert not rules.names_official('we tented at bravo campsite', 545.0)  # 15 mi from Bravo Campsite
     assert rules.names_official('we tented at bravo campsite', np.nan)
     assert not rules.names_official('we tented at a flat spot', 530.0)
@@ -58,19 +58,19 @@ def test_rules_names_official_matches_a_named_site_within_8_mi_or_anywhere_witho
 
 def test_a_cited_mile_outside_the_old_1200_to_1699_band_is_placed():
     # MILE_CITE read only 1200.0-1699.9; an export from anywhere else on the trail had every cite ignored.
-    d = export([('Flat tent spot at 512.3, room for 2', 'XX Water 01', 511.0, 'Camping'),
+    d = export([('Flat tent spot at 512.6, room for 2', 'XX Water 01', 511.0, 'Camping'),
                 ('Good tent site near mile 2003.6', 'XX Water 02', 2001.0, 'Camping')])
     out = classifier.classify(d, SITES).set_index('comment_id')
-    assert out.loc['c0', 'offset_text'] == 'mile 512.3'
+    assert out.loc['c0', 'offset_text'] == 'mile 512.6'
     assert out.loc['c1', 'offset_text'] == 'mile 2003.6'
 
 
 def test_the_first_figure_inside_the_window_is_the_cite_not_the_first_in_the_text():
-    # 1340.2 is 29.7 mi from the waypoint (a town, say); 1311.6 is the tentsite. The old rule read only the first figure.
-    d = export([('Town at 1340.2 for resupply; flat tent spot at 1311.6', 'XX Water 01', 1310.5, 'Camping')])
+    # 1340.2 is 29.7 mi from the waypoint (a town, say); 1313.2 is the tentsite. The old rule read only the first figure.
+    d = export([('Town at 1340.2 for resupply; flat tent spot at 1313.2', 'XX Water 01', 1310.5, 'Camping')])
     out = classifier.classify(d, SITES).set_index('comment_id')
-    assert out.loc['c0', 'offset_text'] == 'mile 1311.6'
-    assert np.isclose(out.loc['c0', 'est_mile'], 1311.6)
+    assert out.loc['c0', 'offset_text'] == 'mile 1313.2'
+    assert np.isclose(out.loc['c0', 'est_mile'], 1313.2)
 
 
 def test_a_figure_under_100_is_never_read_as_a_mile():
@@ -112,7 +112,7 @@ def test_an_export_with_no_camping_comment_is_classified_row_for_row():
 
 def test_a_cite_lines_up_with_its_row_when_the_frame_index_repeats():
     d = export([('Steep climb, no views', 'XX Trail 03', 1312.0, None),
-                ('Flat tent spot at 1312.4, room for 2', 'XX Water 01', 1311.0, 'Camping')])
+                ('Flat tent spot at 1313.4, room for 2', 'XX Water 01', 1311.0, 'Camping')])
     d.index = [7, 7]
     out = classifier.classify(d, SITES)
-    assert list(out.offset_text) == ['', 'mile 1312.4']
+    assert list(out.offset_text) == ['', 'mile 1313.4']

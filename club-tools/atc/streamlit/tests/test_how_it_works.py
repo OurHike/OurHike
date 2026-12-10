@@ -47,7 +47,7 @@ def test_the_page_has_a_rung_for_each_check_and_a_place_for_every_number_it_is_g
     ('tent spot 0.6m past the sign', 0.6),           # "m" up to 3 reads as miles
     ('tent spot 300 m north', 300 / 1609.344),        # above 3, as metres
     ('tent spot 200 yards before the stream', -200 / 1760),
-    ('tent spot just south of the bridge', -0.05),
+    ('a level pad just south of the quarry gate', -0.05),
 ])
 def test_distance_and_direction_read_as_the_page_says(text, miles):
     got, _ = classifier.parse_offset(text)

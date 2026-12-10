@@ -127,7 +127,6 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(A, 'STATE_DIR', str(state))
     monkeypatch.setattr(A, 'LABELS_PATH', str(state / 'labels.csv'))
     monkeypatch.setattr(A, 'MAPPING_PATH', str(state / 'mapping.json'))
-    monkeypatch.setattr(A, 'METRICS_PATH', str(state / 'last_metrics.json'))
     return tmp_path
 
 
@@ -537,3 +536,27 @@ def test_step_2_names_a_year_whose_miles_stay_on_their_own_edition(world):
     at = app(2, (as_csv(frame), 'new-year.csv')).run()
     assert not at.exception, at.exception
     assert any('stay on their own edition' in c.value for c in at.caption)
+
+
+def test_an_unreadable_label_store_is_set_aside_and_said_not_raised(world):
+    """app_support.read_saved_labels renames an unreadable state/labels.csv; the app says so and starts empty."""
+    (world / 'state').mkdir(exist_ok=True)
+    (world / 'state' / 'labels.csv').write_bytes(b'\xff\xfe not a labels file')
+    at = app(1).run()
+    assert not at.exception, at.exception
+    assert any('could not be read' in w.value for w in at.warning)
+    assert len(at.session_state['labels']) == 0
+
+
+def test_uploading_an_older_labels_file_keeps_a_later_correction(world):
+    """Step 4's upload goes through app_support.merge_upload: an uploaded row with an older date, or none, does not
+    replace a label stored later."""
+    stored = pd.DataFrame({'comment_id': ['c001'], 'label': ['1'], 'source': ['reviewer (this session)'],
+                           'labeled_on': ['2026-12-10'], 'waypoint': ['XX Shelter 01'], 'text': [''], 'note': ['']})
+    at = app(4, FILE, labels=stored).run()
+    labels_uploader(at).set_value(('old.csv', b'comment_id,label,labeled_on\nc001,0,2026-11-01\nc002,0,2026-11-01\n',
+                                   'text/csv')).run()
+    assert not at.exception, at.exception
+    kept = dict(zip(at.session_state['labels'].comment_id, at.session_state['labels'].label))
+    assert kept == {'c001': '1', 'c002': '0'}
+    assert any('kept the later label already stored' in s.value for s in at.success)

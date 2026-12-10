@@ -188,7 +188,8 @@ def timed(name):
         yield
     finally:
         _SECTIONS.append(f'{name} {time.perf_counter() - t:.2f}')
-ss.setdefault('labels', A.load_saved_labels())
+if 'labels' not in ss:  # read once per session, not on every rerun as setdefault's argument was
+    ss.labels, ss.labels_moved = A.read_saved_labels()
 ss.setdefault('session_ids', [])
 ss.setdefault('saved', True)
 ss.setdefault('focus', None)
@@ -1205,12 +1206,15 @@ def step4():
         except ValueError as e:  # read_labels' own, and pandas' parser, empty-file and UnicodeDecodeError: all ValueError
             st.error(f'Could not read labels from {up.name}: {e}')
         else:
-            ss.labels = A.merge_labels(ss.labels, new)
+            # an uploaded row replaces a stored label only when it is as new or newer (app_support.merge_upload),
+            # so an older file uploaded again does not undo a later correction
+            ss.labels, kept_out = A.merge_upload(ss.labels, new)
             ss._last_upload = (up.name, up.size)
             A.save_labels(ss.labels)
             ss.saved = True  # save_labels wrote this session's corrections too
             ss.packed = None  # the new labels change step 3's hide list, so the one downloaded no longer matches
-            st.success(f'Added {len(new):,} labels' +
+            st.success(f'Added {len(new) - kept_out:,} labels' +
+                       (f'; {kept_out} kept the later label already stored' if kept_out else '') +
                        (f'; {unmatched} matched no comment in this export.' if unmatched else '.'))
 
 
@@ -1317,7 +1321,7 @@ def where_text(e):
     out = []
     for r in e['rules'][:1]:
         if r['kind'] == 'state_default':
-            out.append(f"State default · the {r.get('state', '')} miles no other row covers")
+            out.append(f"State default · the {r.get('state', '')} miles no other row decides")
         elif r['kind'] == 'admin':
             lim = f", miles {r['from_mile']:.1f}–{r['to_mile']:.1f}" if r.get('from_mile') is not None else ''
             out.append(f"Manager: {', '.join(r.get('admin') or [])}" + (f" in {r['state']}" if r.get('state') else '') + lim)
@@ -1387,7 +1391,7 @@ def page_rules():
                          if r['sections'] else None, 'last_mile': r['sections'][-1][1] if r['sections'] else None,
                          'stretches': ' ; '.join(f'{a:.1f}-{b:.1f}' for a, b in r['sections']),
                          'where_it_applies': r['where'], 'rule': atc_rules.LABEL[r['rule']], 'atc_words': r['words'],
-                         'atc_reworded_since_placed': r['changed']} for r in rows])
+                         'atc_changed_since_placed': r['changed']} for r in rows])
     c2.download_button('⬇ Download as CSV', lambda out=out: out.to_csv(index=False).encode(), 'atc_camping_rules.csv', 'text/csv',
                        width='stretch')
 
@@ -1409,6 +1413,9 @@ def page_rules():
                    '; '.join(f"{m['table']}: {m['area']}" for m in placed.missing))
 
 
+if ss.get('labels_moved'):  # app_support.read_saved_labels set the unreadable store aside rather than crash
+    st.warning(f'state/labels.csv could not be read, so it was kept as {os.path.basename(ss.labels_moved)} and this '
+               'session starts with no saved labels. Upload a good labels file on step 4 to carry on.')
 with timed(f'page{ss.step}'):
     {1: step1, 2: step2, 3: step3, 4: step4, 5: page_rules, 6: page_how}[ss.step]()
 if TIMING:

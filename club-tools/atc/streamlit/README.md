@@ -32,9 +32,9 @@ to date, amber is a saved copy, red is not loaded.
 | Sidebar row | From | Downloaded again when |
 |---|---|---|
 | OurHike trail data | data.ourhike.org, UA: trail, miles, shelters, campsites, clubs, elevation | a file's SHA-256 in `latest.json` changes |
-| ATC land managers | ATC's `AT_Lands` layer (`ADMIN`), and Census TIGERweb state outlines | ATC's layer reports a new edit date |
-| ATC camping rules | ATC's camping-regulations page, checked against `research/atc_camping_rules.json` | every start: a reworded row reads "Rule not confirmed" until the rules file is updated |
-| ATC campsite index | ATC's Campsite Sustainability Index | ATC's layer reports a new edit date |
+| ATC land managers | ATC's `AT_Lands` layer (`ADMIN`), and Census TIGERweb state outlines | ATC's layer reports a new edit date; placed again from the saved parcels, with no download, when OurHike publishes a new release |
+| ATC camping rules | ATC's camping-regulations page, checked against `research/atc_camping_rules.json` | every start: a row whose Camping words or Area changed reads "Rule not confirmed" until the rules file is updated |
+| ATC campsite index | ATC's Campsite Sustainability Index | ATC's layer reports a new edit date, or OurHike publishes a new release |
 
 Only allowlisted fields are requested from ATC's layers; fields that can name a person are never asked for
 (`at_lands.FIELDS`, `csi.FIELDS`).

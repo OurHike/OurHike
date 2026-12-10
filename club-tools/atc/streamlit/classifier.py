@@ -237,11 +237,6 @@ def classify_row(r, rules):
     return 'CANDIDATE unsanctioned site'
 
 
-WHY = {
-    'CANDIDATE unsanctioned site': None,  # filled from the features
-    'tagged Stealth Camping': 'Tagged "Stealth Camping"',
-}
-
 
 def classify(d, sites, stealth_tag_rule=True):
     """d: the frame atc_export makes (deduplicated, miles normalized). Returns a copy with the

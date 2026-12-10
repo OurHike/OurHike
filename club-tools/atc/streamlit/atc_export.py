@@ -147,7 +147,7 @@ def apply_mapping(raw, mapping):
     d['comment_id'] = pd.Series(ids, index=d.index, dtype='string')
     d['date'], d['date_unread'] = _read_dates(d.date)
     d['mile_raw'] = pd.to_numeric(d.mile, errors='coerce')
-    d['hidden'] = _hidden_flags(d.hidden)
+    d['hidden'], d['hidden_unread'] = _hidden_flags(d.hidden)
     d['score'] = pd.to_numeric(d.score, errors='coerce').fillna(0).astype(int)
     d['category'] = d.category.astype(object).where(d.category.notna(), None)
     parsed = d.waypoint.map(parse_waypoint)
@@ -178,16 +178,21 @@ def _read_dates(col):
     return out, present & out.isna()
 
 
-HIDDEN_WORDS = {'true', 'yes', 'y', 't', 'x', 'hidden'}  # read as 1 in a Hidden column; any other word as 0
+HIDDEN_WORDS = {'true', 'yes', 'y', 't', 'x', 'hidden'}  # read as 1 in a Hidden column
+SHOWN_WORDS = {'false', 'no', 'n', 'f'}  # read as 0, as a blank is
 
 
 def _hidden_flags(col):
-    """A Hidden column as 0/1. FarOut's export writes 0 and 1; a sheet edited by hand may say TRUE, Yes or x, and
-    those mean hidden: read as numbers alone, they became 0 and the comment counted as not yet hidden. A blank or
-    any other word is 0, as before."""
+    """(flags, unread) for a Hidden column, flags 0/1. FarOut's export writes 0 and 1; a sheet edited by hand may say
+    TRUE, Yes or x, and those mean hidden: read as numbers alone, they became 0 and the comment counted as not yet
+    hidden. A blank or a word in SHOWN_WORDS is 0. Any other word is also 0, since nothing says it is hidden, and
+    `unread` marks it so data_checks can say so rather than read it silently."""
     num = pd.to_numeric(col, errors='coerce')
-    word = col.astype(str).str.strip().str.lower().isin(HIDDEN_WORDS).astype(int)
-    return num.where(num.notna(), word).fillna(0).astype(int).clip(0, 1)
+    words = col.astype(str).str.strip().str.lower()
+    yes = words.isin(HIDDEN_WORDS)
+    flags = num.where(num.notna(), yes.astype(int)).fillna(0).astype(int).clip(0, 1)
+    unread = col.notna() & num.isna() & ~yes & ~words.isin(SHOWN_WORDS) & words.ne('')  # a blank is no value
+    return flags, unread
 
 
 def _as_text(v):
@@ -283,6 +288,12 @@ def data_checks(d):
                        detail=f'{int(hid_camp.sum())} are tagged Camping or Stealth Camping. They are not flagged again '
                               'and stay out of the hide list; they are listed on step 3 under Already hidden.',
                        rows=d[hid]))
+    odd = d.hidden_unread & ~dup
+    if odd.any():  # only when there are some, as for dates below
+        checks.append(dict(name=f'{int(odd.sum()):,} Hidden values could not be read', level='WARNING',
+                           detail='These rows count as not hidden, so they can be flagged and listed in the hide '
+                                  'list. Hidden reads 1 or 0, and words such as TRUE, Yes or x as hidden.',
+                           rows=d[odd]))
     unread = d.date_unread & ~dup
     if unread.any():  # only when there are some, so an export with readable dates keeps its five checks
         checks.append(dict(name=f'{int(unread.sum()):,} dates could not be read', level='WARNING',

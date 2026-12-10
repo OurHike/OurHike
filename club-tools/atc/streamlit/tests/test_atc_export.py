@@ -95,6 +95,17 @@ def test_a_hidden_column_written_as_words_reads_true_and_yes_as_hidden():
     assert _mapped(raw, text='Text', hidden='Hidden').hidden.tolist() == [1, 0, 1, 1, 1, 0, 0, 0]
 
 
+def test_a_hidden_word_that_says_neither_is_not_hidden_and_a_data_check_counts_it():
+    raw = _csv_frame('Text,Hidden\na,1\nb,pending\nc,no\nd,N/A\ne,maybe\n')  # N/A is blank to read_csv
+    d = _mapped(raw, text='Text', hidden='Hidden')
+    assert d.hidden.tolist() == [1, 0, 0, 0, 0]
+    assert d.hidden_unread.tolist() == [False, True, False, False, True]
+    _, checks = atc_export.data_checks(d)
+    odd = next(ch for ch in checks if 'Hidden values' in ch['name'])
+    assert odd['name'] == '2 Hidden values could not be read' and odd['level'] == 'WARNING'
+    assert odd['rows'].text.tolist() == ['b', 'e']
+
+
 def test_a_hidden_column_of_excel_booleans_reads_as_0_and_1():
     raw = pd.DataFrame({'Text': ['a', 'b', 'c'], 'Hidden': [True, False, None]})
     assert _mapped(raw, text='Text', hidden='Hidden').hidden.tolist() == [1, 0, 0]

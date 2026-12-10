@@ -10,7 +10,8 @@ at_lands.py), to a span of OurHike miles between two named landmarks, to the res
 elevation ("No camping above treeline": Maine's treeline is taken as 3,500 ft, its source in the file). Where the
 maintainer ruled on a row, the file says so beside ATC's own reading (category_from_atc_words, ruling). That file holds
 the judgement only: ATC's own words are read from the live page each start (data_cache), and the file keeps a
-SHA-256 of each row's Camping cell so a row ATC has since reworded is noticed instead of trusted.
+SHA-256 of each row's Camping cell and the row's Area, so a row ATC has since reworded or renamed is noticed instead
+of trusted.
 
 Which rule wins where rows overlap follows ATC's own instruction on that page: "Some of the land managing areas
 listed in the tables below overlap with others listed for the same state. Please follow the most restrictive
@@ -19,10 +20,11 @@ guidelines." So at each tenth of a mile:
      (prohibited, then unknown, then allowed with conditions: an unknown might be a prohibition);
   2. only where none does, the state's own row applies ("Sections in Maine not listed below");
   3. where nothing applies, the rule is 'unknown': no ATC row covers that mile.
-A row whose Camping words no longer match their recorded SHA-256 counts as 'unknown' until it is placed again
-(maintainer's choices 2026-12-10: the rules apply as soon as they are placed - "YOLO - these are the rules" - and
-reviewing them happens outside the app, on the Camping rules page's CSV - "We wont use streamlit to manage that" - so
-a reworded row is the one case that falls back to unknown, until the rules file is updated).
+A row whose Camping words no longer match their recorded SHA-256, or whose Area no longer reads as recorded
+(row_changed), counts as 'unknown' until it is placed again (maintainer's choices 2026-12-10: the rules apply as soon
+as they are placed - "YOLO - these are the rules" - and reviewing them happens outside the app, on the Camping rules
+page's CSV - "We wont use streamlit to manage that" - so a reworded or renamed row is the one case that falls back to
+unknown, until the rules file is updated).
 """
 from __future__ import annotations
 
@@ -90,12 +92,26 @@ class Placed:
     category: np.ndarray     # 'prohibited' / 'unknown' / 'allowed_with_conditions'
     rows: list               # per point: the keys of the rows that decided it (the winners), [] if none
     matched: list            # per point: every row key that applied there, winners or not
-    changed: set             # row keys whose Camping words no longer match their recorded hash
+    changed: set             # row keys whose Camping words or Area no longer match the page (row_changed)
     missing: list            # page rows the ruleset does not place (new rows ATC added)
 
 
 def row_key(entry):
     return f"{entry['table']}#{entry['row']}"
+
+
+def _fold(s):
+    return re.sub(r'\s+', ' ', s or '').strip().lower()  # the folding camping_hash uses
+
+
+def row_changed(entry, live_row):
+    """Whether ATC's page no longer has a ruleset row as it was placed: gone, its Camping words reworded, or its Area
+    renamed. The miles were placed from the Area (and its landmarks, which the ruleset does not keep), so an Area edit
+    can move a boundary while the Camping words stay the same; and where rows share their Camping words, a row ATC
+    inserted above them shifts every key below it onto a different Area. Checked 2026-12-10 on the saved page: all 72
+    Areas read as recorded. How often ATC edits an Area alone is @unvalidated."""
+    return (live_row is None or live_row.get('camping_sha256') != entry.get('camping_sha256')
+            or _fold(live_row.get('area')) != _fold(entry.get('area')))
 
 
 def place(miles, admin, state, ruleset, page_rows=None, elevation_ft=None):
@@ -115,9 +131,8 @@ def place(miles, admin, state, ruleset, page_rows=None, elevation_ft=None):
     changed = set()
     if page_rows is not None:
         for e in ruleset:
-            k = row_key(e)
-            if k not in live or live[k]['camping_sha256'] != e['camping_sha256']:
-                changed.add(k)
+            if row_changed(e, live.get(row_key(e))):
+                changed.add(row_key(e))
     missing = [r for k, r in live.items() if k not in {row_key(e) for e in ruleset}] if page_rows is not None else []
 
     best = np.full(n, 99)

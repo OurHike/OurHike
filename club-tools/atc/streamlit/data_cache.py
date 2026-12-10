@@ -18,7 +18,7 @@ ATC land managers
 
 ATC camping rules
     ATC's camping-regulations page (atc_rules.parse_page), read every start and checked against the placed rules:
-    a row whose words changed reads 'Rule not confirmed' until the rules file is updated.
+    a row whose Camping words or Area changed reads 'Rule not confirmed' until the rules file is updated.
 
 ATC campsite index
     ATC's Campsite Sustainability Index (csi.py), downloaded again when the layer's edit date moves or OurHike
@@ -324,7 +324,8 @@ def regs(progress: Progress | None = None, cache: Path = CACHE, url: str | None 
 
     The rules themselves (which miles each row covers, and its category) come from atc_rules.RULESET and apply
     with or without the page; the page supplies ATC's own words for the Camping rules page and the check that a
-    row has not been reworded since it was placed. So an unreachable page is amber, never red.
+    row has not been reworded or renamed since it was placed (atc_rules.row_changed). So an unreachable page is
+    amber, never red.
     """
     import atc_rules
     name, folder = 'ATC camping rules', cache / 'regs'
@@ -353,11 +354,11 @@ def regs(progress: Progress | None = None, cache: Path = CACHE, url: str | None 
         return Status(name, 'warn', 'Not loaded', f"Couldn't reach appalachiantrail.org ({_reason(e)}). The "
                       f"{len(ruleset)} placed rows still apply; ATC's words and the change check need the page.",
                       extra={'retry': True, 'rows': len(ruleset)})
-    live = {f"{r['table']}#{r['row']}": r['camping_sha256'] for r in rows}
-    changed = [e for e in ruleset if live.get(atc_rules.row_key(e)) != e.get('camping_sha256')]  # no hash: changed
+    live = {f"{r['table']}#{r['row']}": r for r in rows}
+    changed = [e for e in ruleset if atc_rules.row_changed(e, live.get(atc_rules.row_key(e)))]  # no hash: changed
     new = [k for k in live if k not in {atc_rules.row_key(e) for e in ruleset}]
     if changed or new:
-        bits = ([f'reworded {len(changed)} row{"s" * (len(changed) != 1)}'] if changed else []) + \
+        bits = ([f'changed {len(changed)} row{"s" * (len(changed) != 1)}'] if changed else []) + \
                ([f'added {len(new)}'] if new else [])
         return Status(name, 'warn', 'Changed', f"ATC {' and '.join(bits)} since the rules were placed; "
                       "those read 'Rule not confirmed' until the rules file places them again.", path=folder,

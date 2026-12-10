@@ -62,14 +62,36 @@ def test_a_manager_row_can_be_limited_to_one_state():
     assert at(p, 1.0) == 'allowed_with_conditions'   # USFS - A lies in GA here, so the NC row never applies
 
 
+def page_row(table, n, words='some words', area=None):
+    """A row as parse_page reads it from ATC's page (only the fields place() looks at)."""
+    return {'table': table, 'row': n, 'area': f'{table} {n}' if area is None else area,
+            'camping_sha256': R.camping_hash(words)}
+
+
 def test_a_row_atc_reworded_counts_as_unknown_until_placed_again():
-    page = [{'table': 'North Carolina', 'row': 1, 'camping_sha256': R.camping_hash('different words')},
-            {'table': 'Georgia', 'row': 1, 'camping_sha256': R.camping_hash('some words')},
-            {'table': 'Georgia', 'row': 9, 'camping_sha256': 'x'}]
+    page = [page_row('North Carolina', 1, 'different words'), page_row('Georgia', 1), page_row('Georgia', 9, 'x')]
     p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT, NPS], page_rows=page)
     assert p.changed == {'North Carolina#1'}
     assert at(p, 5.5) == 'unknown'
     assert [r['row'] for r in p.missing] == [9]   # a row ATC added that the ruleset does not place
+
+
+def test_a_row_whose_area_atc_renamed_counts_as_unknown_even_with_the_same_camping_words():
+    page = [page_row('North Carolina', 1, area='A different invented area'), page_row('Georgia', 1)]
+    p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT, NPS], page_rows=page)
+    assert p.changed == {'North Carolina#1'} and at(p, 5.5) == 'unknown'
+
+
+def test_an_area_differing_only_in_spacing_and_case_is_not_a_change():
+    page = [page_row('North Carolina', 1, area='  north   CAROLINA 1 '), page_row('Georgia', 1)]
+    assert R.place(MILES, ADMIN, STATE, [GA_DEFAULT, NPS], page_rows=page).changed == set()
+
+
+def test_a_ruleset_row_with_no_recorded_hash_counts_as_changed_rather_than_crashing():
+    no_hash = {k: v for k, v in NPS.items() if k != 'camping_sha256'}
+    p = R.place(MILES, ADMIN, STATE, [GA_DEFAULT, no_hash], page_rows=[page_row('North Carolina', 1),
+                                                                         page_row('Georgia', 1)])
+    assert p.changed == {'North Carolina#1'}
 
 
 def test_whitespace_and_case_do_not_count_as_a_change():

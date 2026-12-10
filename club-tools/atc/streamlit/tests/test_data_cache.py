@@ -413,6 +413,14 @@ def test_regs_counts_a_ruleset_row_with_no_hash_as_changed_rather_than_crashing(
     assert (s.state, s.word, s.extra['changed']) == ('warn', 'Changed', 1)
 
 
+def test_regs_counts_a_row_whose_area_atc_renamed_as_changed(tmp_path):
+    url, entries = _page(tmp_path)
+    entries[0]['area'] = 'An invented area the page no longer names'
+    s = dc.regs(cache=tmp_path / 'cache', url=url, ruleset=entries)
+    assert (s.state, s.word, s.extra['changed']) == ('warn', 'Changed', 1)
+    assert s.detail.startswith('ATC changed 1 row since the rules were placed')
+
+
 def test_regs_reads_a_ruleset_cut_off_mid_write_as_not_placed(tmp_path, monkeypatch):
     import json
 

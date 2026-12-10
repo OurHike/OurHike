@@ -428,3 +428,17 @@ def test_regs_reads_a_ruleset_cut_off_mid_write_as_not_placed(tmp_path, monkeypa
     monkeypatch.setattr(atc_rules, 'load_ruleset', lambda: json.loads('{"rows": [{"table": "Invented"'))
     s = dc.regs(cache=tmp_path, url='http://127.0.0.1:9/never-read')
     assert (s.state, s.word) == ('bad', 'Not placed') and 'missing or unreadable' in s.detail
+
+
+@pytest.mark.parametrize('text, reason', [('{"version": 1}', 'KeyError'), ('[]', 'TypeError')])
+def test_regs_reads_a_ruleset_with_no_rows_list_as_not_placed(tmp_path, monkeypatch, text, reason):
+    """Valid JSON without a top-level 'rows' list: before, KeyError or TypeError escaped regs() instead of the red
+    'Not placed' row a file cut off mid-write gets."""
+    import atc_rules
+    f = tmp_path / 'invented_rules.json'
+    f.write_text(text, encoding='utf-8')
+    real = atc_rules.load_ruleset
+    monkeypatch.setattr(atc_rules, 'load_ruleset', lambda: real(f))
+    s = dc.regs(cache=tmp_path, url='http://127.0.0.1:9/never-read')
+    assert (s.state, s.word) == ('bad', 'Not placed')
+    assert f'missing or unreadable ({reason})' in s.detail

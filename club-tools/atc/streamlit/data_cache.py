@@ -333,9 +333,12 @@ def regs(progress: Progress | None = None, cache: Path = CACHE, url: str | None 
     tell = progress or (lambda s: None)
     try:
         ruleset = ruleset if ruleset is not None else atc_rules.load_ruleset()
-    except (OSError, ValueError):  # ValueError: JSONDecodeError, a file cut off mid-write
-        return Status(name, 'bad', 'Not placed', 'research/atc_camping_rules.json is missing or unreadable, so no '
-                      "row is placed on the trail and every camping rule reads 'Rule not confirmed'.")
+    # ValueError: JSONDecodeError, a file cut off mid-write. KeyError and TypeError: valid JSON without a 'rows' list
+    # at the top (`{}` raises KeyError, `[]` TypeError), which load_ruleset indexes into.
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return Status(name, 'bad', 'Not placed', f'research/atc_camping_rules.json is missing or unreadable '
+                      f"({_reason(e)}), so no row is placed on the trail and every camping rule reads 'Rule not "
+                      "confirmed'.")
     saved = _read_json(folder / 'saved.json')
     tell(Status(name, 'busy', 'Checking', "Reading ATC's camping-regulations page"))
     try:

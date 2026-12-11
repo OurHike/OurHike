@@ -1,7 +1,8 @@
-// Regenerates the block in Code.gs between "// BEGIN GENERATED" and "// END GENERATED" (CHALLENGE_IDS and SEASON)
-// from content/challenges.json, so the web app accepts exactly the challenges the app shows and the season the
-// content declares. Run it after any change to the challenge list or the season, then paste Code.gs into the
-// Apps Script editor again and deploy a new version (README.md, "Changing the code").
+// Regenerates the block in Code.gs between "// BEGIN GENERATED" and "// END GENERATED" (CHALLENGE_IDS,
+// CHALLENGE_TRAILS and SEASON) from content/challenges.json, so the web app accepts exactly the challenges the app
+// shows, writes each one-trail challenge's own trail (Code.gs, validateEntry), and keeps the season the content
+// declares. Run it after any change to the challenge list, a challenge's trail or the season, then paste Code.gs
+// into the Apps Script editor again and deploy a new version (README.md, "Changing the code").
 //
 //   node apps-script/gen-ids.mjs           rewrite the block in place
 //   node apps-script/gen-ids.mjs --check   change nothing; exit 1 if the block is out of date
@@ -21,10 +22,17 @@ export const END = '// END GENERATED';
 
 const PER_LINE = 14; // 14 quoted ids and their separators fit inside ruff's and the repo's 120 characters
 
+// Code.gs's TRAIL_CODES: the codes SPEC.md allows for a challenge's `trail`. setup.test.mjs keeps the two equal.
+export const TRAIL_CODES = ['AT', 'LP', 'HT', 'ANY', 'ALL', 'TC'];
+
+// 9 entries shaped `H01: 'ANY',` and their separators make a 109-character line; 10 would make 121, past 120.
+const TRAILS_PER_LINE = 9;
+
 /**
  * The generated block for a parsed challenges.json. Throws when the content breaks a rule Code.gs leans on: ids
  * unique, shaped H01 or W01, an H id always a hike and a W id always trail work (Code.gs's kindOf reads the kind
- * from the letter), and a season of two real dates in order.
+ * from the letter), every challenge's trail one of TRAIL_CODES (Code.gs's validateEntry decides an entry's trail
+ * from it), and a season of two real dates in order.
  */
 export function renderBlock(content) {
   const challenges = content?.challenges;
@@ -37,6 +45,9 @@ export function renderBlock(content) {
     seen.add(c.id);
     const expected = c.id.startsWith('H') ? 'hike' : 'work';
     if (c.kind !== expected) throw new Error(`${c.id} has kind ${JSON.stringify(c.kind)}; its letter says ${expected}`);
+    if (!TRAIL_CODES.includes(c.trail)) {
+      throw new Error(`${c.id} has trail ${JSON.stringify(c.trail)}, not one of ${TRAIL_CODES.join(' ')}`);
+    }
   }
   const { opens, closes } = content.season ?? {};
   for (const d of [opens, closes]) {
@@ -57,12 +68,27 @@ export function renderBlock(content) {
         .join(', ')},`,
     );
   }
+  const trailOf = Object.fromEntries(challenges.map((c) => [c.id, c.trail]));
+  const trailLines = [];
+  for (let i = 0; i < ids.length; i += TRAILS_PER_LINE) {
+    trailLines.push(
+      `  ${ids
+        .slice(i, i + TRAILS_PER_LINE)
+        .map((id) => `${id}: '${trailOf[id]}'`)
+        .join(', ')},`,
+    );
+  }
+  const trailCounts = TRAIL_CODES.map((t) => `${t} ${ids.filter((id) => trailOf[id] === t).length}`).join(', ');
   return [
     BEGIN,
     `// ${ids.length} challenges: ${hikes} hikes (H) and ${ids.length - hikes} trail work (W).`,
     'const CHALLENGE_IDS = [',
     ...lines,
     '];',
+    `// Each challenge's trail: ${trailCounts}.`,
+    'const CHALLENGE_TRAILS = {',
+    ...trailLines,
+    '};',
     `const SEASON = { opens: '${opens}', closes: '${closes}' };`,
     END,
   ].join('\n');

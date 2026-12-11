@@ -29,8 +29,8 @@ tap.
 From the organiser, sent privately (not in a shared ticket, a group email or a chat channel):
 
 - **App URL**: where the app lives. It starts with `https://`.
-- **Secret**: a long random string of letters and digits. The organiser's Google Sheet script holds the same one,
-  and the two must match exactly.
+- **Secret**: a long random string of letters and digits, at least 32 characters. The organiser's Google Sheet
+  script holds the same one, and the two must match exactly.
 
 You will need System Administrator on the org, the Salesforce CLI (`sf`, from
 https://developer.salesforce.com/tools/salesforcecli), and this folder (`club-tools/nynjtc/trail-magic/salesforce`
@@ -88,7 +88,7 @@ hear how long it really took.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "The challenge link is not ready yet." | App URL or Secret still says `REPLACE_ME`; the App URL does not start with `https://` or contains `?` or `#`; or the volunteer's profile has no access to `TrailMagicSign`. | Steps 2 and 3. Your browser's developer console shows a line starting `Trail Magic Challenge card:` with the reason. |
+| "The challenge link is not ready yet." | App URL or Secret still says `REPLACE_ME`; the Secret is shorter than 32 characters (anyone holding one volunteer's link can test guesses at the secret offline, and a short one takes fewer); the App URL does not start with `https://` or contains `?` or `#`; or the volunteer's profile has no access to `TrailMagicSign`. | Steps 2 and 3. For a short Secret, ask the organiser for a new one (they make it with `openssl rand -hex 32`, 64 characters) and change it in both places. Your browser's developer console shows a line starting `Trail Magic Challenge card:` with the reason. |
 | "Your challenge link shows here when you are signed in as a volunteer." | You are signed in as staff, who have no Contact. | Nothing: check as a volunteer (step 6). |
 | The organiser says your volunteers' entries are being refused. | The Secret here and the organiser's copy differ. Spaces before or after it do not matter: both sides trim them. | Paste the secret again and ask the organiser to check theirs. |
 | The app opens from **Open the challenge** but says it is a demo. | The app did not keep the volunteer's ID from the link. That happens on the app's side, not in Salesforce. | Tell the organiser which phone or browser it was. |

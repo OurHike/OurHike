@@ -5,7 +5,7 @@
  * NOT COMPILED, NOT RUN: written on 2026-12-11 in a sandbox with no Salesforce org. The first deploy is the
  * first run.
  *
- * Where the expected signatures come from. Two vectors, each produced outside Salesforce so these tests check
+ * Where the expected signatures come from. Three vectors, each produced outside Salesforce so these tests check
  * Apex against something other than itself:
  *
  *  - RFC 4231 test case 2 (key "Jefe", data "what do ya want for nothing?"): the published HMAC-SHA256 test
@@ -17,9 +17,16 @@
  *    15-character form (VECTOR_SIG_OF_15) and worked out the 18-character ID's last three letters with the
  *    usual 15-to-18 rule (one letter per five characters, marking which are uppercase). Neither the ID nor the
  *    secret belongs to anyone: both are invented.
+ *  - A secret of exactly TrailMagicSign.SECRET_MIN_CHARS (32) characters, added 2026-12-11 with the minimum:
+ *    key VECTOR_SECRET_32, message VECTOR_CONTACT_ID, signature VECTOR_SIG_32. Computed 2026-12-11 with
+ *    Node v22.23.5's createHmac('sha256', key).update(message).digest('hex') and with Python 3.13.18's
+ *    hmac.new(key, message, hashlib.sha256).hexdigest(); both printed the same value. VECTOR_SECRET (41
+ *    characters) was already past the minimum, so its vector did not change.
  *
- * A review on 2026-12-11 re-ran all three signatures and the AAV suffix independently, with Node v22.23.5
- * (createHmac) and Python 3.13 (hmac), and got the same values.
+ * A review on 2026-12-11 re-ran the first two vectors' three signatures (RFC4231_HMAC, VECTOR_SIG and
+ * VECTOR_SIG_OF_15) and the AAV suffix independently, with Node v22.23.5 (createHmac) and Python 3.13 (hmac),
+ * and got the same values. A second review the same day re-ran all four signatures, VECTOR_SIG_32 included,
+ * with Node v22.23.5 and Python 3.13.18, and got the same values again.
  *
  * The portal-user test builds a real volunteer login (Account, Contact, community-profile User) and runs as
  * it. An org can refuse to let a test build one: no community profile, a validation rule or required field on
@@ -39,6 +46,11 @@ private class TrailMagicSignTest {
     private static final String VECTOR_SECRET = 'trail-magic-test-vector-not-a-real-secret';
     private static final String VECTOR_SIG = '8325be64e8f990ec3d14533a86293f56133cecd4a1b14dd4e5ac21d2cd58fe92';
     private static final String VECTOR_SIG_OF_15 = '92f7dbfdf48a06b41c5118df454de366a44b6de915a451abc52971a2155fc911';
+
+    // A secret of exactly the minimum, and one a character short of it. Both invented.
+    private static final String VECTOR_SECRET_32 = 'trail-magic-vector-exactly-32-ch';
+    private static final String VECTOR_SIG_32 = 'f295ed2dcbc649b839717eba2145af2393b5e2d0648e42359524f83ada358d6e';
+    private static final String SECRET_31 = 'trail-magic-vector-exactly-31-c';
 
     private static final String APP_URL = 'https://trail-magic.example.org/';
 
@@ -110,6 +122,23 @@ private class TrailMagicSignTest {
     static void signedUrlRefusesAnEmptySecret() {
         assertRefused(APP_URL, null, 'Secret');
         assertRefused(APP_URL, '   ', 'Secret');
+    }
+
+    @IsTest
+    static void signedUrlRefusesASecretShorterThanTheMinimum() {
+        Assert.areEqual(32, TrailMagicSign.SECRET_MIN_CHARS, 'apps-script/Code.gs refuses below 32 too');
+        Assert.areEqual(TrailMagicSign.SECRET_MIN_CHARS - 1, SECRET_31.length(), 'precondition: one too short');
+        assertRefused(APP_URL, SECRET_31, 'shorter than 32 characters');
+        // Counted after trimming: spaces pasted around a short secret do not make it long enough.
+        assertRefused(APP_URL, '   ' + SECRET_31 + '   ', 'shorter than 32 characters');
+        assertRefused(APP_URL, 'x', 'shorter than 32 characters');
+    }
+
+    @IsTest
+    static void signedUrlSignsWithASecretOfExactlyTheMinimum() {
+        Assert.areEqual(TrailMagicSign.SECRET_MIN_CHARS, VECTOR_SECRET_32.length(), 'precondition: exactly 32');
+        String url = TrailMagicSign.signedUrl(APP_URL, VECTOR_SECRET_32, Id.valueOf(VECTOR_CONTACT_ID));
+        Assert.areEqual(APP_URL + '?vid=' + VECTOR_CONTACT_ID + '&sig=' + VECTOR_SIG_32, url);
     }
 
     @IsTest
@@ -185,11 +214,29 @@ private class TrailMagicSignTest {
     }
 
     @IsTest
+    static void getLaunchUrlRefusesAShortSecretWithoutPrintingIt() {
+        // The message reaches every volunteer's browser console: it names the minimum, never the secret or
+        // its length.
+        TrailMagicSign.contactIdForTest = Id.valueOf(VECTOR_CONTACT_ID);
+        TrailMagicSign.appUrlForTest = APP_URL;
+        TrailMagicSign.secretForTest = SECRET_31;
+        try {
+            TrailMagicSign.getLaunchUrl();
+            Assert.fail('a secret shorter than the minimum should have been refused');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('Secret is shorter than 32 characters'), e.getMessage());
+            Assert.isFalse(e.getMessage().contains(SECRET_31), e.getMessage());
+            Assert.isFalse(e.getMessage().contains(String.valueOf(SECRET_31.length())), e.getMessage());
+        }
+    }
+
+    @IsTest
     static void getLaunchUrlUsesTheDeployedDefaultRecord() {
         // No setting seams: this reads the real Trail_Magic_Setting__mdt record. Straight after a deploy it
         // holds REPLACE_ME and must be refused; once the admin has filled it in it must sign with it. Either
-        // way the link is never signed with the placeholder. The secret only ever stays inside this test.
-        // Both values are trimmed here exactly as TrailMagicSign.signedUrl trims them.
+        // way the link is never signed with the placeholder, or with a secret shorter than SECRET_MIN_CHARS.
+        // The secret only ever stays inside this test. Both values are trimmed here exactly as
+        // TrailMagicSign.signedUrl trims them.
         TrailMagicSign.contactIdForTest = Id.valueOf(VECTOR_CONTACT_ID);
         Trail_Magic_Setting__mdt deployed = Trail_Magic_Setting__mdt.getInstance('Default');
         String secret = deployed?.Secret__c == null ? '' : deployed.Secret__c.trim();
@@ -197,6 +244,7 @@ private class TrailMagicSignTest {
         Boolean unusable =
             String.isBlank(secret) ||
             secret == 'REPLACE_ME' ||
+            secret.length() < TrailMagicSign.SECRET_MIN_CHARS ||
             String.isBlank(appUrl) ||
             !appUrl.startsWithIgnoreCase('https://') ||
             appUrl.contains('?') ||

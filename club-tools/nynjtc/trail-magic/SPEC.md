@@ -99,6 +99,9 @@ script parses `e.postData.contents`). Every response is JSON via `ContentService
 
 - `entry_id` is made on the phone (a UUID), so an entry sent twice lands once: the script skips an `entry_id`
   already in Entries.
+- An entry's `trail` is written as the challenge's own for an `AT`, `LP` or `HT` challenge, whatever was sent; an `ANY`
+  challenge's entry keeps `AT`, `LP` or `HT` and is written with an empty trail otherwise, never refused; `ALL` and
+  `TC` keep what was sent.
 - Appending to a tab happens inside `LockService.getScriptLock()` (wait up to 30 s). A community benchmark found rows
   lost at 2 concurrent submissions without a lock (Tanaike, 2021); nobody has measured this deployment (@unvalidated).
 - Photos are written to Drive **outside** the lock, into a folder named in Script Properties, as

@@ -4,19 +4,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { entry, loadCodeGs, plain } from './harness.mjs';
+import { challengeOn, CONTENT, entry, loadCodeGs, plain } from './harness.mjs';
 
 const gs = loadCodeGs();
 const { ctx } = gs;
 const check = (fields, options) => plain(ctx.validateEntry(entry(fields), options));
 const error = (fields, options) => check(fields, options).error;
 
+const THREE_TRAILS = ['AT', 'LP', 'HT'];
+
 test('validateEntry returns the cleaned entry, with blanks for what was not sent', () => {
-  assert.deepEqual(check({ trail: undefined }), {
+  // A TC challenge: a challenge on one of the three trails would have its trail filled in (tested below).
+  const challenge_id = challengeOn('TC');
+  assert.deepEqual(check({ challenge_id, trail: undefined }), {
     ok: true,
     entry: {
       entry_id: '3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f',
-      challenge_id: 'H02',
+      challenge_id,
       done_on: '2027-05-01',
       trail: '',
       lat: '',
@@ -64,11 +68,81 @@ test('isCalendarDate takes only YYYY-MM-DD days that exist', () => {
   }
 });
 
-test("a trail is one of SPEC.md's six codes in any case, or empty; anything else is refused", () => {
-  assert.equal(check({ trail: 'lp' }).entry.trail, 'LP');
-  assert.equal(check({ trail: ' Ht ' }).entry.trail, 'HT');
-  for (const trail of ['AT', 'LP', 'HT', 'ANY', 'ALL', 'TC', '', null]) assert.equal(check({ trail }).ok, true);
-  for (const trail of ['Long Path', 'SRT', 7, ['AT']]) assert.equal(error({ trail }), 'bad_trail', String(trail));
+test("an ALL or TC challenge takes SPEC.md's six trail codes in any case, or empty, as sent; anything else is refused", () => {
+  for (const challenge_id of [challengeOn('ALL'), challengeOn('TC')]) {
+    assert.equal(check({ challenge_id, trail: 'lp' }).entry.trail, 'LP', challenge_id);
+    assert.equal(check({ challenge_id, trail: ' Ht ' }).entry.trail, 'HT', challenge_id);
+    for (const trail of ['AT', 'LP', 'HT', 'ANY', 'ALL', 'TC']) {
+      assert.equal(check({ challenge_id, trail }).entry.trail, trail, `${challenge_id} ${trail}`);
+    }
+    for (const trail of ['', null, undefined]) {
+      assert.equal(check({ challenge_id, trail }).entry.trail, '', `${challenge_id} ${trail}`);
+    }
+    for (const trail of ['Long Path', 'SRT', '  ', 7, ['AT']]) {
+      assert.equal(error({ challenge_id, trail }), 'bad_trail', `${challenge_id} ${String(trail)}`);
+    }
+  }
+});
+
+test('a challenge on the AT, Long Path or Highlands Trail has its own trail written, whatever the entry sent', () => {
+  // An AT-only hike sent as HT must not count toward "a hike on each of the three trails" (Triple Crowner), and
+  // nothing the phone sends gets the entry refused: a refusal would drop a real entry from the phone's queue.
+  const sends = ['AT', 'LP', 'HT', 'ht', ' Lp ', 'ANY', 'ALL', 'TC', '', '  ', null, undefined, 'Long Path', 7, ['AT']];
+  const checked = [];
+  for (const own of THREE_TRAILS) {
+    for (const kind of ['hike', 'work']) {
+      if (!CONTENT.challenges.some((c) => c.trail === own && c.kind === kind)) continue;
+      const challenge_id = challengeOn(own, kind);
+      checked.push(challenge_id);
+      for (const trail of sends) {
+        const answer = check({ challenge_id, trail });
+        assert.equal(answer.ok, true, `${challenge_id} sent ${JSON.stringify(trail)}: ${answer.error}`);
+        assert.equal(answer.entry.trail, own, `${challenge_id} sent ${JSON.stringify(trail)}`);
+      }
+    }
+  }
+  assert.ok(checked.length >= 3, `a hike on each of the three trails was checked: ${checked}`);
+});
+
+test('an ANY challenge keeps AT, LP or HT in any case; empty, another code or anything else is kept with no trail', () => {
+  // Never refused: the phone's form lets a volunteer skip the trail, and a refusal would throw the entry away.
+  const challenge_id = challengeOn('ANY', 'hike');
+  assert.equal(check({ challenge_id, trail: 'AT' }).entry.trail, 'AT');
+  assert.equal(check({ challenge_id, trail: 'lp' }).entry.trail, 'LP');
+  assert.equal(check({ challenge_id, trail: ' Ht ' }).entry.trail, 'HT');
+  for (const trail of ['', '  ', null, undefined, 'ANY', 'ALL', 'TC', 'Long Path', 7, ['AT']]) {
+    const answer = check({ challenge_id, trail });
+    assert.equal(answer.ok, true, `sent ${JSON.stringify(trail)}`);
+    assert.equal(answer.entry.trail, '', `sent ${JSON.stringify(trail)}`);
+  }
+});
+
+test('every challenge in content/challenges.json gets the trail rule its own trail calls for', () => {
+  // Checks the generated CHALLENGE_TRAILS against the content by behaviour, all 101 challenges.
+  for (const { id: challenge_id, trail: own } of CONTENT.challenges) {
+    const wrong = own === 'HT' ? 'AT' : 'HT';
+    const sentWrong = check({ challenge_id, trail: wrong });
+    const sentNothing = check({ challenge_id, trail: null });
+    if (THREE_TRAILS.includes(own)) {
+      assert.equal(sentWrong.entry.trail, own, `${challenge_id} (${own}) sent ${wrong}`);
+      assert.equal(sentNothing.entry.trail, own, `${challenge_id} (${own}) sent nothing`);
+    } else if (own === 'ANY') {
+      assert.equal(sentWrong.entry.trail, wrong, `${challenge_id} (ANY) sent ${wrong}`);
+      assert.equal(sentNothing.entry.trail, '', `${challenge_id} (ANY) sent nothing`);
+    } else {
+      assert.equal(sentWrong.entry.trail, wrong, `${challenge_id} (${own}) sent ${wrong}`);
+      assert.equal(sentNothing.entry.trail, '', `${challenge_id} (${own}) sent nothing`);
+    }
+  }
+});
+
+test('validateEntry takes each challenge trail from options.trails when given, not from the generated list', () => {
+  // Invented ids that are not in content/challenges.json: the rule is read from the map passed in.
+  const options = { ids: ['H90', 'H91', 'W90'], trails: { H90: 'HT', H91: 'ANY', W90: 'TC' } };
+  assert.equal(check({ challenge_id: 'H90', trail: 'AT' }, options).entry.trail, 'HT');
+  assert.equal(check({ challenge_id: 'H91', trail: null }, options).entry.trail, '');
+  assert.equal(check({ challenge_id: 'H91', trail: 'at' }, options).entry.trail, 'AT');
+  assert.equal(check({ challenge_id: 'W90', trail: 'lp' }, options).entry.trail, 'LP');
 });
 
 test('a location needs both numbers, in range; numeric strings are read as numbers', () => {

@@ -1,13 +1,14 @@
-// ensureTabs against SPEC.md's tab list, the manifest's web-app settings, and gen-ids.mjs keeping CHALLENGE_IDS
-// and SEASON in Code.gs in step with content/challenges.json.
+// ensureTabs against SPEC.md's tab list, the manifest's web-app settings, and gen-ids.mjs keeping CHALLENGE_IDS,
+// CHALLENGE_TRAILS and SEASON in Code.gs in step with content/challenges.json.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { BEGIN, compare, END, renderBlock, replaceBlock } from '../../apps-script/gen-ids.mjs';
+import { BEGIN, CODE_PATH, compare, END, renderBlock, replaceBlock, TRAIL_CODES } from '../../apps-script/gen-ids.mjs';
 import { loadCodeGs, plain } from './harness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -77,12 +78,51 @@ test("CHALLENGE_IDS holds every content id once, and SEASON is the content's sea
   assert.deepEqual(plain(gs.run('SEASON')), CONTENT.season);
 });
 
+test('CHALLENGE_TRAILS gives every content challenge its content trail, and nothing else', () => {
+  const gs = loadCodeGs();
+  assert.deepEqual(
+    plain(gs.run('CHALLENGE_TRAILS')),
+    Object.fromEntries(CONTENT.challenges.map((c) => [c.id, c.trail])),
+  );
+});
+
+test("gen-ids.mjs checks trails against the same six codes as Code.gs's TRAIL_CODES", () => {
+  assert.deepEqual(plain(loadCodeGs().run('TRAIL_CODES')), TRAIL_CODES);
+});
+
+test("--check fails when a challenge's trail changes in challenges.json and Code.gs is not regenerated", () => {
+  // compare() is what `node apps-script/gen-ids.mjs --check` runs; here it reads a changed copy of the content.
+  const atHike = CONTENT.challenges.find((c) => c.trail === 'AT' && c.kind === 'hike');
+  const changed = {
+    ...CONTENT,
+    challenges: CONTENT.challenges.map((c) => (c === atHike ? { ...c, trail: 'HT' } : c)),
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'trail-magic-gen-ids-'));
+  try {
+    const contentPath = join(dir, 'challenges.json');
+    writeFileSync(contentPath, JSON.stringify(changed));
+    const { current, wanted } = compare(CODE_PATH, contentPath);
+    assert.notEqual(current, wanted, `changing ${atHike.id} from AT to HT went unnoticed`);
+    assert.ok(wanted.includes(`${atHike.id}: 'HT'`), `the regenerated block gives ${atHike.id} HT`);
+    assert.ok(current.includes(`${atHike.id}: 'AT'`), `Code.gs on disk still gives ${atHike.id} AT`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('renderBlock refuses content that breaks what Code.gs assumes', () => {
-  const ok = { season: { opens: '2027-03-01', closes: '2027-10-01' }, challenges: [{ id: 'H01', kind: 'hike' }] };
+  const ok = {
+    season: { opens: '2027-03-01', closes: '2027-10-01' },
+    challenges: [{ id: 'H01', kind: 'hike', trail: 'AT' }],
+  };
   assert.match(renderBlock(ok), /const CHALLENGE_IDS = \[\n {2}'H01',\n\];/);
+  assert.match(renderBlock(ok), /const CHALLENGE_TRAILS = \{\n {2}H01: 'AT',\n\};/);
   const broken = [
-    [{ ...ok, challenges: [{ id: 'H01', kind: 'work' }] }, /its letter says hike/],
-    [{ ...ok, challenges: [{ id: 'W1', kind: 'work' }] }, /not H01 or W01 shaped/],
+    [{ ...ok, challenges: [{ id: 'H01', kind: 'work', trail: 'AT' }] }, /its letter says hike/],
+    [{ ...ok, challenges: [{ id: 'W1', kind: 'work', trail: 'TC' }] }, /not H01 or W01 shaped/],
+    [{ ...ok, challenges: [{ id: 'H01', kind: 'hike' }] }, /H01 has trail undefined/],
+    [{ ...ok, challenges: [{ id: 'H01', kind: 'hike', trail: 'at' }] }, /H01 has trail "at"/],
+    [{ ...ok, challenges: [{ id: 'H01', kind: 'hike', trail: 'SRT' }] }, /not one of AT LP HT ANY ALL TC/],
     [{ ...ok, challenges: [ok.challenges[0], ok.challenges[0]] }, /appears twice/],
     [{ ...ok, challenges: [] }, /no challenges/],
     [{ ...ok, season: { opens: '2027-10-01', closes: '2027-03-01' } }, /opens 2027-10-01 after/],

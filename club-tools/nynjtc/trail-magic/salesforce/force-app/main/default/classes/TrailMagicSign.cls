@@ -22,7 +22,9 @@
  * The app's address and the secret come from the Trail_Magic_Setting__mdt record named Default. Git only ever
  * holds the placeholder REPLACE_ME, and this class refuses to sign with it: a secret printed in a public
  * repository would let anybody sign any ContactId. A fresh deploy, or a redeploy that put the placeholder
- * back, therefore shows "not ready" on the card instead of handing out forgeable links.
+ * back, therefore shows "not ready" on the card instead of handing out forgeable links. It also refuses a
+ * secret shorter than SECRET_MIN_CHARS: anyone holding one volunteer's link can test guesses at the secret
+ * offline, and a short one takes fewer guesses to find (SECRET_MIN_CHARS says why the line is at 32).
  *
  * NOT COMPILED, NOT RUN. This class and its test were written on 2026-12-11 in a sandbox with no Salesforce
  * org and no Apex compiler. The first deploy (README.md, step 1) is the first time either meets one.
@@ -31,6 +33,20 @@ public with sharing class TrailMagicSign {
     /** What git holds in place of both values. Compared case-insensitively (Apex's == on Strings). */
     @TestVisible
     private static final String PLACEHOLDER = 'REPLACE_ME';
+
+    /**
+     * The shortest Secret this class signs with, in characters after trimming. Every volunteer's link carries
+     * their ContactId and its signature, so anybody holding one link has a message and its HMAC, and can try
+     * candidate secrets offline until one gives the same signature; that secret then signs any ContactId. The
+     * number is reasoned, not measured: 32 characters of random hex is 32 x 4 = 128 bits to search. The
+     * organiser makes the secret (apps-script/README.md, "Set it up") with `openssl rand -hex 32`, which prints
+     * 64 hex characters (256 bits), twice this. Counting characters cannot
+     * tell random hex from a 32-letter phrase, which is far easier to guess, so this refuses a short secret, not
+     * every weak one. apps-script/Code.gs refuses the same (its SECRET_MIN_CHARS), and
+     * tests/apps-script/identity.test.mjs keeps the two numbers equal.
+     */
+    @TestVisible
+    private static final Integer SECRET_MIN_CHARS = 32;
 
     /** The one Trail_Magic_Setting__mdt record this class reads. */
     @TestVisible
@@ -52,8 +68,8 @@ public with sharing class TrailMagicSign {
      * previewing the page in Experience Builder, are internal users and have none.
      *
      * Throws AuraHandledException, with a message meant for the admin, while the setting still holds the
-     * placeholder or an unusable App URL. The card shows the volunteer a plain "not ready yet" and writes
-     * this message to the browser console.
+     * placeholder, a Secret shorter than SECRET_MIN_CHARS, or an unusable App URL. The card shows the volunteer
+     * a plain "not ready yet" and writes this message to the browser console.
      *
      * NOT cacheable, on purpose (SPEC.md, "Salesforce", says why too). The answer is one
      * person's signed link, which is the one thing the signature exists to keep from being somebody else's.
@@ -100,6 +116,10 @@ public with sharing class TrailMagicSign {
         List<String> problems = new List<String>();
         if (String.isBlank(key) || key == PLACEHOLDER) {
             problems.add('the Secret is empty or still ' + PLACEHOLDER);
+        } else if (key.length() < SECRET_MIN_CHARS) {
+            // The message names the minimum and never the secret's own length: it reaches every volunteer's
+            // browser, and a short secret's length is a head start on guessing it.
+            problems.add('the Secret is shorter than ' + String.valueOf(SECRET_MIN_CHARS) + ' characters');
         }
         // https only: the link carries the signature, and a plain http address would send it unencrypted.
         // No ? or #: this class appends the query itself and the card appends #install after it.

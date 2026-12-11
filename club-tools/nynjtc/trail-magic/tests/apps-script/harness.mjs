@@ -17,7 +17,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const CODE_GS = join(HERE, '..', '..', 'apps-script', 'Code.gs');
 const CODE_TEXT = readFileSync(CODE_GS, 'utf8');
 
-export const SECRET = 'test-secret-not-a-real-one';
+// Lengthened 2026-12-11 from 'test-secret-not-a-real-one' (26 characters) when Code.gs began refusing a SECRET
+// shorter than SECRET_MIN_CHARS (32). No test hard-codes a signature made with it: sign() below computes each one
+// with Node's crypto, so nothing needed recomputing.
+export const SECRET = 'test-secret-not-a-real-one-long-enough-for-the-minimum';
 export const FOLDER_ID = 'folder-photos-1';
 export const VID = '0035e00000AbCdEAAZ'; // invented, in the shape of an 18-character Salesforce Contact id
 export const OTHER_VID = '0035e00000ZzYyXAAZ';
@@ -358,6 +361,18 @@ export function loadCodeGs(options = {}) {
       return book.getSheetByName(name);
     },
   };
+}
+
+export const CONTENT = JSON.parse(readFileSync(join(HERE, '..', '..', 'content', 'challenges.json'), 'utf8'));
+
+/**
+ * The id of the first challenge in content/challenges.json whose `trail` is `trail` (and whose kind is `kind`, when
+ * given). Read from the content, so a test about "an AT hike" does not break when the list is re-authored.
+ */
+export function challengeOn(trail, kind) {
+  const found = CONTENT.challenges.find((c) => c.trail === trail && (!kind || c.kind === kind));
+  if (!found) throw new Error(`content/challenges.json has no ${kind ?? 'challenge'} with trail ${trail}`);
+  return found.id;
 }
 
 /** A valid entry for POST a=log; override any field. */

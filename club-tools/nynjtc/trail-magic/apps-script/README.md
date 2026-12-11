@@ -12,7 +12,9 @@ Conference's help.
 
 You need a Google account (the organiser's), and the same secret the Salesforce component will use
 ([`../salesforce/README.md`](../salesforce/README.md)). Make one with `openssl rand -hex 32` and keep it out of email
-and out of this repository.
+and out of this repository. That command prints 64 characters; both the script and Salesforce refuse a secret shorter
+than 32, because anyone holding one volunteer's link can test guesses at the secret offline, and a short one takes
+fewer guesses to find.
 
 1. **Create the Sheet.** In Google Drive: New → Google Sheets. Name it, for example, "Trail Magic Challenge 2027".
 2. **Paste the code.** In the Sheet: Extensions → Apps Script. Replace everything in the editor's `Code.gs` with
@@ -42,8 +44,8 @@ script, and can read `SECRET` in Script Properties.
 
 ## Changing the code
 
-- **After changing the challenge list or the season** in `content/challenges.json`, regenerate the list of
-  challenge ids the script accepts, from this folder's parent:
+- **After changing the challenge list, a challenge's trail, or the season** in `content/challenges.json`,
+  regenerate the list of challenge ids the script accepts and each one's trail, from this folder's parent:
 
   ```
   node apps-script/gen-ids.mjs           # rewrites the block between BEGIN GENERATED and END GENERATED
@@ -85,12 +87,12 @@ the phone and send it again later"; `retry: false` means sending it again will g
 | `bad_json` | the body is not a JSON object | no |
 | `unknown_action` | `a` is not `me`, `events`, `log` or `photo` | no |
 | `bad_signature` | `sig` is not the HMAC of `vid` | no |
-| `not_configured` | `SECRET` or `PHOTO_FOLDER_ID` is missing from Script Properties, or `SECRET` still says `REPLACE_ME` | yes |
+| `not_configured` | `SECRET` or `PHOTO_FOLDER_ID` is missing from Script Properties, or `SECRET` still says `REPLACE_ME` or is shorter than 32 characters (spaces around it not counted) | yes |
 | `bad_entry`, `bad_entry_id` | no entry object, or an `entry_id` that is not 8–64 letters, digits or hyphens | no |
 | `unknown_challenge` | `challenge_id` is not one of the 101 | no |
 | `bad_date` | `done_on` is not a real `YYYY-MM-DD` day | no |
 | `outside_season` | `done_on` is outside `SEASON` (March 1 to October 1, 2027; both days count) | no |
-| `bad_trail` | `trail` is not empty and not one of `AT LP HT ANY ALL TC` (any case) | no |
+| `bad_trail` | for an `ALL` or `TC` challenge, `trail` is not empty and not one of `AT LP HT ANY ALL TC` (any case). Never for a challenge on one trail or an `ANY` challenge: see below | no |
 | `bad_location` | only one of `lat`/`lon`, or one out of range | no |
 | `bad_hours`, `bad_photo_count` | `hours` below 0 or not a number; `photo_count` not a whole number 0–3 | no |
 | `bad_photo_number`, `bad_mime` | a photo numbered other than 1, 2 or 3, or not sent as `image/jpeg` | no |
@@ -98,6 +100,20 @@ the phone and send it again later"; `retry: false` means sending it again will g
 | `unknown_entry` | a photo whose entry is not in the Sheet yet: send the entry first | yes |
 | `busy` | another request held the lock for 30 s | yes |
 | `server_error` | anything else went wrong; the detail is in the script's Executions log | yes |
+
+**Which trail an entry is written with** depends on the challenge's own `trail` in `content/challenges.json`,
+which `gen-ids.mjs` copies into `Code.gs` as `CHALLENGE_TRAILS`:
+
+- **`AT`, `LP` or `HT`**: the challenge's place is on that trail, so Entries gets that trail whatever the entry sent,
+  and nothing else is recorded. Writing what was sent would let an AT-only hike logged as HT count toward a hike on
+  each of the three trails (Triple Crowner). It is never refused: a refusal would drop the volunteer's real entry
+  from their phone's queue over a slip in the app.
+- **`ANY`** (any one of the three; the volunteer says which): `AT`, `LP` or `HT`, in any case, is written as sent.
+  Anything else, empty included, is written as empty: the entry is kept and the challenge counts as done, but the hike
+  counts toward no trail. It is never refused: today's form will not send one without a pick, but a queued entry
+  can be sent days later by an older copy of the app, and `bad_trail` is never retried, so a refusal would drop a
+  real entry for good.
+- **`ALL` and `TC`**: empty or any of the six codes, written as sent.
 
 **`a=me`** answers `{ok, demo, entries, tally}`. `tally` is the whole season's, never one person's:
 `{done, hikes, work, photos}`, where `done` counts each volunteer's challenge once however often it was logged, and

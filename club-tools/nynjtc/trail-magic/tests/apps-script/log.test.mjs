@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { entry, loadCodeGs, OTHER_VID, plain, sign, VID } from './harness.mjs';
+import { challengeOn, entry, loadCodeGs, OTHER_VID, plain, sign, VID } from './harness.mjs';
 
 /** POST a=log as `vid`, signed; with vid null the body carries no vid or sig at all, as in demo mode. */
 function log(gs, fields = {}, vid = VID) {
@@ -177,6 +177,44 @@ test('an unknown challenge id or a date that is not a real day is refused before
     assert.deepEqual(log(gs, { done_on }), { ok: false, error: 'bad_date', retry: false }, String(done_on));
   }
   assert.deepEqual(gs.book.log, []);
+});
+
+test('an AT-only hike logged as the Highlands Trail lands as AT, and a=me reads it back as AT', () => {
+  // The case behind the rule: written as HT, it would count toward a hike on each of the three trails.
+  const gs = loadCodeGs();
+  const challenge_id = challengeOn('AT', 'hike');
+  assert.deepEqual(log(gs, { challenge_id, trail: 'HT' }), { ok: true, duplicate: false });
+  assert.equal(byHeader(gs.sheet('Entries'), gs.sheet('Entries').body()[0]).trail, 'AT');
+  const mine = gs.get({ a: 'me', vid: VID, sig: sign(VID) }).entries;
+  assert.deepEqual(
+    mine.map((e) => [e.challenge_id, e.trail]),
+    [[challenge_id, 'AT']],
+  );
+});
+
+test('a Long Path hike logged with no trail lands as LP: the challenge says which', () => {
+  const gs = loadCodeGs();
+  assert.deepEqual(log(gs, { challenge_id: challengeOn('LP', 'hike'), trail: null }), { ok: true, duplicate: false });
+  assert.equal(byHeader(gs.sheet('Entries'), gs.sheet('Entries').body()[0]).trail, 'LP');
+});
+
+test('an any-of-the-three hike logged with no trail, or "TC", is kept with an empty trail, not refused', () => {
+  const gs = loadCodeGs();
+  const challenge_id = challengeOn('ANY', 'hike');
+  const ids = [
+    'aaaaaaaa-0000-4000-8000-0000000000a1',
+    'aaaaaaaa-0000-4000-8000-0000000000a2',
+    'aaaaaaaa-0000-4000-8000-0000000000a3',
+  ];
+  [null, '', 'TC'].forEach((trail, i) => {
+    assert.deepEqual(log(gs, { entry_id: ids[i], challenge_id, trail }), { ok: true, duplicate: false }, `${trail}`);
+  });
+  assert.deepEqual(log(gs, { challenge_id, trail: 'lp' }), { ok: true, duplicate: false });
+  const rows = gs
+    .sheet('Entries')
+    .body()
+    .map((row) => byHeader(gs.sheet('Entries'), row).trail);
+  assert.deepEqual(rows, ['', '', '', 'LP']);
 });
 
 test('a body that is not JSON, or names no known action, is refused as such', () => {

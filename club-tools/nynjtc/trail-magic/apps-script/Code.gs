@@ -27,6 +27,21 @@ const CHALLENGE_IDS = [
   'W29', 'W30', 'W31', 'W32', 'W33', 'W34', 'W35', 'W36', 'W37', 'W38', 'W39', 'W40', 'W41', 'W42',
   'W43', 'W44', 'W45',
 ];
+// Each challenge's trail: AT 20, LP 13, HT 9, ANY 17, ALL 1, TC 41.
+const CHALLENGE_TRAILS = {
+  H01: 'AT', H02: 'AT', H03: 'AT', H04: 'AT', H05: 'AT', H06: 'AT', H07: 'AT', H08: 'AT', H09: 'AT',
+  H10: 'LP', H11: 'LP', H12: 'LP', H13: 'LP', H14: 'LP', H15: 'LP', H16: 'HT', H17: 'HT', H18: 'HT',
+  H19: 'HT', H20: 'ALL', H21: 'ANY', H22: 'ANY', H23: 'LP', H24: 'AT', H25: 'AT', H26: 'ANY', H27: 'ANY',
+  H28: 'AT', H29: 'ANY', H30: 'ANY', H31: 'ANY', H32: 'ANY', H33: 'ANY', H34: 'AT', H35: 'ANY', H36: 'AT',
+  H37: 'AT', H38: 'ANY', H39: 'ANY', H40: 'ANY', H41: 'ANY', H42: 'AT', H43: 'ANY', H44: 'AT', H45: 'AT',
+  H46: 'HT', H47: 'HT', H48: 'HT', H49: 'HT', H50: 'HT', H51: 'LP', H52: 'LP', H53: 'LP', H54: 'LP',
+  H55: 'LP', H56: 'LP', W01: 'TC', W02: 'TC', W03: 'TC', W04: 'TC', W05: 'TC', W06: 'TC', W07: 'TC',
+  W08: 'TC', W09: 'TC', W10: 'TC', W11: 'TC', W12: 'AT', W13: 'TC', W14: 'ANY', W15: 'TC', W16: 'TC',
+  W17: 'TC', W18: 'AT', W19: 'TC', W20: 'TC', W21: 'TC', W22: 'TC', W23: 'TC', W24: 'ANY', W25: 'TC',
+  W26: 'TC', W27: 'TC', W28: 'TC', W29: 'TC', W30: 'TC', W31: 'TC', W32: 'TC', W33: 'TC', W34: 'TC',
+  W35: 'TC', W36: 'TC', W37: 'TC', W38: 'TC', W39: 'TC', W40: 'TC', W41: 'TC', W42: 'TC', W43: 'TC',
+  W44: 'TC', W45: 'TC',
+};
 const SEASON = { opens: '2027-03-01', closes: '2027-10-01' };
 // END GENERATED
 
@@ -76,6 +91,12 @@ const LOCK_WAIT_MS = 30 * 1000;
 const TRAIL_CODES = ['AT', 'LP', 'HT', 'ANY', 'ALL', 'TC'];
 
 /**
+ * The three trails a hike can be on: the Appalachian Trail, the Long Path and the Highlands Trail. A challenge on
+ * one of them has its trail written for it; an `ANY` challenge's entry keeps the one it names (validateEntry).
+ */
+const THREE_TRAILS = ['AT', 'LP', 'HT'];
+
+/**
  * An entry id is made on the phone (crypto.randomUUID gives 36 characters of hex and hyphens). The pattern allows
  * letters, digits and hyphens and nothing else, because the id becomes part of a Drive file name (photoFileName):
  * that alphabet is reasoned from the UUID format. The 8 and 64 bounds are picked loosely around the UUID's 36;
@@ -89,6 +110,18 @@ const ENTRY_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
  * placeholder in the public repository, so a SECRET still set to it would let anybody sign any volunteer's id.
  */
 const SECRET_PLACEHOLDER = 'REPLACE_ME';
+
+/**
+ * The shortest SECRET this script checks signatures with, in characters after trimming. A shorter one counts as
+ * not set, like the placeholder. Every volunteer's link carries their vid and its signature, so anybody holding one
+ * link has a message and its HMAC, and can try candidate secrets offline until one gives the same signature; that
+ * secret then signs any vid. The number is reasoned, not measured: 32 characters of random hex is 32 × 4 = 128
+ * bits to search. README.md tells the organiser to make the secret with `openssl rand -hex 32`, which prints 64 hex
+ * characters (256 bits), twice this. Counting characters cannot tell random hex from a 32-letter phrase, which is
+ * far easier to guess, so this refuses a short secret, not every weak one. TrailMagicSign.cls refuses the same
+ * (its SECRET_MIN_CHARS), and tests/apps-script/identity.test.mjs keeps the two numbers equal.
+ */
+const SECRET_MIN_CHARS = 32;
 
 /**
  * The most rows the Demo tab takes. Demo entries are the one thing this web app writes without a signature (it is
@@ -444,12 +477,15 @@ function kindOf(challengeId) {
  * Checks one `entry` from POST a=log and returns {ok:true, entry} with its fields cleaned, or {ok:false, error}.
  * Refuses an unknown challenge id, a date that is not a real YYYY-MM-DD day, and, for a signed volunteer, a date
  * outside the season (SEASON, both ends included: "March 1 to October 1" read as including October 1). Demo
- * entries skip the season check so the app can be tried before March. options: {demo, ids, season}.
+ * entries skip the season check so the app can be tried before March. The trail kept is decided by the
+ * challenge's own trail (CHALLENGE_TRAILS); the comment above that check says how. options: {demo, ids, season,
+ * trails}.
  */
 function validateEntry(entry, options) {
   const opts = options || {};
   const ids = opts.ids || CHALLENGE_IDS;
   const season = opts.season || SEASON;
+  const trails = opts.trails || CHALLENGE_TRAILS;
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return fail_('bad_entry');
   if (typeof entry.entry_id !== 'string' || !ENTRY_ID_PATTERN.test(entry.entry_id)) return fail_('bad_entry_id');
   if (typeof entry.challenge_id !== 'string' || ids.indexOf(entry.challenge_id) < 0) {
@@ -458,10 +494,28 @@ function validateEntry(entry, options) {
   if (!isCalendarDate(entry.done_on)) return fail_('bad_date');
   if (!opts.demo && (entry.done_on < season.opens || entry.done_on > season.closes)) return fail_('outside_season');
 
+  // Which trail is written depends on the challenge's own trail, from content/challenges.json:
+  //  - AT, LP or HT: the challenge's place is on that trail, so that trail is written whatever the entry sent.
+  //    Writing what was sent would let an AT-only hike logged as HT count toward "a hike on each of the three
+  //    trails" (Triple Crowner). It is never refused: a refusal would drop the volunteer's real entry from their
+  //    phone's queue over a slip in the app.
+  //  - ANY (any one of the three, the volunteer says which): AT, LP or HT, in any case, is written as sent.
+  //    Empty or anything else is written as empty: the entry is kept and counts as done, but not toward a hike on
+  //    each trail, because there is no trail to count it for and guessing one would be making it up. Never
+  //    refused: today's form will not send an ANY entry without a pick (web/js/queue.js entryTrailRule), but an
+  //    entry can sit in a phone's queue for days and be sent by an older copy of the app, and `bad_trail` is
+  //    retry:false, so a refusal would throw a real entry away for good (reasoned, not observed).
+  //  - ALL, TC, or a challenge missing from `trails`: empty or one of TRAIL_CODES in any case, as sent.
+  const challengeTrail = trails[entry.challenge_id];
+  const sent = typeof entry.trail === 'string' ? entry.trail.trim().toUpperCase() : '';
   let trail = '';
-  if (entry.trail !== undefined && entry.trail !== null && entry.trail !== '') {
-    trail = typeof entry.trail === 'string' ? entry.trail.trim().toUpperCase() : '';
-    if (TRAIL_CODES.indexOf(trail) < 0) return fail_('bad_trail');
+  if (THREE_TRAILS.indexOf(challengeTrail) >= 0) {
+    trail = challengeTrail;
+  } else if (challengeTrail === 'ANY') {
+    trail = THREE_TRAILS.indexOf(sent) >= 0 ? sent : '';
+  } else if (present_(entry.trail)) {
+    if (TRAIL_CODES.indexOf(sent) < 0) return fail_('bad_trail');
+    trail = sent;
   }
 
   const hasLat = present_(entry.lat);
@@ -644,13 +698,16 @@ function scriptProperty_(name) {
 
 /**
  * {demo:true, vid:""} with no vid; {demo:false, vid} when sig is the HMAC of vid with SECRET; otherwise {error}.
- * Hex is compared in lower case, the case Apex's EncodingUtil.convertToHex writes. A SECRET that is empty or still
- * SECRET_PLACEHOLDER counts as not set: signed requests wait on the phone (retry) until the organiser sets it.
+ * Hex is compared in lower case, the case Apex's EncodingUtil.convertToHex writes. A SECRET that is empty, still
+ * SECRET_PLACEHOLDER, or shorter than SECRET_MIN_CHARS counts as not set: signed requests wait on the phone (retry)
+ * until the organiser sets a usable one.
  */
 function identity_(vid, sig) {
   if (vid === undefined || vid === null || vid === '') return { demo: true, vid: '' };
   const secret = scriptProperty_('SECRET');
-  if (!secret || secret.toUpperCase() === SECRET_PLACEHOLDER) return { error: fail_('not_configured', true) };
+  if (!secret || secret.toUpperCase() === SECRET_PLACEHOLDER || secret.length < SECRET_MIN_CHARS) {
+    return { error: fail_('not_configured', true) };
+  }
   if (typeof vid !== 'string' || typeof sig !== 'string') return { error: fail_('bad_signature') };
   if (!safeEqual(hmacHex(vid, secret), sig.toLowerCase())) return { error: fail_('bad_signature') };
   return { demo: false, vid: vid };

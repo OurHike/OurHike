@@ -1,0 +1,3 @@
+# A copy of ../content/ made at deploy time (README.md, "Deploying"). The committed files live in ../content/;
+# a second committed copy would drift from the first.
+/content/

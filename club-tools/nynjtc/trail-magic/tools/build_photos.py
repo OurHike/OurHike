@@ -10,17 +10,19 @@ For every challenge in ``content/challenges.json`` with a ``photo``, by its ``so
 - ``nynjtc.org``: GET its ``url``;
 - ``wikimedia``: ask the Commons API (``prop=imageinfo``) for the file behind its ``page``, then GET that file.
 
-Each is centre-cropped to 4:3 and written twice as JPEG: ``<id>.jpg`` at 800x600 and ``<id>-sm.jpg`` at 400x300
+Each is centre-cropped to 4:3 (or, where the entry has a ``crop``, cut to that part of the image first and then
+centre-cropped) and written twice as JPEG: ``<id>.jpg`` at 800x600 and ``<id>-sm.jpg`` at 400x300
 (SPEC.md, "Tools"). A photo whose two files already exist, and which the last run's ``credits.json`` says came from
-the same ``source_url`` challenges.json names now, is not fetched again unless ``--force`` is given.
+the same ``source_url`` and ``crop`` challenges.json names now, is not fetched again unless ``--force`` is given.
 
 A photo whose source has changed in challenges.json since its files were made has those files deleted before it is
 fetched again, so a fetch that fails leaves no photo rather than the old one under the new photo's credit. A missing
 or unreadable ``credits.json`` counts as every source having changed: the cost is a full re-fetch, never a mis-credit.
 
-``credits.json`` is ``{id: {credit, licence, source_url}}`` for every photo whose two files exist when the run ends
-and are known to come from that source, so it doubles as the list of photos the app actually has. ``source_url`` is
-where a person can see the original: the Commons page, the nynjtc.org file, or the R2 file.
+``credits.json`` is ``{id: {credit, licence, source_url}}`` (plus ``crop`` where the entry has one) for every photo
+whose two files exist when the run ends and are known to come from that source, so it doubles as the list of photos
+the app actually has. ``source_url`` is where a person can see the original: the Commons page, the nynjtc.org file,
+or the R2 file.
 
 Every request carries the User-Agent ``ourhike-club-tools/0.1`` and waits at least ``--interval`` seconds (default 1)
 after the last request to the same site (``upload.`` and ``commons.wikimedia.org`` count as one), which keeps Wikimedia
@@ -113,6 +115,31 @@ def check_photo(challenge_id: str, photo: dict) -> None:
     for name in (needed, "credit", "licence"):
         if not str(photo.get(name) or "").strip():
             raise PhotoError(f"{challenge_id}: a {source} photo needs {name!r}")
+    if "crop" in photo and not is_crop(photo["crop"]):
+        raise PhotoError(
+            f"{challenge_id}: 'crop' must be [left, top, right, bottom] as fractions of the image, "
+            f"0 <= left < right <= 1 and 0 <= top < bottom <= 1; got {photo['crop']!r}"
+        )
+
+
+def is_crop(crop: object) -> bool:
+    """True for ``[left, top, right, bottom]``: four fractions of the image's width and height, a box inside it.
+
+    A crop picks the part of a photo its subject is in, where the centre would cut it off (a hand holding a map at
+    one side of the frame). The 4:3 box is then taken from the centre of that part, so a crop need not be 4:3."""
+    if not isinstance(crop, list) or len(crop) != 4:
+        return False
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in crop):
+        return False
+    left, top, right, bottom = crop
+    return 0 <= left < right <= 1 and 0 <= top < bottom <= 1
+
+
+def region_box(width: int, height: int, crop: list[float]) -> tuple[int, int, int, int]:
+    """``crop``'s fractions as a pixel box in a width x height image, at least one pixel each way."""
+    left, top = round(crop[0] * width), round(crop[1] * height)
+    right, bottom = max(left + 1, round(crop[2] * width)), max(top + 1, round(crop[3] * height))
+    return left, top, min(right, width), min(bottom, height)
 
 
 def r2_url(key: str, r2_base: str = R2_BASE) -> str:
@@ -171,8 +198,24 @@ def source_page(photo: dict, r2_base: str = R2_BASE) -> str:
     return photo["page"]
 
 
-def credit_for(photo: dict, r2_base: str = R2_BASE) -> dict[str, str]:
-    return {"credit": photo["credit"], "licence": photo["licence"], "source_url": source_page(photo, r2_base)}
+def credit_for(photo: dict, r2_base: str = R2_BASE) -> dict:
+    credit = {"credit": photo["credit"], "licence": photo["licence"], "source_url": source_page(photo, r2_base)}
+    if "crop" in photo:
+        credit["crop"] = photo["crop"]
+    return credit
+
+
+def _made_from(source_url: str, crop: object) -> str:
+    """One string for "these files were made from this source with this crop", so a changed crop counts as a
+    changed source and the photo is made again."""
+    if not is_crop(crop):
+        return source_url
+    return f"{source_url}#crop={','.join(f'{v:g}' for v in crop)}"
+
+
+def made_from(photo: dict, r2_base: str = R2_BASE) -> str:
+    """What a photo's files are made from now, by challenges.json: its source and its crop."""
+    return _made_from(source_page(photo, r2_base), photo.get("crop"))
 
 
 def crop_box(width: int, height: int, aspect: tuple[int, int] = ASPECT) -> tuple[int, int, int, int]:
@@ -232,8 +275,9 @@ def _jpeg(image: Image.Image, icc_profile: bytes | None) -> bytes:
     return out.getvalue()
 
 
-def render_photo(data: bytes) -> Rendered:
-    """The 800x600 and 400x300 JPEGs for one downloaded image, turned upright first if its EXIF says so."""
+def render_photo(data: bytes, crop: list[float] | None = None) -> Rendered:
+    """The 800x600 and 400x300 JPEGs for one downloaded image, turned upright first if its EXIF says so, and cut to
+    ``crop`` (fractions of the upright image; see is_crop) before the 4:3 centre crop."""
     try:
         with Image.open(io.BytesIO(data), formats=IMAGE_FORMATS) as opened:
             opened.load()
@@ -242,6 +286,9 @@ def render_photo(data: bytes) -> Rendered:
     except (OSError, ValueError, Image.DecompressionBombError) as err:
         raise PhotoError(f"not an image Pillow can read as {', '.join(IMAGE_FORMATS)}: {err}") from err
     image = _flatten(upright)
+    source_size = image.size
+    if crop is not None:
+        image = image.crop(region_box(*image.size, crop))
     box = crop_box(*image.size)
     cropped = image.crop(box)
     large = cropped.resize(LARGE, Image.Resampling.LANCZOS)
@@ -249,7 +296,7 @@ def render_photo(data: bytes) -> Rendered:
     return Rendered(
         large=_jpeg(large, icc_profile),
         small=_jpeg(small, icc_profile),
-        source_size=image.size,
+        source_size=source_size,
         crop_size=cropped.size,
     )
 
@@ -361,7 +408,8 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def previous_sources(credits_path: Path) -> dict[str, str]:
-    """``{id: source_url}`` from the credits.json an earlier run wrote: where each photo on disk was fetched from.
+    """``{id: made_from}`` from the credits.json an earlier run wrote: where each photo on disk was fetched from, and
+    with which crop (see made_from).
     Empty when there is no such file or it cannot be read, which makes every photo on disk count as unknown."""
     try:
         previous = json.loads(credits_path.read_text(encoding="utf-8"))
@@ -370,7 +418,7 @@ def previous_sources(credits_path: Path) -> dict[str, str]:
     if not isinstance(previous, dict):
         return {}
     return {
-        cid: entry["source_url"]
+        cid: _made_from(entry["source_url"], entry.get("crop"))
         for cid, entry in previous.items()
         if isinstance(entry, dict) and isinstance(entry.get("source_url"), str)
     }
@@ -410,7 +458,7 @@ def build_photos(
             result.failed[challenge_id] = str(err)
             log(f"{challenge_id}: FAILED, {err}")
             continue
-        same_source = built_from.get(challenge_id) == source_page(photo, r2_base)
+        same_source = built_from.get(challenge_id) == made_from(photo, r2_base)
         if large.exists() and small.exists() and same_source and not force:
             result.kept.append(challenge_id)
             log(f"{challenge_id}: already on disk (--force fetches it again)")
@@ -420,7 +468,7 @@ def build_photos(
             small.unlink(missing_ok=True)
             log(f"{challenge_id}: the files on disk are not known to come from its current source; deleted them")
         try:
-            rendered = render_photo(get(image_url(photo, get, r2_base)))
+            rendered = render_photo(get(image_url(photo, get, r2_base)), photo.get("crop"))
         except FETCH_ERRORS as err:
             result.failed[challenge_id] = str(err)
             log(f"{challenge_id}: FAILED, {err}")
@@ -447,7 +495,7 @@ def build_photos(
         except PhotoError:
             continue
         # A photo outside --only keeps its credit only if the last run fetched it from the source named now.
-        if challenge_id in result.written or built_from.get(challenge_id) == source_page(photo, r2_base):
+        if challenge_id in result.written or built_from.get(challenge_id) == made_from(photo, r2_base):
             result.credits[challenge_id] = credit_for(photo, r2_base)
         else:
             log(f"{challenge_id}: on disk from another source, so left out of credits.json; fetch it again")

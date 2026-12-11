@@ -82,6 +82,35 @@ def test_render_photo_crops_from_the_centre():
         assert g > 120 and r < 40
 
 
+def test_render_photo_with_a_crop_takes_its_4_by_3_from_that_part_of_the_image():
+    # Left third blue, the rest green. Centred, the 4:3 crop of 1600x900 runs x 200..1400 and is mostly green; a crop
+    # of the left third keeps only blue.
+    image = Image.new("RGB", (1500, 900), (0, 160, 0))
+    image.paste((0, 0, 200), (0, 0, 500, 900))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    large = opened(bp.render_photo(out.getvalue(), [0, 0, 1 / 3, 1]).large).convert("RGB")
+    for x, y in ((2, 2), (400, 300), (797, 597)):
+        r, g, b = large.getpixel((x, y))
+        assert b > 150 and g < 40
+    assert bp.render_photo(out.getvalue(), [0, 0, 1 / 3, 1]).source_size == (1500, 900)
+
+
+@pytest.mark.parametrize(
+    "crop",
+    [[0, 0, 1], "0,0,1,1", [0.5, 0, 0.5, 1], [0, 0.6, 1, 0.2], [0, 0, 1.2, 1], [-0.1, 0, 1, 1], [0, 0, True, 1]],
+)
+def test_check_photo_refuses_a_crop_that_is_not_a_box_inside_the_image(crop):
+    photo = {"source": "nynjtc.org", "url": "https://x", "credit": "x", "licence": "y", "crop": crop}
+    with pytest.raises(bp.PhotoError, match="'crop' must be"):
+        bp.check_photo("H99", photo)
+
+
+def test_region_box_turns_fractions_into_pixels_and_never_an_empty_box():
+    assert bp.region_box(1240, 680, [0.05, 0, 0.8, 1]) == (62, 0, 992, 680)
+    assert bp.region_box(100, 100, [0.5, 0.5, 0.501, 0.501]) == (50, 50, 51, 51)
+
+
 def test_render_photo_turns_a_sideways_photo_upright_and_drops_its_exif():
     exif = Image.Exif()
     exif[0x0112] = 6  # Orientation: rotate 90 degrees clockwise to display
@@ -443,6 +472,21 @@ def test_a_photo_whose_source_changed_is_fetched_again_without_force_and_credite
     assert opened((tmp_path / "photos" / "H01.jpg").read_bytes()).convert("RGB").getpixel((400, 300))[1] < 30
 
 
+def test_a_photo_whose_crop_changed_is_made_again_without_force_and_its_crop_is_recorded(fixtures, tmp_path):
+    content = load_content(fixtures)
+    bp.build_photos(content, tmp_path, FakeGet())
+
+    cropped = copy.deepcopy(content)
+    cropped["challenges"][2]["photo"]["crop"] = [0, 0, 0.5, 1]
+    result = bp.build_photos(cropped, tmp_path, FakeGet())
+    assert result.written == ["W02"]
+    assert credited(tmp_path)["W02"]["crop"] == [0, 0, 0.5, 1]
+    assert "crop" not in credited(tmp_path)["H01"]
+
+    again = bp.build_photos(cropped, tmp_path, FakeGet())
+    assert again.written == [] and "W02" in again.kept
+
+
 def test_a_changed_source_that_cannot_be_fetched_leaves_no_old_photo_under_the_new_credit(fixtures, tmp_path):
     """Omit rather than mis-credit: the old W02 files are deleted before the new source is tried."""
     content = load_content(fixtures)
@@ -489,6 +533,8 @@ def test_previous_sources_reads_nothing_from_a_missing_or_broken_credits_json(tm
     assert bp.previous_sources(tmp_path / "credits.json") == {}
     (tmp_path / "credits.json").write_text('{"H01": {"source_url": "https://a"}, "H02": "x"}', encoding="utf-8")
     assert bp.previous_sources(tmp_path / "credits.json") == {"H01": "https://a"}
+    (tmp_path / "credits.json").write_text('{"H01": {"source_url": "https://a", "crop": [0, 0, 0.5, 1]}}', "utf-8")
+    assert bp.previous_sources(tmp_path / "credits.json") == {"H01": "https://a#crop=0,0,0.5,1"}
 
 
 # --- command line ----------------------------------------------------------------------------------------------

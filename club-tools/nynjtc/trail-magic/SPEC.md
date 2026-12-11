@@ -66,7 +66,7 @@ Nothing fetched or generated is committed: trail lines, photos and Sheet exports
 | `at_source`, `at_note` | string | where `at` came from (a URL, usually an OpenStreetMap node or way) and what exactly it marks; for whoever checks or moves the pin, not shown in the app |
 | `note` | string | optional safety or access note, shown on the challenge |
 | `episodes` | string[] | optional Green Tunnel episode titles (keys of `episodes.json`) |
-| `photo` | object | optional; `source` is `ourhike-r2` (`key` under `https://data.ourhike.org/environments/ua/`), `nynjtc.org` (`url`) or `wikimedia` (`page`); always `credit` and `licence`. No photo → the trail-work icon, or a plain "photo to come" face for a hike |
+| `photo` | object | optional; `source` is `ourhike-r2` (`key` under `https://data.ourhike.org/environments/ua/`), `nynjtc.org` (`url`) or `wikimedia` (`page`); always `credit` and `licence`; optional `crop`, `[left, top, right, bottom]` as fractions of the image, where its subject is off-centre or a face must be left out. No photo → the trail-work icon, or a plain "photo to come" face for a hike |
 | `icon`, `icon2` | string | trail-work without a photo: a Phosphor (MIT) fill icon name, and an optional small second one |
 | `stops` | object[] | H44 Deli Blaze only: verified food stops `{name, town, state, lat, lon, url}` shown as map points |
 

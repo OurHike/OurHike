@@ -27,13 +27,13 @@ describe('tiles.js tileFace(): every challenge has a face', () => {
   });
 
   it('points a photo at web/data/photos/<id>-sm.jpg for tiles and <id>.jpg for the large picture', () => {
-    const c = content.byId.get('H03');
-    assert.deepEqual(photoPaths(c), { small: 'data/photos/H03-sm.jpg', large: 'data/photos/H03.jpg' });
-    assert.equal(tileFace(c, { size: 'large' }).src, 'data/photos/H03.jpg');
+    const c = content.byId.get('H09');
+    assert.deepEqual(photoPaths(c), { small: 'data/photos/H09-sm.jpg', large: 'data/photos/H09.jpg' });
+    assert.equal(tileFace(c, { size: 'large' }).src, 'data/photos/H09.jpg');
   });
 
-  it('shows a hike with no photo as "photo to come" (H12 Slide Rule names none)', () => {
-    assert.deepEqual(tileFace(content.byId.get('H12')), { type: 'to-come' });
+  it('shows a hike with no photo as "photo to come" (H52 names none)', () => {
+    assert.deepEqual(tileFace(content.byId.get('H52')), { type: 'to-come' });
   });
 
   it('shows trail work with no photo as its icon and its small second icon (W24 Creek Freak: fish, trash)', () => {
@@ -72,7 +72,7 @@ describe('tiles.js Tint colours', () => {
 
 describe('tiles.js photoCredit()', () => {
   it('names the photographer and what it shows', () => {
-    assert.equal(photoCredit(content.byId.get('H03')), 'Photo: ATC · West Mountain Shelter');
+    assert.equal(photoCredit(content.byId.get('H09')), 'Photo: ATC · The Dover Oak');
   });
 
   it('does not repeat a licence the credit already states', () => {
@@ -80,6 +80,6 @@ describe('tiles.js photoCredit()', () => {
   });
 
   it('is empty for a challenge with no photo', () => {
-    assert.equal(photoCredit(content.byId.get('H12')), '');
+    assert.equal(photoCredit(content.byId.get('H52')), '');
   });
 });

@@ -54,17 +54,12 @@
    "quip": "School's out. Trails are in.",
    "trail": "AT",
    "at": {
-    "lat": 41.4445,
-    "lon": -73.834
+    "lat": 41.47244,
+    "lon": -73.82654
    },
-   "note": "Trail pass and snowshoe rental at the lodge. Open only when there is snow.",
-   "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/9ce86f805eb2277326fce7e6ab323ea36b9c71429e81fe3a964b63da8e38b914.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Canopus Lake Overlook"
-   }
+   "at_source": "https://www.openstreetmap.org/node/5750363539",
+   "at_note": "Canopus Lake Overlook on the AT, on the stretch the Appalachian Way snowshoe trail shares with the AT. On NY State Parks' Winter Park trail map (made 2019-12-20, and still the map the park's 2026 page links), the snowshoe trail runs beside the AT down to the hairpin labelled 'Lake Overlook', then leaves it for the lake shore and the lodge. The OSM viewpoint is 10 m from ATC's 'Canopus Lake Overlook' point and 3 m from the AT centerline. The ask is a stretch of trail, so the pin marks its best-known named point. The Winter Park lodge, where the snowshoe trail starts and trail passes and snowshoe rentals are sold, is 0.18 mi east-southeast at Canopus Beach and 0.18 mi off the AT. @unvalidated: whether the 2027 season marks the same route. The 2026 park page says only that the park has 3 snowshoe trails, the number the 2019 map shows.",
+   "note": "Trail pass and snowshoe rental at the lodge. Open only when there is snow."
   },
   {
    "id": "H02",
@@ -75,20 +70,15 @@
    "quip": "Exhale first.",
    "trail": "AT",
    "at": {
-    "lat": 41.2348,
-    "lon": -74.1546
+    "lat": 41.25823,
+    "lon": -74.13301
    },
+   "at_source": "https://www.openstreetmap.org/node/774837410",
+   "at_note": "The Lemon Squeezer, on the AT 30 m into the cleft from its south entrance, where the Arden-Surebridge Trail leaves the AT. Komoot and Wikipedia put it 29 m west, also on the AT. Measured along the AT centerline, it is 1.82 mi from the Elk Pen lot to the entrance (NJ Hiking gives 2.0 mi, including a detour to Island Pond) and 0.68 mi from the Long Path crossing (NY State Parks says 'about 3/4 mile'). The Easy Way, which bypasses the rock wall at the north end, rejoins the AT 40 to 64 m north-east.",
    "note": "A weekday visit keeps the queue short.",
    "episodes": [
     "Iconic Locations: The Lemon Squeezer"
-   ],
-   "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/f72e8aacc3ab8aed548657006715ac029326283563966396d053d7f3b4f3922e.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Island Pond"
-   }
+   ]
   },
   {
    "id": "H03",
@@ -99,20 +89,15 @@
    "quip": "Lean-to, lights out.",
    "trail": "AT",
    "at": {
-    "lat": 41.2469,
-    "lon": -74.1057
+    "lat": 41.26332,
+    "lon": -74.104
    },
-   "note": "First come, first served. Be at the shelter before dusk. If it is full, tent within 300 feet of it. No permit or fee.",
+   "at_source": "https://www.openstreetmap.org/node/419229804",
+   "at_note": "Fingerboard Shelter, the first of the two shelters the ask names. It is beside the blue Hurst Trail, about 90 m in a straight line from where that trail leaves the AT, and 71 m (0.04 mi) from the AT centerline. NY State Parks' 2026 shelters brochure says to walk up Arden Valley Road to the AT, turn left, and 'the shelter will be one mile on the left'. The AT centerline measures 1.06 mi from Arden Valley Road to the Hurst Trail. West Mountain Shelter counts too. It is on the Timp-Torne Trail, 1.0 mi in a straight line from the AT. The same brochure gives about 2 miles from the hikers' lot off Seven Lakes Drive: about 1 mile on the AT, then about 1 mile on the Timp-Torne.",
+   "note": "First come, first served. Be at the shelter before dusk. If it is full, tent within 300 feet of it. No permit or fee. There is no reliable water at either shelter: carry in what you need. Tiorati Brook and Arden Valley Roads are closed to cars until April 1.",
    "episodes": [
     "Give Me Shelter"
-   ],
-   "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/38e1472d3be7740aefe768ce5dcd9af3854bafbc626f47a3413f91c15681234f.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "West Mountain Shelter"
-   }
+   ]
   },
   {
    "id": "H04",
@@ -167,15 +152,17 @@
    "quip": "Flat, then very much not.",
    "trail": "AT",
    "at": {
-    "lat": 41.225,
-    "lon": -74.49
+    "lat": 41.23504,
+    "lon": -74.47189
    },
+   "at_source": "https://www.openstreetmap.org/way/339351950",
+   "at_note": "The suspension bridge over Pochuck Creek, partway along the Pochuck boardwalk on the Appalachian Trail. The pin is the midpoint of OSM way 339351950 (bridge:structure=suspension). The ask describes a stretch of trail, so the pin goes on its first-named and best-known landmark instead of a trailhead. Choosing the bridge over the boardwalk's west end is @unvalidated: nobody has checked which point hikers recognise first. Second source: Bridgemeister's inventory entry 'Pochuck Quagmire' (110 ft, 1996) is 33 m away, the ATC Bridges layer's 'Pochuck Bridge' (BR54) is 30 m away, and the USGS NHD Pochuck Creek flowline crosses the AT 3 m from the pin. Measured along the AT centerline: the boardwalk's west end at County Route 517 is 0.71 mi west, the Trail Conference's Route 94 lot is 1.62 mi east, and Pinwheel Vista is 2.85 mi east. Pinwheel Vista is taken to be the top of the Stairway to Heaven climb (@unvalidated). The Trail Conference says Route 517 shoulder parking is very limited and suggests the Canal Road or Route 94 lots instead.",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/2caf49bc1f25645eb3b1678489804e5c5afdd594e083f1df6a1fdf99a0a58b7a.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Pochuck Boardwalk Vista"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/8ac2239f-5a92-47e9-92e5-291e69283f0d.jpeg",
+    "credit": "NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "A hiker and a dog on the Pochuck Boardwalk"
    }
   },
   {
@@ -216,11 +203,17 @@
    },
    "note": "Trains stop here on a limited schedule. Check it before you go.",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/05e205b5587bde945fe9ed2c2734e744cc4481cb899d4f584418d5f9c4fe5da4.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Swamp River Boardwalk, near the AT station"
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Appalachian_Trail_train_station.jpg",
+    "credit": "Daniel Case (Wikimedia Commons, CC BY-SA 3.0)",
+    "licence": "CC BY-SA 3.0",
+    "subject": "The Appalachian Trail station sign near Pawling",
+    "crop": [
+     0.25,
+     0,
+     1,
+     0.41
+    ]
    }
   },
   {
@@ -232,9 +225,11 @@
    "quip": "Hugs optional. Awe is not.",
    "trail": "AT",
    "at": {
-    "lat": 41.581,
-    "lon": -73.62
+    "lat": 41.603,
+    "lon": -73.61143
    },
+   "at_source": "https://www.openstreetmap.org/node/8960958020",
+   "at_note": "The Dover Oak (OSM node 8960958020, natural=tree, Quercus alba). It stands beside West Dover Road (Dutchess County Route 20) where the Appalachian Trail crosses, 6 m from the AT centerline and 4 m from the USGS/Census road line. Second source: the Trees Database entry for the Dover Oak (Quercus alba, measured by Joshua Harkness 2018-11-29, at 41 36.171, -073 36.687) is 17 m away. The ATC Vistas layer's 'The Dover Oak' is 20 m away.",
    "photo": {
     "source": "ourhike-r2",
     "key": "photos/fc9a39604194263cdd85e0a861f92e2f55b86d4e79fe3b5ae329e78535f3f875.jpg",
@@ -256,11 +251,11 @@
     "lon": -73.9527
    },
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/4254492c41b3aa0a19233fafc34655b1d5f23bbbea7d5fde0974453ca0d3a4ff.jpg",
-    "credit": "Daniel Chazin / NYNJTC",
-    "licence": "NYNJTC, credited",
-    "subject": "South along the Hudson River from the Long Path south of High Gutter Point (Loop Hike North of State Line Lookout)"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/11/The-Long-Path_CK_04-scaled.jpg",
+    "credit": "NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "The George Washington Bridge from the Long Path"
    }
   },
   {
@@ -272,9 +267,11 @@
    "quip": "Four summits. Zero mercy.",
    "trail": "LP",
    "at": {
-    "lat": 42.13,
-    "lon": -74.16
+    "lat": 42.13787,
+    "lon": -74.17431
    },
+   "at_source": "https://www.openstreetmap.org/node/357598553",
+   "at_note": "Plateau Mountain's named summit point (GNIS 973359), on the Long Path/Devil's Path. It is the first of the four summits the ask names. The Long Path joins the Devil's Path 0.5 mi west of here (TC LP Section 21 guide, mile 2.93) and follows it east over Plateau, Sugarloaf, Twin and Indian Head. Measured with USGS 3DEP every 15 m along the Trail Conference line across Plateau: the highest point on the trail is 19 m from this pin. Plateau's top is a flat ridge, though, and 3DEP has ground 2.2 m higher 128 m SE, 114 m off the trail. So this is the trail's high point, not the mountain's measured high point. Neither end of the shared stretch is at a road.",
    "note": "One of the hardest ridge walks in the East. Start early; there is little water on the ridge.",
    "photo": {
     "source": "ourhike-r2",
@@ -295,6 +292,13 @@
    "at": {
     "lat": 41.9987,
     "lon": -74.386
+   },
+   "photo": {
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/Slide-from-Orchard-Point-1-of-1.jpg",
+    "credit": "Steve Aaron / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "Slide Mountain from Orchard Point"
    }
   },
   {
@@ -326,9 +330,19 @@
    "quip": "Pick a view, any view.",
    "trail": "LP",
    "at": {
-    "lat": 42.612,
-    "lon": -74.342
-   }
+    "lat": 42.59064,
+    "lon": -74.3591
+   },
+   "at_source": "https://www.openstreetmap.org/node/10112057788",
+   "at_note": "The Dance Floor, the flat bedrock ledge on the Long Path at the top of Vroman's Nose's south cliff. The Trail Conference guide calls it the summit (LP Section 31, mile 9.60). The Long Path arrives here on the Red Trail, and the Red Trail also climbs from the West Middleburgh Road parking lot. Safety: TC's trail alert ('as of 2023') closes the cliff-edge Long Path segment east of here, miles 9.60 to 9.80, from Feb 1 to Jul 31 for nesting peregrine falcons, with a yellow-marked bypass away from the edge. The alert's header calls that segment the 'Green Trail'; its body and OpenStreetMap call it the Blue Trail. Not checked: whether the closure still runs in 2027. 'Summit' is TC's word. USGS 3DEP has ground 2.8 m higher about 310 m ESE, on the seasonally closed segment, and Peakery's summit point is 43 m from that high point. The pin was deliberately left off it.",
+   "photo": {
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/09/Vromans-View-1-of-1.jpg",
+    "credit": "Steve Aaron / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "The Schoharie Valley from Vroman's Nose"
+   },
+   "note": "The cliff-edge trail just east of the top has closed from February 1 to July 31 for nesting peregrine falcons. Check the Trail Conference's trail alerts before you go."
   },
   {
    "id": "H15",
@@ -339,9 +353,11 @@
    "quip": "Dessert-shaped geology.",
    "trail": "LP",
    "at": {
-    "lat": 41.408,
-    "lon": -74.108
+    "lat": 41.3838,
+    "lon": -74.12633
    },
+   "at_source": "https://www.openstreetmap.org/node/3679502158",
+   "at_note": "Where the Long Path climbs onto Schunemunk's main ridge and turns south onto the Jessup Trail (TC LP Section 8 guide, mile 2.90). The Western Ridge Trail goes straight ahead. From here the Long Path/Highlands Trail follows the ridge south to Seven Springs Road (mile 6.55). The challenge's photo was taken on High Knob, 0.8 mi back along the trail, and High Knob is not the place this pin marks. Evidence that this ridge is puddingstone: a Lamont-Doherty geophysicist's hike journal (Menke, 2017) describes 'broad rock ledges formed of flat and tilting plates of puddingstone' where the Long Path reaches this ridge. The same account describes High Knob as 'separated from Schunemunk Mountain by a deep ravine' and climbed 'up a sandstone cliff'. @unvalidated: no geologic map was consulted. That the rock at this junction is the Schunemunk conglomerate rests on that account and on the regional stratigraphy, not on a mapped contact. Schunemunk's summit (1664 ft, with the Megaliths) is 0.75 mi north of this junction on the Jessup Trail, off the Long Path.",
    "photo": {
     "source": "ourhike-r2",
     "key": "photos/4ec9ae9743d38a353b526afca14e612e5c8dceda29235ce847e739de93409cc8.jpg",
@@ -358,10 +374,6 @@
    "ask": "Spend a night in a lean-to on the Long Path. Say thanks to whoever keeps it up, if you meet them.",
    "quip": "You can't always get the lean-to you want.",
    "trail": "LP",
-   "at": {
-    "lat": 42.3,
-    "lon": -74.231
-   },
    "note": "Lean-tos are first come, first served, and shared. Pairs with the Green Tunnel episode of the same name, about shelters and the volunteers who keep them.",
    "episodes": [
     "Give Me Shelter"
@@ -383,16 +395,18 @@
    "quip": "Lookout. Literally.",
    "trail": "HT",
    "at": {
-    "lat": 41.2027,
-    "lon": -74.26
+    "lat": 41.10424,
+    "lon": -74.4174
    },
-   "note": "The Sterling Forest tower is closed to climbing when no one is staffing it; reaching it counts.",
+   "at_source": "https://www.openstreetmap.org/node/5613916083",
+   "at_note": "Bearfort fire tower, the first of the two towers the ask names. OSM and the NJ Forest Fire Service list call it Bearfort Station Fire Tower; the Trail Conference's Highlands Trail guide calls it the Bearfort Ridge fire tower. The pin is 6 m from the Trail Conference's Highlands Trail line. Second source: National Geodetic Survey mark LY2561, 'Bearfort Mtn Lot' (marker type: lookout tower, first observed 1973), is 1 m away. The Sterling Forest fire tower counts too: it is at 41.19526,-74.27844 (OSM node 4893041819), 7 m from the Highlands Trail, and NGS mark LY2553 'Sterling Lake Lookout Tower' is 3 m away. The Bearfort tower is inside the Newark (Pequannock) Watershed, where the Trail Conference's Highlands Trail guide says a City of Newark hiking permit is needed.",
+   "note": "The Sterling Forest tower is closed to climbing when no one is staffing it; reaching it counts. The Highlands Trail to Bearfort crosses Newark watershed land, which may need a hiking permit: check the Trail Conference's Highlands Trail guide before you go.",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/a700f93ec3a9b2da6e566eecdb41b47ceeb243cfe22a10c043480b222c473147.jpg",
-    "credit": "Daniel Chazin / NYNJTC",
-    "licence": "NYNJTC, credited",
-    "subject": "Stunted red cedar tree growing out of a crack in the rock along the Sterling Ridge Trail I (Sterling Ridge Trail/Fire Tower/Sterling Lake Trail Loop from Route 17A)"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/10/c97a4aa2-ab15-456d-8e38-0164a8a7382c.png",
+    "credit": "Glenn Oleksak / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "The Bearfort Ridge fire tower"
    }
   },
   {
@@ -406,6 +420,13 @@
    "at": {
     "lat": 40.5946,
     "lon": -75.1904
+   },
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Riegelsville_Bridge_1.jpg",
+    "credit": "Aerolin55 (Wikimedia Commons, CC BY-SA 3.0)",
+    "licence": "CC BY-SA 3.0",
+    "subject": "The Riegelsville Bridge over the Delaware, from New Jersey"
    }
   },
   {
@@ -417,9 +438,11 @@
    "quip": "Cascades included.",
    "trail": "HT",
    "at": {
-    "lat": 40.633,
-    "lon": -75.133
+    "lat": 40.62719,
+    "lon": -75.13571
    },
+   "at_source": "https://www.openstreetmap.org/way/396614797",
+   "at_note": "The Musconetcong Gorge Preserve parking lot on Dennis Road, Holland Township, Hunterdon County, where the Highlands Trail (co-aligned with the yellow Ridge Trail) leaves the road. The ask names a stretch of trail, so the pin marks the trailhead where that stretch usually starts. NJ Hiking's guide calls this lot the \"Musconetcong Gorge Loop Trailhead\" and starts the walk on the HT \"at the end of the parking area, near the bend in the gravel road\". The gorge walk runs northeast from here: Scout Run at about 0.5 mi, Pine Run at about 1.7-1.8 mi, and Staats Road at about 2.4 mi, where the Trail Conference guide says parking is not permitted. The pin is 11 m from the HT on both the Trail Conference layer and trails.json. Choosing the trailhead over a point in the middle of the gorge is a pick under the stretch rule. Three non-county guides support the choice, but the Hunterdon County preserve map has not been checked: @unvalidated.",
    "photo": {
     "source": "ourhike-r2",
     "key": "photos/9bfd7a15966985c738bffe0468ae9776421c54fa9ffeada211861ed49fa439c0.jpg",
@@ -459,11 +482,11 @@
     "Iconic Locations: Delaware Water Gap"
    ],
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/4c821648c5b046c9555e3c85da9c8103edf1b9ca27c0b71fb657759c88c12881.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Mt Tammany Overlook Vista"
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Bear_Mtn_Bridge.jpg",
+    "credit": "Mwanner (Wikimedia Commons, public domain)",
+    "licence": "Public domain",
+    "subject": "The Bear Mountain Bridge from Bear Mountain"
    }
   },
   {
@@ -503,11 +526,17 @@
     "Wayfinding"
    ],
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/2b242e9dc5ad4ea6820ec35a7e7a981f0d6a70ca55c1924785d85c1999998907.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Prospect Rock (NY)"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/09/image.jpeg",
+    "credit": "NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "A hiker reading a Trail Conference Harriman-Bear Mountain map",
+    "crop": [
+     0.054,
+     0,
+     0.786,
+     1
+    ]
    }
   },
   {
@@ -552,14 +581,7 @@
    "line": "Earn or give a trail name",
    "ask": "Earn a trail name on one of the three trails, or give someone theirs.",
    "quip": "Nobody names themselves. That's the rule.",
-   "trail": "ANY",
-   "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/6c458cebe3dbf604c7511a5ff149ce679ee16f48b5d8a334926062d3cdb122c5.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Agony Grind"
-   }
+   "trail": "ANY"
   },
   {
    "id": "H30",
@@ -640,11 +662,17 @@
    },
    "note": "Mount Peter's hawk count runs from about September 1, so this challenge has a one-month window in this season (Fyke Nature Association, 2025 report).",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/e08085a90cb83e8f1ccbebf6d8388ea0024e03a9692a7f6094d7868aaead54ce.jpg",
-    "credit": "Daniel Chazin / NYNJTC",
-    "licence": "NYNJTC, credited",
-    "subject": "Hiker viewing from hawk watch platform"
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Broad-winged_hawk_(50447883687).jpg",
+    "credit": "Melissa McMasters (Wikimedia Commons, CC BY 2.0)",
+    "licence": "CC BY 2.0",
+    "subject": "A broad-winged hawk on fall migration (photographed in Memphis, Tennessee)",
+    "crop": [
+     0.273,
+     0.205,
+     0.773,
+     0.768
+    ]
    }
   },
   {
@@ -657,11 +685,11 @@
    "trail": "ANY",
    "note": "Look, photograph, and leave it exactly where it is.",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/3a5a9e961b4e5ba22187f5dbdcd25c9bd5ec06247a8c5bfa509521daa2a906a7.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Shenandoah Mountain Summit"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/10/image-33.jpeg",
+    "credit": "Jakob Franke / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "The survey disk on the summit of Mount Pisgah"
    }
   },
   {
@@ -744,11 +772,17 @@
    "trail": "ANY",
    "note": "Practice at home first, and treat every stream, however clear it looks.",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/b3a177ec2a9a75e81eddcd74e668f58e9bbb02c886e07923b4241c41d782394d.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Wawayanda Creek Vista"
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Seven_Mile_Hole_Trail_(22d46b4b-edb2-498b-bc1b-77ba9ccfbdfd).jpg",
+    "credit": "NPS/Jim Peaco (Wikimedia Commons, public domain)",
+    "licence": "Public domain",
+    "subject": "Hikers filtering river water (Yellowstone)",
+    "crop": [
+     0.021,
+     0.307,
+     0.538,
+     0.932
+    ]
    }
   },
   {
@@ -760,11 +794,11 @@
    "quip": "Bring snacks. It's a long story.",
    "trail": "ANY",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/3dce123a85e18b62468e926033a33c840d53af9d109e0f9325beebbb1977bb99.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Bear Mountain Summit (SW)"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/MattShannonAT.jpg",
+    "credit": "Matt Shannon / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "A thru-hiker crossing the Bear Mountain Bridge"
    }
   },
   {
@@ -781,11 +815,11 @@
    },
    "note": "The AT is detoured near the Bear Mountain Inn for construction through summer 2027 (NYS Parks, Nov 6, 2025).",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/4f88ea48ba04e249faca0e5a648d9e34aa89133f39638ce5f96b640abeed1559.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Bear Mountain Overlook"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/JH_Bear-4.jpg",
+    "credit": "Josh Howard / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "Stone steps of the Appalachian Trail on Bear Mountain"
    }
   },
   {
@@ -797,11 +831,11 @@
    "quip": "Three trails, one season.",
    "trail": "ALL",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/6cc0132c6dab2b8f9b42380cffeb82a34bb6bb39318f25aeba65f1694ae6379b.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Perkins Memorial Tower"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2024/08/member2.jpg",
+    "credit": "NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "Three backpackers setting out"
    }
   },
   {
@@ -813,11 +847,11 @@
    "quip": "Fifty and fabulous.",
    "trail": "ANY",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/3172378cd847adeb058b2b13564ffebbf1a3ef561af8b916429f88639ac0a9a8.jpg",
-    "credit": "Daniel Chazin / NYNJTC",
-    "licence": "NYNJTC, credited",
-    "subject": "Steep climb on the Escarpment Trail (Catskill Escarpment Loop (North) from Scutt Road (North/South Lake))"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/04/Hike-Long-Path-Shawangunk-Ridge-Wurtsboro-Jakob-Franke.jpg",
+    "credit": "Jakob Franke / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "The Long Path on the Shawangunk Ridge at Wurtsboro"
    }
   },
   {
@@ -829,11 +863,11 @@
    "quip": "A thermos counts as gear.",
    "trail": "ANY",
    "photo": {
-    "source": "ourhike-r2",
-    "key": "photos/58540c6fa8cdb7c0bc93e501ec826da0d6714e400a39f8fcb99316e980ad9534.jpg",
-    "credit": "ATC",
-    "licence": "© ATC, used with permission",
-    "subject": "Sunrise Mtn Vista"
+    "source": "nynjtc.org",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/9-Scenic-NorvinGreen-Wyanokie-Sunrise-HDarley-2018-07-4_0.jpg",
+    "credit": "Heather Darley / NY-NJ Trail Conference",
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "Sunrise from Wyanokie, Norvin Green State Forest"
    }
   },
   {
@@ -1343,9 +1377,16 @@
    ],
    "photo": {
     "source": "nynjtc.org",
-    "url": "https://www.nynjtc.org/wp-content/uploads/2024/09/Devils-Acre_079_0.jpg",
+    "url": "https://www.nynjtc.org/wp-content/uploads/2025/03/Baldwin-Shelter-Privy-Project.jpg",
     "credit": "NY-NJ Trail Conference",
-    "licence": "The Trail Conference's own photo, from nynjtc.org"
+    "licence": "The Trail Conference's own photo, from nynjtc.org",
+    "subject": "A crew at the privy it rebuilt at Baldwin Memorial Shelter",
+    "crop": [
+     0.04,
+     0,
+     0.761,
+     1
+    ]
    }
   },
   {

@@ -63,6 +63,7 @@ Nothing fetched or generated is committed: trail lines, photos and Sheet exports
 | `trail` | `AT` `LP` `HT` `ANY` `ALL` `TC` | `ANY` = any one of the three; `ALL` = all three; `TC` = any Trail Conference trail (shown as "Any trail") |
 | `section` | string | trail-work only: `own` `crew` `privy` `plants` `people` `learn` (titles in `sections`) |
 | `at` | `{lat, lon}` | optional map spot for a hike; absent means no pin (trail-wide challenges) |
+| `at_source`, `at_note` | string | where `at` came from (a URL, usually an OpenStreetMap node or way) and what exactly it marks; for whoever checks or moves the pin, not shown in the app |
 | `note` | string | optional safety or access note, shown on the challenge |
 | `episodes` | string[] | optional Green Tunnel episode titles (keys of `episodes.json`) |
 | `photo` | object | optional; `source` is `ourhike-r2` (`key` under `https://data.ourhike.org/environments/ua/`), `nynjtc.org` (`url`) or `wikimedia` (`page`); always `credit` and `licence`. No photo → the trail-work icon, or a plain "photo to come" face for a hike |
@@ -167,8 +168,13 @@ as JPEG at quality 0.8. Re-encoding drops EXIF, including GPS (measured in Chrom
 An SFDX source folder: Lightning Web Component `trailMagicCard`, a small card for the volunteer dashboard with
 **links** to the app (not a frame: a link needs no Trusted URL and works in Salesforce's mobile app, which makes the
 ask of the Trail Conference as small as it can be), and Apex class `TrailMagicSign`
-(`@AuraEnabled(cacheable=true) getLaunchUrl()` returns `APP_URL/?vid=<ContactId>&sig=<hex>` for the running user, or
-null for a user without a Contact), with its test class. `SECRET` and `APP_URL` come from a protected Custom
+(`@AuraEnabled getLaunchUrl()` returns `APP_URL/?vid=<ContactId>&sig=<hex>` for the running user, or
+null for a user without a Contact), with its test class. It is deliberately not `cacheable=true`: nothing found says
+a browser-cached answer is dropped when one volunteer signs out and another signs in on a shared computer, and if it
+is not, the second volunteer would get the first one's signed link (@unvalidated; the `Cache-Control` and `Vary`
+headers on that call in the real site would settle it). Volunteers reach the class through Apex class access on the
+volunteer profile, one setting for every volunteer (`salesforce/README.md` step 3); a permission set would need
+assigning to each volunteer, which is more work for the Trail Conference, not less (reasoned). `SECRET` and `APP_URL` come from a protected Custom
 Metadata type `Trail_Magic_Setting__mdt`; the committed record holds the placeholder `REPLACE_ME`, which the class
 refuses to sign with. `salesforce/README.md` is the install sheet: the one ask of the Trail Conference.
 

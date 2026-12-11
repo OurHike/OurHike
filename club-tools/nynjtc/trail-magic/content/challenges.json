@@ -951,6 +951,12 @@
    "ask": "Hike the Highlands Trail in Black Rock Forest to the 1,410-foot summit of Black Rock, with views to Schunemunk Mountain and the Hudson.",
    "quip": "Today's lesson: uphill, then the view.",
    "trail": "HT",
+   "at": {
+    "lat": 41.40815,
+    "lon": -74.02153
+   },
+   "at_source": "https://www.openstreetmap.org/node/357549246",
+   "at_note": "Black Rock summit",
    "note": "Black Rock Forest is a private research forest.",
    "photo": {
     "source": "ourhike-r2",
@@ -968,6 +974,12 @@
    "ask": "Hike the Highlands Trail, which shares the purple High Point Loop here, to the bare rock summit of Wyanokie High Point above the Wanaque Reservoir.",
    "quip": "Wave at Manhattan. It won't wave back.",
    "trail": "HT",
+   "at": {
+    "lat": 41.06108,
+    "lon": -74.32763
+   },
+   "at_source": "https://www.openstreetmap.org/node/4251947678",
+   "at_note": "Wyanokie High Point summit",
    "note": "Park at The New Weis Center on Snake Den Road; a purple/black spur leads to the loop.",
    "photo": {
     "source": "ourhike-r2",
@@ -984,7 +996,20 @@
    "line": "Find the Saxton Falls lock",
    "ask": "Walk the Highlands Trail along the old Morris Canal towpath beside the Musconetcong River to the canal lock remains at Saxton Falls.",
    "quip": "Today's cargo: one hiker, many snacks.",
-   "trail": "HT"
+   "trail": "HT",
+   "at": {
+    "lat": 40.88819,
+    "lon": -74.79741
+   },
+   "at_source": "https://www.openstreetmap.org/way/1215212750",
+   "at_note": "north end of the Saxton Falls dam, beside the parking area and the restored canal lock",
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Saxton_Falls_Dam,_Allamuchy_Township,_NJ.jpg",
+    "credit": "Zeete (Wikimedia Commons, CC BY-SA 4.0)",
+    "licence": "CC BY-SA 4.0",
+    "subject": "Saxton Falls Dam, Allamuchy Township, NJ"
+   }
   },
   {
    "id": "H49",
@@ -994,7 +1019,20 @@
    "ask": "Walk the Highlands Trail where it shares the Columbia Trail and cross the old railroad bridge over the South Branch of the Raritan River in Ken Lockwood Gorge.",
    "quip": "The trains left. The bridge stayed.",
    "trail": "HT",
-   "note": "The bridge is about 2.5 miles along the rail trail from parking in Califon (HT Guide Segment 8)."
+   "at": {
+    "lat": 40.69744,
+    "lon": -74.8724
+   },
+   "at_source": "https://www.openstreetmap.org/way/241192397",
+   "at_note": "middle of the old railroad bridge over the South Branch of the Raritan",
+   "note": "The bridge is about 2.5 miles along the rail trail from parking in Califon (HT Guide Segment 8).",
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Ken_Lockwood_Gorge_Bridge,_NJ_-_looking_northwest.jpg",
+    "credit": "Zeete (Wikimedia Commons, CC BY-SA 4.0)",
+    "licence": "CC BY-SA 4.0",
+    "subject": "Ken Lockwood Gorge Bridge, NJ - looking northwest"
+   }
   },
   {
    "id": "H50",
@@ -1004,6 +1042,12 @@
    "ask": "Hike the Highlands Trail over Storm King Mountain to the viewpoint above the Hudson, with Bannerman's Castle on Pollepel Island right below.",
    "quip": "Long live the King. Wave at the castle.",
    "trail": "HT",
+   "at": {
+    "lat": 41.43287,
+    "lon": -73.99458
+   },
+   "at_source": "https://www.openstreetmap.org/node/357596659",
+   "at_note": "Storm King Mountain summit",
    "note": "Parking at the trail's Dock Hill Road start is for Cornwall residents only; use the Bayview Avenue (NY 218) lot. The descent is steep and slick when wet; stay on marked trails.",
    "photo": {
     "source": "ourhike-r2",
@@ -1021,7 +1065,20 @@
    "ask": "Hike the Long Path to the open, rocky summit of High Tor, the highest peak on the Palisades ridge.",
    "quip": "Highest on the Palisades. Lowest on excuses.",
    "trail": "LP",
-   "note": "The nearest parking is a grassy area at the SW corner of Old Route 304 and Ridge Road, room for 4 or 5 cars, about 1.15 LP miles below the summit (reasoned from the LP Section 4 mileage)."
+   "at": {
+    "lat": 41.18732,
+    "lon": -73.96514
+   },
+   "at_source": "https://www.openstreetmap.org/node/357564446",
+   "at_note": "High Tor summit",
+   "note": "The nearest parking is a grassy area at the SW corner of Old Route 304 and Ridge Road, room for 4 or 5 cars, about 1.15 LP miles below the summit (reasoned from the LP Section 4 mileage).",
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Lake_DeForest_High_Tor.jpg",
+    "credit": "Lithium6ion (Wikimedia Commons, public domain)",
+    "licence": "Public domain",
+    "subject": "Lake DeForest High Tor"
+   }
   },
   {
    "id": "H52",
@@ -1030,7 +1087,13 @@
    "line": "Climb Windham High Peak",
    "ask": "Hike the Long Path up Windham High Peak and stop at the rock ledge just below the summit known as the Great Northern Viewpoint.",
    "quip": "Frankly, my dear, the view is worth it.",
-   "trail": "LP"
+   "trail": "LP",
+   "at": {
+    "lat": 42.31482,
+    "lon": -74.14246
+   },
+   "at_source": "https://www.openstreetmap.org/node/2426236520",
+   "at_note": "the Great Northern Viewpoint ledge, just east of the summit"
   },
   {
    "id": "H53",
@@ -1040,7 +1103,20 @@
    "ask": "Hike the Long Path from the Sam's Point lot along the Verkeerder Kill Falls Footpath, then take the 100-foot side path on the right, just past the stream crossing, to the overlook above the falls, and go no further.",
    "quip": "Overlook it, in the good way.",
    "trail": "LP",
-   "note": "Start at Minnewaska's Sam's Point Area: a fee, and parking reservations on weekends and holidays from spring to fall. The overlooks are cliff edges."
+   "at": {
+    "lat": 41.68523,
+    "lon": -74.32792
+   },
+   "at_source": "https://www.openstreetmap.org/node/2804065386",
+   "at_note": "Verkeerder Kill Falls, by the overlook 100 feet off the Long Path",
+   "note": "Start at Minnewaska's Sam's Point Area: a fee, and parking reservations on weekends and holidays from spring to fall. The overlooks are cliff edges.",
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:Verkeerderkill_Falls.jpg",
+    "credit": "Coasterlover1994 (Wikimedia Commons, CC BY-SA 4.0)",
+    "licence": "CC BY-SA 4.0",
+    "subject": "Verkeerderkill Falls"
+   }
   },
   {
    "id": "H54",
@@ -1050,6 +1126,12 @@
    "ask": "Follow the Long Path onto the red High Point Footpath to High Point in Minnewaska's Sam's Point Area (not the one in New Jersey), an open slab looking out to the Catskills and the Hudson Highlands.",
    "quip": "Not New Jersey's. Sorry, New Jersey.",
    "trail": "LP",
+   "at": {
+    "lat": 41.70398,
+    "lon": -74.34432
+   },
+   "at_source": "https://www.openstreetmap.org/node/357564411",
+   "at_note": "High Point summit slab",
    "note": "Start at Minnewaska's Sam's Point Area: a fee, and parking reservations on weekends and holidays from spring to fall. The overlooks are cliff edges."
   },
   {
@@ -1059,7 +1141,20 @@
    "line": "Hike to North Point",
    "ask": "Hike the Long Path north from North Lake on the blue Escarpment Trail, past Artist Rock and Newman's Ledge, to the open ledge of North Point.",
    "quip": "A full 360, and every degree shows off.",
-   "trail": "LP"
+   "trail": "LP",
+   "at": {
+    "lat": 42.22043,
+    "lon": -74.04063
+   },
+   "at_source": "https://www.openstreetmap.org/node/1273172107",
+   "at_note": "North Point ledge",
+   "photo": {
+    "source": "wikimedia",
+    "page": "https://commons.wikimedia.org/wiki/File:North_and_South_Lakes.jpg",
+    "credit": "Daniel Case (Wikimedia Commons, CC BY-SA 3.0)",
+    "licence": "CC BY-SA 3.0",
+    "subject": "North and South Lakes"
+   }
   },
   {
    "id": "H56",
@@ -1068,7 +1163,13 @@
    "line": "Pass Buttermilk and Wildcat Falls",
    "ask": "Walk the Long Path along the old Red Gravel Hill Road above Kaaterskill Clove to Buttermilk Falls and Wildcat Falls.",
    "quip": "Two waterfalls in half a mile. Greedy.",
-   "trail": "LP"
+   "trail": "LP",
+   "at": {
+    "lat": 42.17543,
+    "lon": -74.07166
+   },
+   "at_source": "https://www.openstreetmap.org/node/2910217014",
+   "at_note": "Buttermilk Falls, beside the Long Path; Wildcat Falls is 0.5 mile further east"
   },
   {
    "id": "W01",

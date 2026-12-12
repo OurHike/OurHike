@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>App_URL__c</fullName>
+    <description>Hike It Forward app's address, from the organiser. Must start with https:// and hold no ? or #. HikeItForwardSign adds a closing / if it is missing and refuses to build a link while this says REPLACE_ME.</description>
+    <externalId>false</externalId>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <inlineHelpText>The address the organiser gives you, starting with https://. Example shape: https://example.org/hike-it-forward/</inlineHelpText>
+    <label>App URL</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

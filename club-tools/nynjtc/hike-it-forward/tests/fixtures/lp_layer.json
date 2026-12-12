@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "geometry": {"type": "LineString", "coordinates": [[-73.96, 40.85, 0], [-73.95, 40.9, 0], [-73.94, 40.95, 0]]},
+      "properties": {"FID": 1}
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "geometry": {"type": "MultiLineString", "coordinates": [[[-74.3, 42.0], [-74.31, 42.02]], [[-74.2, 43.1], [-74.19, 43.2]]]},
+      "properties": {"FID": 2}
+    }
+  ]
+}

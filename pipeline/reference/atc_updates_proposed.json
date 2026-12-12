@@ -1,7 +1,62 @@
 {
-  "generated_at": "2026-09-17T07:37:45.378624Z",
+  "generated_at": "2026-12-12T01:55:44.183597Z",
   "reviewed_at": "2026-08-24",
   "candidates": [
+    {
+      "atc_id": "georgia-bear-activity-on-the-approach-trail",
+      "title": "Georgia: Bear Activity on the Approach Trail",
+      "category": "Animal",
+      "states": [
+        "GA"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-11-30T15:06:26Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/georgia-bear-activity-on-the-approach-trail/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "georgia-bear-canisters-required",
+      "title": "Georgia: Bear Canisters Required",
+      "category": "Animal",
+      "states": [
+        "GA"
+      ],
+      "mile_references": [
+        {
+          "direction": "NOBO",
+          "start": 0.0,
+          "end": 78.3,
+          "raw": "NOBO miles 0 to 78.3"
+        }
+      ],
+      "updated_at": "2026-11-20T14:27:02Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/georgia-bear-canisters-required/",
+      "reason_not_auto_published": "'NOBO miles 0 to 78.3' is outside the trail's own extent"
+    },
+    {
+      "atc_id": "georgia-byron-herbert-reece-side-trail-relocation",
+      "title": "Georgia: Byron Herbert Reece Side Trail Relocation",
+      "category": "Relocation",
+      "states": [
+        "GA"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-10-07T13:54:29Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/georgia-byron-herbert-reece-side-trail-relocation/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "glastenbury-fire-tower-closed",
+      "title": "Glastenbury Fire Tower: Closed",
+      "category": "Closure",
+      "states": [
+        "VT"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-12-08T15:22:53Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/glastenbury-fire-tower-closed/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
     {
       "atc_id": "iron-mtn-gap-detour",
       "title": "NC/TN: Iron Mtn Gap Reopened",
@@ -42,52 +97,102 @@
           "raw": "NOBO miles 364.8 to 366.1"
         }
       ],
-      "updated_at": "2026-08-27T13:58:38Z",
+      "updated_at": "2026-11-30T15:04:56Z",
       "source_url": "https://appalachiantrail.org/trail-updates/iron-mtn-gap-detour/",
       "reason_not_auto_published": "5 mile references that do not agree on one place"
     },
     {
-      "atc_id": "nc-tn-elk-river-area-debris-removal",
-      "title": "NC/TN: Elk River Area Debris Removal",
-      "category": "Construction",
+      "atc_id": "mt-riga-shelter-bear-activity",
+      "title": "Mt. Riga Shelter: Bear Activity",
+      "category": "Animal",
       "states": [
+        "CT"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-10-07T14:21:49Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/mt-riga-shelter-bear-activity/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "nc-tn-missing-person-likely-nobo",
+      "title": "NC/TN: Missing Person, Likely NOBO",
+      "category": "Alert",
+      "states": [
+        "GA",
         "NC",
         "TN"
       ],
-      "mile_references": [
-        {
-          "direction": "NOBO",
-          "start": 401.7,
-          "end": null,
-          "raw": "NOBO mile 401.7"
-        },
-        {
-          "direction": "NOBO",
-          "start": 402.0,
-          "end": null,
-          "raw": "NOBO mile 402"
-        },
-        {
-          "direction": "NOBO",
-          "start": 401.6,
-          "end": null,
-          "raw": "NOBO mile 401.6"
-        }
-      ],
-      "updated_at": "2026-09-15T13:28:30Z",
-      "source_url": "https://appalachiantrail.org/trail-updates/nc-tn-elk-river-area-debris-removal/",
-      "reason_not_auto_published": "3 mile references that do not agree on one place"
+      "mile_references": [],
+      "updated_at": "2026-10-07T14:02:43Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/nc-tn-missing-person-likely-nobo/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
     },
     {
-      "atc_id": "pennsylvania-missing-person-2",
+      "atc_id": "new-hampshire-lincoln-woods-side-trail-closure",
+      "title": "New Hampshire: Lincoln Woods Side Trail Closure",
+      "category": "Closure",
+      "states": [
+        "NH"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-12-08T15:20:43Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/new-hampshire-lincoln-woods-side-trail-closure/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "new-york-help-identifying-individual",
+      "title": "New York: Help Identifying Individual",
+      "category": "Alert",
+      "states": [
+        "NJ",
+        "NY"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-11-30T15:05:45Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/new-york-help-identifying-individual/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "pennsylvania-missing-person",
       "title": "Pennsylvania: Missing Person",
       "category": "Alert",
       "states": [
         "PA"
       ],
       "mile_references": [],
-      "updated_at": "2026-09-03T12:57:04Z",
-      "source_url": "https://appalachiantrail.org/trail-updates/pennsylvania-missing-person-2/",
+      "updated_at": "2026-11-30T15:05:58Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/pennsylvania-missing-person/",
+      "reason_not_auto_published": "0 mile references that do not agree on one place"
+    },
+    {
+      "atc_id": "pennsylvania-new-safety-requirements-on-game-lands",
+      "title": "Pennsylvania: New Safety Requirements on Game Lands",
+      "category": "Hiking Safety",
+      "states": [
+        "PA"
+      ],
+      "mile_references": [
+        {
+          "direction": "NOBO",
+          "start": 1121.2,
+          "end": 1.0,
+          "raw": "NOBO miles 1,121.2 to 1"
+        }
+      ],
+      "updated_at": "2026-10-30T19:14:33Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/pennsylvania-new-safety-requirements-on-game-lands/",
+      "reason_not_auto_published": "'NOBO miles 1,121.2 to 1' runs backwards"
+    },
+    {
+      "atc_id": "virginia-trail-conditions-in-shenandoah",
+      "title": "Virginia: Trail Conditions in Shenandoah",
+      "category": "Alert",
+      "states": [
+        "VA"
+      ],
+      "mile_references": [],
+      "updated_at": "2026-11-30T17:52:38Z",
+      "source_url": "https://appalachiantrail.org/trail-updates/virginia-trail-conditions-in-shenandoah/",
       "reason_not_auto_published": "0 mile references that do not agree on one place"
     }
   ]

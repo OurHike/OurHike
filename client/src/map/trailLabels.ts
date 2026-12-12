@@ -92,9 +92,16 @@ export const TRAIL_LABEL_SORT_KEY_EXPRESSION = trailLabelSortKeyExpression()
  * Sources drawn at the through-route width - map/style.ts's
  * PRIMARY_TRAIL_SOURCES, restated for the reason nearbyTrails.ts restates its
  * own list: `style.ts` imports THIS module, so importing it back would be a
- * cycle. trailLabels.test.ts imports both and fails if they drift.
+ * cycle. trailLabels.test.ts imports both and fails if they drift. Three
+ * since #2104 — Draw the Highlands Trail as a main trail, beside the A.T.
+ * and the Long Path, whose along-line "Highlands" label this exclusion now
+ * removes in favour of its badge.
  */
-export const THROUGH_ROUTE_SOURCES: readonly string[] = ['centerline', 'nynjtc_long_path']
+export const THROUGH_ROUTE_SOURCES: readonly string[] = [
+  'centerline',
+  'nynjtc_long_path',
+  'nynjtc_highlands_trail',
+]
 
 /**
  * Which lines get a name, and the one that deliberately does not.

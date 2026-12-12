@@ -488,6 +488,26 @@ describe('the trail mark', () => {
     expect(detail.name).toBe('Long Path')
   })
 
+  it('is absent on a Highlands Trail line, whose sheet names it "Highlands Trail" as the badge does (#2104)', () => {
+    // NYNJTC's feed publishes "Highlands" (production release 2026-10-17-2,
+    // read 2026-12-12); the sheet and the badge both print the steward's own
+    // "Highlands Trail" through lib/trails.ts's displayTrailName. No mark is
+    // cleared to ship, so none is drawn - null, never a stand-in.
+    const detail = buildLineDetail(
+      {
+        id: 'nynjtc_highlands_trail:324',
+        source: 'nynjtc_highlands_trail',
+        name: 'Highlands',
+        blazeColor: 'Unknown',
+      },
+      {},
+      [],
+    )
+    expect(detail.trailMark).toBeNull()
+    expect(detail.name).toBe('Highlands Trail')
+    expect(detail.heading).toBe('Blaze not recorded · Highlands Trail')
+  })
+
   it('is the A.T.’s on the through-route, whose heading is the trail', () => {
     const detail = buildLineDetail(
       { id: 'centerline:chain:0', source: 'centerline', name: null, blazeColor: 'White' },

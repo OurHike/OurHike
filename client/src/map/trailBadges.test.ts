@@ -6,6 +6,7 @@ import {
   attachTrailBadgeImages,
   registryNameForSource,
   BADGE_FIT_PROPERTY,
+  BADGE_MARK_BY_SOURCE,
   BADGE_MARK_PROPERTY,
   BADGE_NAME_PROPERTY,
   BADGE_SOURCES,
@@ -78,6 +79,30 @@ describe('who earns a badge', () => {
     expect(trailMarkImageId('nynjtc_long_path')).toBe(`trail-mark-${TRAILS.LP.id}`)
   })
 
+  it('badges nynjtc_highlands_trail with no mark and does not let a tap take it (#2104)', () => {
+    // The maintainer's poll of 2026-12-12 made the Highlands Trail a main
+    // trail, which is joining BADGE_SOURCES. No Highlands Trail mark is
+    // cleared to ship (pipeline/reference/trail_marks.json has no row), so
+    // BADGE_MARK_BY_SOURCE must not gain one: the slot stays empty rather
+    // than holding anything OurHike drew. And, like the Long Path, nothing
+    // measures a hiker's mile on it, so a badge tap opens its sheet and
+    // does not take it.
+    expect(BADGE_SOURCES).toContain('nynjtc_highlands_trail')
+    expect(Object.keys(BADGE_MARK_BY_SOURCE)).not.toContain('nynjtc_highlands_trail')
+    expect(trailMarkImageId('nynjtc_highlands_trail')).toBeNull()
+    expect(trailIdForSource('nynjtc_highlands_trail')).toBeNull()
+  })
+
+  it('lists the A.T., the Long Path and the Highlands Trail, in that order', () => {
+    // The order is the order the three joined (#1307, #2104), and the
+    // pinned equality above makes it the order in all four restated lists.
+    expect(BADGE_SOURCES).toEqual([
+      'centerline',
+      'nynjtc_long_path',
+      'nynjtc_highlands_trail',
+    ])
+  })
+
   it('lets the A.T.’s badge be taken, and not the Long Path’s yet', () => {
     // A mark is a claim about which trail a line IS; taking one is a claim
     // about mileage, elevation and position this build can only back for
@@ -102,6 +127,7 @@ describe('who earns a badge', () => {
       'oprhp_trails',
       'side_trails',
       'nynjtc_trails',
+      'nynjtc_highlands_trail',
       'unknown_source',
     ]) {
       expect(trailMarkImageId(source)).toBeNull()
@@ -314,11 +340,15 @@ describe('registryNameForSource', () => {
   it('answers for exactly the sources that carry a mark, so the two cannot drift', () => {
     // A source gains a name the moment it gains a mark, and never before:
     // both read BADGE_MARK_BY_SOURCE, which is the file's one answer to
-    // "which registry trail is this line".
+    // "which registry trail is this line". Asserted over every BADGE_SOURCES
+    // entry as agreement rather than as "every badge has a mark", because
+    // since #2104 one of them - nynjtc_highlands_trail - has neither.
     for (const source of BADGE_SOURCES) {
-      expect(trailMarkImageId(source)).not.toBeNull()
-      expect(registryNameForSource(source)).not.toBeNull()
+      expect(registryNameForSource(source) === null, source).toBe(
+        trailMarkImageId(source) === null,
+      )
     }
+    expect(registryNameForSource('nynjtc_highlands_trail')).toBeNull()
   })
 
   it('stands down at the waypoint seam, so a pill never competes with a pin', () => {

@@ -598,7 +598,8 @@ export interface TrailInView {
    *  `source`, because one trail arrives under up to five published
    *  spellings across three organizations' feeds and they all mean one
    *  marker (#1543). Null for the A.T. and the Long Path, whose marks come
-   *  from the registry by source as they always did.
+   *  from the registry by source as they always did, and for the Highlands
+   *  Trail, which is badged by source and has no mark by either road (#2104).
    *
    *  OPTIONAL, so a caller that predates this field still type-checks and
    *  still gets the badge it got before - `badgeMarkImageId` treats a missing
@@ -808,10 +809,12 @@ export function trailsInView(
     // "Appalachian National Scenic Trail" becomes the "Appalachian Trail" a
     // hiker reads - once, here, so the badge and the legend row cannot
     // disagree, this module's whole reason for measuring them together. It
-    // renames only a spelling the registry already knows; every other
-    // steward's name passes through untouched.
+    // renames only a spelling the registry already knows, and - given the
+    // source - NYNJTC's "Highlands" to its own "Highlands Trail" (#2104);
+    // every other steward's name passes through untouched.
     const name = displayTrailName(
       stringProp(properties, 'name') ?? registryNameForSource(source),
+      source,
     )
     if (name === null) continue
     // A BADGE BELONGS TO A TRAIL, NOT TO A FEED (#1543). This was

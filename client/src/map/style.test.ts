@@ -17,7 +17,11 @@ import {
   latest,
   validateStyleMin,
 } from '@maplibre/maplibre-gl-style-spec'
-import { BLAZE_MATCH_EXPRESSION, PLAIN_TRAIL_COLOR } from '../lib/blaze'
+import {
+  BLAZE_MATCH_EXPRESSION,
+  NEUTRAL_BLAZE_COLOR,
+  PLAIN_TRAIL_COLOR,
+} from '../lib/blaze'
 import { OSM_CREDIT, USGS_TOPO_CREDIT } from './credits'
 import {
   attachChosenTrail,
@@ -80,6 +84,7 @@ import {
   NETWORK_OVERVIEW_LINE_LAYER_IDS,
   THROUGH_ROUTE_SOURCE_CONDITION,
   LONG_PATH_SOURCE,
+  HIGHLANDS_TRAIL_SOURCE,
   sketchLineColor,
   plainRedActive,
   plainLineColor,
@@ -3448,5 +3453,123 @@ describe('afterTrailLineDrawn (#1727)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('the Highlands Trail as a main trail (#2104)', () => {
+  // **#2104 — Draw the Highlands Trail as a main trail, beside the A.T. and
+  // the Long Path**, decided by the maintainer's poll of 2026-12-12. A main
+  // trail is a source in PRIMARY_TRAIL_SOURCES, so this block asks the built
+  // style what that gives one feature of NYNJTC's Highlands feed, shaped as
+  // production release 2026-10-17-2 publishes it (read 2026-12-12): source
+  // `nynjtc_highlands_trail`, blaze_color "Unknown" - the layer has no blaze
+  // field - and name "Highlands".
+  const LIVE = { ...STYLE_OPTIONS, background: 'hiking_topo_live' as const }
+  const highlands = {
+    source: HIGHLANDS_TRAIL_SOURCE,
+    blaze_color: 'Unknown',
+    name: 'Highlands',
+  }
+  const park = { source: 'oprhp_trails', blaze_color: 'Unknown' }
+  const colorSpec = latest.paint_line['line-color']
+  const widthSpec = latest.paint_line['line-width']
+  const dashSpec = latest.paint_line['line-dasharray']
+  const evaluate = (
+    built: ReturnType<typeof buildMapStyle>,
+    id: string,
+    property: 'line-width' | 'line-dasharray',
+    properties: Record<string, unknown>,
+    zoom = 12,
+  ): unknown => {
+    const found = built.layers.find((l) => l.id === id)
+    const compiled = createExpression(
+      (found?.paint as Record<string, unknown>)[property] as never,
+      (property === 'line-width' ? widthSpec : dashSpec) as never,
+    )
+    if (compiled.result === 'error') throw new Error(`${property} on ${id} is not valid`)
+    const value = compiled.value.evaluate({ zoom }, { properties } as never)
+    return Array.isArray(value) ? [...value] : value
+  }
+
+  it('lists nynjtc_highlands_trail third in PRIMARY_TRAIL_SOURCES, after the A.T. and the Long Path', () => {
+    expect(HIGHLANDS_TRAIL_SOURCE).toBe('nynjtc_highlands_trail')
+    expect(PRIMARY_TRAIL_SOURCES).toEqual([
+      CENTERLINE_SOURCE,
+      LONG_PATH_SOURCE,
+      HIGHLANDS_TRAIL_SOURCE,
+    ])
+    expect(TRAIL_LINE_WIDTHS[HIGHLANDS_TRAIL_SOURCE]).toBe(PRIMARY_TRAIL_WIDTH)
+  })
+
+  it('draws a Highlands Trail line at PRIMARY_TRAIL_WIDTH and sorts it with the A.T., over a park trail', () => {
+    const paint = layer(BLAZE_LAYER_ID).paint as Record<string, unknown>
+    expect(widthFor(seamTier(paint['line-width']), HIGHLANDS_TRAIL_SOURCE)).toBe(
+      PRIMARY_TRAIL_WIDTH,
+    )
+    expect(sortKeyFor(BLAZE_LAYER_ID, HIGHLANDS_TRAIL_SOURCE)).toBe(
+      sortKeyFor(BLAZE_LAYER_ID, CENTERLINE_SOURCE),
+    )
+    expect(sortKeyFor(BLAZE_LAYER_ID, HIGHLANDS_TRAIL_SOURCE)).toBeGreaterThan(
+      sortKeyFor(BLAZE_LAYER_ID, 'oprhp_trails'),
+    )
+    // And on the nearby network's own layers, where its lines actually
+    // arrive, with blaze colours on and off alike.
+    for (const blazeColorsShown of [true, false]) {
+      const built = buildMapStyle({ ...LIVE, blazeColorsShown })
+      for (const id of [NEARBY_BLAZE_LAYER_ID, NEARBY_BLAZE_UNTAKEN_LAYER_ID]) {
+        expect(
+          evaluate(built, id, 'line-width', highlands),
+          `${id} ${blazeColorsShown}`,
+        ).toBe(PRIMARY_TRAIL_WIDTH)
+      }
+    }
+  })
+
+  it('keeps a Highlands Trail line solid with blaze colours off, where a park trail is dashed', () => {
+    const built = buildMapStyle({ ...LIVE, blazeColorsShown: false })
+    for (const id of BLAZE_LINE_LAYER_IDS) {
+      expect(evaluate(built, id, 'line-dasharray', highlands), id).toEqual([
+        ...SOLID_DASH,
+      ])
+      expect(evaluate(built, id, 'line-dasharray', park), id).toEqual([
+        ...CONTEXT_TRAIL_DASH,
+      ])
+    }
+  })
+
+  it('inks a Highlands Trail line the neutral grey with blaze colours on and PLAIN_TRAIL_COLOR with them off', () => {
+    // No blaze is published, so the hues give it the colour every unrecorded
+    // blaze gets - never a teal this project would have had to guess.
+    const on = buildMapStyle({ ...LIVE, blazeColorsShown: true })
+    const off = buildMapStyle({ ...LIVE, blazeColorsShown: false })
+    for (const id of [NEARBY_BLAZE_LAYER_ID, NEARBY_BLAZE_UNTAKEN_LAYER_ID]) {
+      expect(paintFor(on, id, 'line-color', colorSpec, highlands), id).toBe(
+        paintFor(on, id, 'line-color', colorSpec, park),
+      )
+      expect(paintFor(on, id, 'line-color', colorSpec, highlands), id).toBe(
+        NEUTRAL_BLAZE_COLOR,
+      )
+      expect(paintFor(off, id, 'line-color', colorSpec, highlands), id).toBe(
+        PLAIN_TRAIL_COLOR,
+      )
+    }
+  })
+
+  it('draws the Highlands Trail sketch below the seam at the A.T.’s far weight and inside its casing', () => {
+    expect(
+      widthFor(NETWORK_OVERVIEW_FAR_WIDTH_EXPRESSION, HIGHLANDS_TRAIL_SOURCE, {
+        through_route: true,
+      }),
+    ).toBe(NETWORK_OVERVIEW_FAR_WIDTH)
+    const built = buildMapStyle(STYLE_OPTIONS)
+    const casing = built.layers.find((l) => l.id === NETWORK_OVERVIEW_CASING_LAYER_ID) as
+      { filter?: unknown } | undefined
+    const passes = (properties: Record<string, unknown>) =>
+      featureFilter(casing?.filter as never, 'layers[0].filter').filter(
+        { zoom: 5 } as never,
+        { properties, type: 2 } as never,
+      )
+    expect(passes(highlands)).toBe(true)
+    expect(passes(park)).toBe(false)
   })
 })

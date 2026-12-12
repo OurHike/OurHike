@@ -1650,14 +1650,20 @@ export const HIGHLANDS_TRAIL_SOURCE = 'nynjtc_highlands_trail'
  * with one through-route on the map, the widest line IS the AT. With two or
  * more, width answers "through-route or spur" and stops answering "which
  * trail is this" - still a hue-independent channel, but a coarser one.
- * Where two through-routes share tread - #2104's body names the Hudson
- * Highlands for the Highlands Trail and the A.T., which this file has not
- * measured - two lines of equal width and equal sort key overlap and
- * whichever is drawn last wins the pixels, which TRAIL_SORT_KEY_EXPRESSION
- * explains is honest within a tier. `@unvalidated`: how a third thick line
- * and a third badge read in the opening frame and over that shared tread.
- * What would settle it is the frames #2104 promises the maintainer before
- * the push.
+ * Where the Highlands Trail shares tread with the A.T. - within 25 m for
+ * 2.04 km near Bellvale Mountain, NY, in production release 2026-10-17-2,
+ * measured as WIREFRAMES.md §3 records - the A.T. is the line seen, as at
+ * every zoom buildMapStyle draws its lines after the network's and no
+ * two-tone pair marks that stretch (§3 says why). Two network
+ * through-routes on one tread are two lines of equal width and equal sort
+ * key, and whichever is drawn last wins the pixels, which
+ * TRAIL_SORT_KEY_EXPRESSION explains is honest within a tier; nobody has
+ * looked for such a stretch. The maintainer approved the before/after
+ * frames on 2026-12-12 ("Ship as shown"); they show the opening frame and
+ * the shared tread at z12, on a screen indoors. `@unvalidated`: how a third
+ * thick line and a third badge read outdoors. What would settle it is
+ * **#105 — Outdoor usability pass — sunlight glare and gloved, one-handed
+ * use**.
  */
 export const PRIMARY_TRAIL_SOURCES: readonly string[] = [
   CENTERLINE_SOURCE,

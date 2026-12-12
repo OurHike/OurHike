@@ -374,7 +374,7 @@ export function buildLineDetail(
   // with a spur record is what SPUR_TRAILS.md calls a spur; the rest are
   // side trails - Access approaches, alternate routes - that ATC classifies
   // as something else.
-  const kind = chosenThroughRoute
+  const kind: string | null = chosenThroughRoute
     ? trailName
     : throughRoute
       ? // By the name this build shows, not the published one, and with the
@@ -383,7 +383,18 @@ export function buildLineDetail(
         // trail-mark lookup below for why an A.T. line never reaches it. The
         // Long Path's name passes through unchanged; NYNJTC's "Highlands"
         // becomes its own "Highlands Trail" (#2104).
-        (displayTrailName(line.name, line.source) ?? trailName)
+        //
+        // NULL WHEN THE LINE PUBLISHES NO NAME, and the heading is then the
+        // blaze alone. This fell back to `trailName` until 2026-12-12, which
+        // headed a nameless Long Path or Highlands Trail line "Appalachian
+        // Trail" - a different trail's name. This module never works out
+        // which trail a line is from its source: `name` and `trailMark`
+        // below both read `line.name` and omit without it, so the heading
+        // omits with them. The badge is different - map/trailBadges.ts's
+        // registryNameForSource names a nameless Long Path "Long Path" - so
+        // on such a line the plate and this heading do not match; neither
+        // names the wrong trail.
+        displayTrailName(line.name, line.source)
       : spur !== undefined
         ? 'spur'
         : 'side trail'
@@ -575,7 +586,10 @@ export function buildLineDetail(
     sharedName === null ? null : `Shares this stretch with ${sharedName}.`
 
   return {
-    heading: `${blazeLabel(line.blazeColor)} · ${kind}`,
+    heading:
+      kind === null
+        ? blazeLabel(line.blazeColor)
+        : `${blazeLabel(line.blazeColor)} · ${kind}`,
     // A CHOSEN through-route's name is already the heading (kind IS
     // trailName), so printing it again under itself would be the same fact
     // twice in adjacent lines. Any other through-route - the Long Path,

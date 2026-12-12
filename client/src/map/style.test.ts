@@ -3482,8 +3482,9 @@ describe('the Highlands Trail as a main trail (#2104)', () => {
     zoom = 12,
   ): unknown => {
     const found = built.layers.find((l) => l.id === id)
+    if (!found) throw new Error(`no layer ${id} in the built style`)
     const compiled = createExpression(
-      (found?.paint as Record<string, unknown>)[property] as never,
+      (found.paint as Record<string, unknown>)[property] as never,
       (property === 'line-width' ? widthSpec : dashSpec) as never,
     )
     if (compiled.result === 'error') throw new Error(`${property} on ${id} is not valid`)

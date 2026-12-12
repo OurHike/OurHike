@@ -50,8 +50,8 @@
 // Highlands Trail as a main trail, beside the A.T. and the Long Path**
 // (the maintainer's poll, 2026-12-12). pipeline/reference/trail_marks.json
 // records no Highlands Trail mark cleared to ship, so it gets no
-// BADGE_MARK_BY_SOURCE entry, and it is the first badge drawn off the SOURCE
-// list with an empty slot - in New Jersey and the Hudson Highlands, beside
+// BADGE_MARK_BY_SOURCE entry, and it is the first BADGE_SOURCES badge with
+// an empty slot - in New Jersey and the Hudson Highlands, beside
 // the A.T.'s and the Long Path's marked ones. The fitted draw in markFitBox
 // is still invisible: all four registry marks are square or all but
 // (at-logo.png and the two SVGs are exactly 1:1; lp-logo.png is 150x151, so

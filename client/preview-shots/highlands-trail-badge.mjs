@@ -11,10 +11,12 @@
 //
 // WHAT THE BADGE SHOULD LOOK LIKE: the plate and the name, with NO marker.
 // No Highlands Trail mark is cleared to ship, so map/trailBadges.ts's
-// BADGE_MARK_BY_SOURCE has no row for it - the first badge drawn off the
-// SOURCE list with an empty slot. A marker here would be a defect. The name
-// is "Highlands Trail" although the data says "Highlands": lib/trails.ts's
-// STEWARD_NAMES_BY_SOURCE has why.
+// BADGE_MARK_BY_SOURCE has no row for it - the first BADGE_SOURCES badge with
+// an empty slot. It is not the first markless plate on the map: five trails
+// map/longTrailNames.ts badges by name already draw one, and
+// mountains-to-sea-badge.mjs photographs one of them. A marker here would be
+// a defect. The name is "Highlands Trail" although the data says
+// "Highlands": lib/trails.ts's STEWARD_NAMES_BY_SOURCE has why.
 //
 // WHERE THE CAMERA POINTS, MEASURED against production release 2026-10-17-2's
 // network_overview.geojson (read 2026-12-12): the Highlands Trail's one

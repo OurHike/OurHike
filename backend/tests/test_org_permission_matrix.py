@@ -930,3 +930,62 @@ def test_a_records_photo_reaches_its_volunteer_and_its_reviewers_and_is_a_404_to
         assert response.status_code == 200
     else:
         assert response.status_code == 404
+
+
+@pytest.fixture
+def survey_record(db_session, survey_world):
+    """`survey_world` with one submitted record of the enrolled volunteer's,
+    on a structure in the world's section, which the supervisor's role
+    reaches."""
+    volunteer = survey_world["people"][ENROLLED_VOLUNTEER]
+    structure = InventoryStructure(
+        club_id=survey_world["org"].id,
+        section_id=survey_world["section"].id,
+        kind="bridge",
+        lat=41.43,
+        lon=-73.88,
+        created_by=volunteer.id,
+    )
+    db_session.add(structure)
+    db_session.flush()
+    record = InventoryObservation(
+        structure_id=structure.id,
+        club_id=survey_world["org"].id,
+        volunteer_id=volunteer.id,
+        captured_at=utc_now(),
+        lat=41.43,
+        lon=-73.88,
+        accuracy_m=4.3,
+        readings_count=1,
+        readings_seconds=0,
+        readings=[{"lat": 41.43, "lon": -73.88, "acc": 4.3, "t": 0}],
+        condition="poor",
+        repair="major",
+    )
+    db_session.add(record)
+    db_session.commit()
+    return {**survey_world, "record": record.id}
+
+
+@pytest.mark.parametrize("who", SURVEY_PEOPLE)
+def test_the_review_queue_reaches_the_local_chair_and_section_supervisors_only(client, survey_record, who):
+    """#1989 — The club's chain reviews: accept, send back, merge, not ours, each with a note and an audit column, and a section supervisor sees only their sections.
+
+    The Local Chair is any approved club admin (decided 2026-11-04). The
+    volunteer who logged a record does not review it, and neither does a
+    maintainer whose assignment is on the same section."""
+    response = _call(client, survey_record, who, "get", "/clubs/{slug}/inventory/queue")
+    expected = _expected({ADMIN, CODEOWNER, SUPERVISOR}, who)
+
+    assert response.status_code == (200 if expected is None else expected)
+
+
+@pytest.mark.parametrize("verb", ["accept", "return", "not-ours"])
+@pytest.mark.parametrize("who", SURVEY_PEOPLE)
+def test_only_the_local_chair_and_the_records_section_supervisor_can_review_it(client, survey_record, who, verb):
+    """#1989 — The club's chain reviews: accept, send back, merge, not ours, each with a note and an audit column, and a section supervisor sees only their sections."""
+    path = f"/clubs/{{slug}}/inventory/observations/{survey_record['record']}/{verb}"
+    response = _call(client, survey_record, who, "post", path, {"note": "Checked against the 2017 list."})
+    expected = _expected({ADMIN, CODEOWNER, SUPERVISOR}, who)
+
+    assert response.status_code == (200 if expected is None else expected)

@@ -13,8 +13,10 @@ Three issues land the front of it, on the access rules in
 - #1986 — Observation photos use the report pipeline with a key of their own
   and no table: the record's photos.
 
-The review queue, areas, claims, walks and exports arrive with their own
-issues.
+The review queue and its four verbs are `app/routers/inventory_review.py`
+(#1989 — The club's chain reviews: accept, send back, merge, not ours, each
+with a note and an audit column, and a section supervisor sees only their
+sections). Areas, claims, walks and exports arrive with their own issues.
 
 **Nothing here notifies anybody.** OurHike sends no notifications at all
 (client/src/test/noNotifications.test.ts); enrolling is a row, not an
@@ -49,6 +51,7 @@ from app.core.photos import (
     store_photo_object,
 )
 from app.core.time import to_naive_utc, utc_now
+from app.core.trail_axis import place_structure
 from app.db.session import get_db
 from app.models.club import OrgState
 from app.models.inventory import (
@@ -393,6 +396,15 @@ def _structure_for(
         # Flushed now: these models declare no relationships, so nothing else
         # tells the session to insert the structure before the record on it.
         db.flush()
+        # Placed now, not on its first accept, so the record reaches the
+        # supervisor of the section it is in: `require_inventory_reviewer`
+        # gives a structure with no section to the Local Chair alone, and a
+        # new structure placed only on accept would never reach anybody else
+        # (the question PR #2030 left for #1989 — The club's chain reviews:
+        # accept, send back, merge, not ours). The record's own mile still
+        # waits for accept; the structure's point is the record's, so this
+        # is the placement accept would compute for it.
+        place_structure(db, structure)
         return structure
     if structure.club_id != enrollment.club_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That structure id is already taken")

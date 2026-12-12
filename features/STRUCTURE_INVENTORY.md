@@ -173,7 +173,11 @@ section line, `org_sections.geometry` (GeoJSON LineString as text, with `start_m
 mile and the distance off the line. Pure Python, no PostGIS, by the repository's standing
 choice. The client never sends a mile; `mile` and `off_line_ft` are nullable server
 columns filled on accept, and by `backend/scripts/inventory_place.py` for records accepted
-before their club drew its sections.
+before their club drew its sections. **A new structure is placed on upload** (its section,
+mile and distance, from the record that created it), so the record reaches the supervisor
+of the section it is in: `require_inventory_reviewer` gives a structure with no section to
+the Local Chair alone. The record's own mile still waits for accept (#1989 — The club's
+chain reviews: accept, send back, merge, not ours).
 
 **A club that has drawn no sections gets no mile.** Decided 2026-11-04 by the maintainer by
 poll, over the handoff's fallback to the published `trails.geojson` and `trail_miles.json`.
@@ -477,6 +481,8 @@ cited in place above and not repeated.
 | Sampling stops after **40 s**, or at **3** consecutive readings within **20 m** | Location screen | `@unvalidated` | A real phone under canopy: the time at which more readings stop moving the median |
 | `gps_lock` is true at accuracy **≤ 20 m** for **3** consecutive readings | Location chips, the row | `@unvalidated` | The accuracy at which readings stop scattering on a real phone under canopy |
 | The server's mile agrees with the client's to **0.05 mi** | `trail_axis.py` tests | `@unvalidated` | One real section's line (conflict 1) |
+| The review queue puts Unsafe first, then the **oldest upload** | `inventory_review.read_review_queue` | `@unvalidated`: a choice made in #1989; the handoff's mock lists one section newest first | A Local Chair working a real queue |
+| The server numbers a structure `<KIND>-<n>` and builds no `<trail>-<state>-` prefix | `inventory_review.next_code` | Reasoned: the registry holds no trail code and no state, so a prefix would be a guess; a reviewer may send the long form on the first accept. Five of the twelve kind letters (CS, BL, KI, PK, OT) are `@unvalidated` picks | The club's own numbering, if it has one |
 | A record more than **3 mi** from every drawn section gets no mile | `trail_axis.MAX_OFF_LINE_FT` | Reasoned: the client's `MAX_OFF_TRAIL_MILES`, so the server and the phone refuse the same points | None needed while the client's gate stands; it moves when that one does |
 | The outbox banner shows when anything has waited **more than a day** | Waiting to upload | Reasoned: the screen's own copy, "waits a day" | None needed; it is a wording decision, not a safety threshold |
 | **79** plates; **3** finished (Sign, Blaze, Steps) | Field cards | Measured: counted in `plates_manifest.json` and `plates/` on 2026-11-04 | |

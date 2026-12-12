@@ -1,10 +1,12 @@
 # Hike It Forward
 
 A thank-you challenge for New York–New Jersey Trail Conference volunteers, March 1 to October 1, 2027 (#2102).
-Volunteers pick from 101 challenges: 56 hikes to places on the Appalachian Trail, the Long Path and the Highlands
-Trail, and 45 kinds of trail work on any Trail Conference trail. Three of each is **Trail Legs**; five of each,
+Volunteers pick from 102 challenges: 56 hikes to places on the Appalachian Trail, the Long Path and the Highlands
+Trail, and 46 kinds of trail work on any Trail Conference trail. Three of each is **Trail Legs**; five of each,
 with a hike on all three trails, is **Triple Crowner**. Finishers go into a random prize drawing; there is no
 leaderboard. Every trail-work challenge sends the volunteer to the portal's own hours form, which is the point.
+One of them, **It's a Date**, has the volunteer put four trail-work days on their own calendar from the app
+([SPEC.md](SPEC.md), "It's a Date").
 
 [SPEC.md](SPEC.md) is the contract the parts are built against: the words the app uses, the data, the web app's
 API, identity and the tests. Read it before changing anything.

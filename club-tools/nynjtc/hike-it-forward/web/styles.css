@@ -2791,3 +2791,377 @@ fieldset.chipset .chips {
     max-width: none;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------- */
+/* It's a Date (W46), the two steps that replace the big button (js/ui/schedule.js), and the celebration's
+   "On your calendar" panel (js/ui/celebrate.js). Built from the tokens above; nothing new but the shapes. */
+
+.sched {
+  margin-top: 18px;
+}
+
+.sstep {
+  margin: 0 0 14px;
+  padding: 14px 14px 14px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1.5px solid var(--line);
+}
+
+.sstep-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sstep-n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--deep);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.sstep-h h2 {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--deep);
+}
+
+.sstep-sub {
+  margin: 6px 0 12px;
+  font-size: 16px;
+}
+
+.sstep-fine {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.sdays {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sday-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.sday-k {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sday-dow {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--deep);
+}
+
+.sday.blank .sday-dow {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sday-in {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 8px;
+}
+
+.sday-in input[type='date'] {
+  min-height: 48px;
+  padding: 10px 10px;
+  font-size: 16.5px;
+}
+
+.sday.blank input[type='date'] {
+  border-style: dashed;
+  border-color: #a9b3ac;
+}
+
+.sday-in select {
+  min-height: 48px;
+  width: 100%;
+  padding: 10px 30px 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2356615b' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: var(--ink);
+  font: 16.5px/1.2 var(--sans);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.calbtns {
+  display: grid;
+  gap: 8px;
+}
+
+.calbtn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: 600 17px/1.2 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.calbtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.calbtn .cal-ic {
+  width: 26px;
+  height: 26px;
+}
+
+.cal-t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.cal-t b {
+  font-weight: 700;
+}
+
+.cal-t small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.cal-trail,
+.cal-caret {
+  color: var(--muted);
+}
+
+.cal-caret {
+  transform: rotate(-90deg);
+}
+
+.cal-caret.up {
+  transform: rotate(90deg);
+}
+
+.calbtn.open {
+  border-color: var(--green);
+  border-radius: 12px 12px 0 0;
+}
+
+.calmore {
+  padding: 10px 12px 12px;
+  border: 1.5px solid var(--green);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #fbfdfb;
+  font-size: 15.5px;
+}
+
+.calmore > .btn {
+  margin-top: 10px;
+}
+
+.calrows {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.calrow-t b {
+  display: block;
+}
+
+.calrow-t span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.calrow-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  color: var(--deep);
+  font-weight: 700;
+}
+
+.calstatus {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dark);
+}
+
+.evprev {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1.5px dashed #b9c2bb;
+  font-size: 15px;
+}
+
+.evprev-k {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.evprev-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.evprev-n {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.evprev-u {
+  color: var(--deep);
+  text-decoration: underline;
+}
+
+.cel-days {
+  max-width: 340px;
+  margin: 18px auto 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  text-align: left;
+}
+
+.cel-days-k {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.cel-days ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.cel-days-n {
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.calneeds {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: -4px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--orange-text);
+}
+
+.calneeds .ic {
+  margin-top: 2px;
+}
+
+/* "Or copy the four dates" under the calendar buttons, and the signal line in Google's panel. */
+.calcopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target);
+  margin-top: 2px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--deep);
+  font: 600 16px/1.2 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.calcopy:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.calmore-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--orange-text);
+}
+
+.calmore-warn .ic {
+  flex: none;
+  margin-top: 2px;
+}
+
+.calmore > p + p {
+  margin-top: 6px;
+}
+
+.cel-days-how {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--gold);
+}
+
+/* The note's words, not its icon (which is a span too). */
+.sched .notice > span:not(.ic) {
+  flex: 1;
+}

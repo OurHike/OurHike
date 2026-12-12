@@ -10,7 +10,7 @@ folders into place. [`../SPEC.md`](../SPEC.md) is the contract (screens, words, 
 | `index.html`, `styles.css` | The page and its one stylesheet. System fonts; nothing to download |
 | `js/app.js` | Starts everything, keeps the volunteer's season in one state object, draws the screen the address names |
 | `js/router.js` | The addresses (`#/season`, `#/challenge/H03`, `#/log/H03?label=…`) and the tab bar's five tabs |
-| `js/ui/` | One module per screen (welcome, season, map, challenges, challenge, log, celebrate, crew, prizes, install), and `parts.js` for the pieces they share: tiles, trail tags, meters, the demo strip, the waiting bar |
+| `js/ui/` | One module per screen (welcome, season, map, challenges, challenge, log, celebrate, crew, prizes, install), `schedule.js` for It's a Date's two steps on its challenge screen, and `parts.js` for the pieces they share: tiles, trail tags, meters, the demo strip, the waiting bar |
 | `js/format.js` | The sentences and dates the screens print, in SPEC.md's words |
 | `js/tiles.js` | What a challenge's tile shows (photo, icon or "photo to come") and the trail-work Tint colours |
 | `js/map.js`, `js/map-data.js` | MapLibre (pinned on unpkg), the OpenFreeMap basemap, and the trails, diamonds, Deli Blaze stops and work spots drawn over it |
@@ -25,6 +25,8 @@ folders into place. [`../SPEC.md`](../SPEC.md) is the contract (screens, words, 
 | `js/photos.js` | Shrinking photos to 1600 px JPEG and base64 |
 | `js/labels.js` | The big button's rotating label and its celebration line |
 | `js/progress.js` | Counts, Trail Legs, Triple Crowner, and the next-step sentence |
+| `js/calendar.js` | It's a Date: the calendar file (`.ics`) with all four days, one Google Calendar link per day, and the suggested Saturdays |
+| `js/schedule.js` | It's a Date: the days kept on the phone, and logging the challenge the moment they go to a calendar |
 | `js/offline.js` | The page's half of offline: registers `sw.js`, keeps the outbox moving |
 | `icons/` | Phosphor fill icons (MIT, `icons/LICENSE-phosphor.txt`) and the app icon |
 | `content/` | **Not committed.** A copy of `../content/`, made at deploy (below). Ignored by `web/.gitignore` |
@@ -103,6 +105,10 @@ Each is marked `@unvalidated` where it lives.
 - **A photo sent twice.** An answer lost to a timeout means the photo is sent again. `Code.gs` answers
   `duplicate: true` for an `(entry_id, n)` it already has, which keeps it to one file; that was read in its
   source, not run against a real Drive.
+- **It's a Date on real phones.** Whether the calendar file strands the app installed on an iPhone's home screen
+  (the first thing to try), whether an iPhone offers "Add All", Outlook on a phone, Android's calendar apps, Google
+  signed in on a phone, and the reminder times: [`../SPEC.md`](../SPEC.md), "It's a Date", lists each and what it
+  rests on.
 - **Older Firefox.** Module service workers arrived in Firefox 147 (MDN browser-compat-data, read 2026-12-11).
   Before that, registration fails and the app works with signal only.
 
@@ -154,7 +160,8 @@ Each is marked `@unvalidated` where it lives.
 ## Tests
 
 From `club-tools/nynjtc/hike-it-forward/`: `node --test "tests/web/**/*.test.mjs"` (Node 22, no packages). They cover
-the pure logic: content lookups, labels, progress and the next-step sentence, photo sizing and base64, the queue
+the pure logic: content lookups, labels, progress and the next-step sentence, photo sizing and base64, It's a Date's
+calendar file, Google links, suggested days and when it logs (`calendar.test.mjs`, `schedule.test.mjs`), the queue
 against an in-memory store and a fake Apps Script, the API's request shapes, and identity; and for the screens,
 the router, the sentences and dates, the tile faces and colours (with their WCAG contrast), the map's GeoJSON and
 generated diamond images, the basemap fallback, the icon list, the banned words, `sw.js`'s file list and icon

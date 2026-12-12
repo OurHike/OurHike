@@ -18,7 +18,7 @@ const contrast = (a, b) => {
 };
 
 describe('tiles.js tileFace(): every challenge has a face', () => {
-  it('gives each of the 101 challenges a photo, an icon or "photo to come"', () => {
+  it('gives each of the 102 challenges a photo, an icon or "photo to come"', () => {
     for (const c of content.challenges) {
       const face = tileFace(c);
       assert.ok(['photo', 'icon', 'to-come'].includes(face.type), c.id);

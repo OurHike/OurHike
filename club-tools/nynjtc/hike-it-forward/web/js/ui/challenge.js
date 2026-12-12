@@ -6,6 +6,9 @@
 //
 // Episodes follow OurHike's podcast pattern: nothing contacts Spotify until ▶ is tapped, and ↓ opens the episode
 // in a podcast app, outside this one.
+//
+// A challenge with `schedule` (It's a Date, W46) has no big button: its two steps (ui/schedule.js) take its place,
+// because sending the days to a calendar is what logs it (SPEC.md, "It's a Date").
 
 import { episodesFor, trailLabel } from '../content.js';
 import { formatDay, kindTrailLine, spotifyEmbedUrl } from '../format.js';
@@ -14,6 +17,7 @@ import { challengePlaces, stopPoints } from '../map-data.js';
 import { href } from '../router.js';
 import { h, icon, srOnly } from './dom.js';
 import { appBar, challengeArt, creditLine, kindIcon, tintStyle, trailTag } from './parts.js';
+import { scheduleBlock } from './schedule.js';
 
 function lastDone(state, id) {
   return state.records
@@ -154,7 +158,7 @@ function boundsOfStops(stops) {
   ];
 }
 
-export function render({ state, route, back }) {
+export function render({ state, route, back, navigate, refresh }) {
   const { content } = state;
   const c = content.byId.get(route.id);
   if (!c) {
@@ -168,8 +172,10 @@ export function render({ state, route, back }) {
   }
   const work = c.kind === 'work';
   const done = lastDone(state, c.id);
-  const pick = nextLabel(content.labels, c.kind);
+  // Only a challenge with the big button picks a label: picking one also remembers it, to avoid it next time.
+  const pick = c.schedule ? null : nextLabel(content.labels, c.kind);
   const mini = miniMap(state, c);
+  const sched = c.schedule ? scheduleBlock({ state, challenge: c, navigate, refresh }) : null;
 
   const art = challengeArt(c, { size: 'large' });
   const credit = creditLine(c);
@@ -201,9 +207,17 @@ export function render({ state, route, back }) {
       { class: 'body challenge' },
       big,
       done
-        ? h('p', { class: 'done-line' }, icon('check-fat'), `Done ${formatDay(done.done_on)}. Logging it again is fine; it still counts once.`)
+        ? h(
+            'p',
+            { class: 'done-line' },
+            icon('check-fat'),
+            sched
+              ? `Done ${formatDay(done.done_on)}. Plans change: change a day and add them again, and it still counts once.`
+              : `Done ${formatDay(done.done_on)}. Logging it again is fine; it still counts once.`,
+          )
         : null,
       h('p', { class: 'what' }, h('b', {}, 'What to do. '), c.ask),
+      sched?.el,
       !work && c.trail !== 'AT' && c.trail !== 'LP' && c.trail !== 'HT'
         ? h('p', { class: 'trail-note' }, trailTag(c.trail), ' ', c.trail === 'ALL' ? 'Counts for all three trails.' : 'Counts for the trail you pick when you log it.')
         : null,
@@ -212,16 +226,18 @@ export function render({ state, route, back }) {
       // `at_source` and `at_note` are not shown: SPEC.md keeps them "for whoever checks or moves the pin, not shown
       // in the app".
       episodeBlock(content, c),
-      h(
-        'a',
-        {
-          class: 'btn primary block bigbtn',
-          href: href('log', c.id, { label: pick?.label }),
-          'aria-label': ACCESSIBLE_NAME,
-        },
-        icon('sparkle'),
-        h('span', { class: 'bigbtn-t' }, pick?.label ?? 'Log it'),
-      ),
+      sched
+        ? null
+        : h(
+            'a',
+            {
+              class: 'btn primary block bigbtn',
+              href: href('log', c.id, { label: pick?.label }),
+              'aria-label': ACCESSIBLE_NAME,
+            },
+            icon('sparkle'),
+            h('span', { class: 'bigbtn-t' }, pick?.label ?? 'Log it'),
+          ),
     ),
   );
   return { el, title: c.name, cleanup: mini.cleanup };

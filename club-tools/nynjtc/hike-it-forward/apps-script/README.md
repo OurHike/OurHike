@@ -89,7 +89,7 @@ the phone and send it again later"; `retry: false` means sending it again will g
 | `bad_signature` | `sig` is not the HMAC of `vid` | no |
 | `not_configured` | `SECRET` or `PHOTO_FOLDER_ID` is missing from Script Properties, or `SECRET` still says `REPLACE_ME` or is shorter than 32 characters (spaces around it not counted) | yes |
 | `bad_entry`, `bad_entry_id` | no entry object, or an `entry_id` that is not 8–64 letters, digits or hyphens | no |
-| `unknown_challenge` | `challenge_id` is not one of the 101 | no |
+| `unknown_challenge` | `challenge_id` is not one of the 102 | no |
 | `bad_date` | `done_on` is not a real `YYYY-MM-DD` day | no |
 | `outside_season` | `done_on` is outside `SEASON` (March 1 to October 1, 2027; both days count) | no |
 | `bad_trail` | for an `ALL` or `TC` challenge, `trail` is not empty and not one of `AT LP HT ANY ALL TC` (any case). Never for a challenge on one trail or an `ANY` challenge: see below | no |

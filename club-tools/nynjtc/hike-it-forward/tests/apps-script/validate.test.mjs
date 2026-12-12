@@ -49,7 +49,7 @@ test('an entry_id must be 8 to 64 letters, digits or hyphens, since it ends up i
 test('every id in CHALLENGE_IDS is accepted and nothing else is', () => {
   const ids = plain(gs.run('CHALLENGE_IDS'));
   for (const challenge_id of ids) assert.equal(check({ challenge_id }).ok, true, challenge_id);
-  for (const challenge_id of ['H00', 'H57', 'W46', 'X01', ' H02', '', 2]) {
+  for (const challenge_id of ['H00', 'H57', 'W47', 'X01', ' H02', '', 2]) {
     assert.equal(error({ challenge_id }), 'unknown_challenge', String(challenge_id));
   }
 });
@@ -118,7 +118,7 @@ test('an ANY challenge keeps AT, LP or HT in any case; empty, another code or an
 });
 
 test('every challenge in content/challenges.json gets the trail rule its own trail calls for', () => {
-  // Checks the generated CHALLENGE_TRAILS against the content by behaviour, all 101 challenges.
+  // Checks the generated CHALLENGE_TRAILS against the content by behaviour, all 102 challenges.
   for (const { id: challenge_id, trail: own } of CONTENT.challenges) {
     const wrong = own === 'HT' ? 'AT' : 'HT';
     const sentWrong = check({ challenge_id, trail: wrong });

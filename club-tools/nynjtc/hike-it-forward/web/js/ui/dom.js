@@ -21,9 +21,10 @@ export const UI_ICONS = [
   // trail-work section headings (tiles.js SECTION_ICONS)
   'signpost', 'hard-hat', 'house-line', 'plant', 'users-three', 'book-open',
   // everything else the screens use
-  'arrow-up-right', 'boot', 'calendar-dots', 'camera-plus', 'caret-left', 'check-fat', 'clock', 'crosshair', 'crown',
-  'device-mobile', 'dots-three-vertical', 'download-simple', 'export', 'flag', 'fork-knife', 'headphones', 'info',
-  'map-pin', 'minus-circle', 'pause', 'play', 'plus-circle', 'sparkle', 'warning', 'wifi-slash', 'x-circle',
+  'arrow-up-right', 'boot', 'calendar-dots', 'camera-plus', 'caret-left', 'check-fat', 'clipboard-text', 'clock',
+  'crosshair', 'crown', 'device-mobile', 'dots-three-vertical', 'download-simple', 'export', 'file-arrow-down', 'flag',
+  'fork-knife', 'headphones', 'info', 'map-pin', 'minus-circle', 'pause', 'play', 'plus-circle', 'sparkle', 'warning',
+  'wifi-slash', 'x-circle',
 ];
 
 export function h(tag, attrs = {}, ...children) {

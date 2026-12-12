@@ -21,17 +21,17 @@ import { readJson, realContent, tinyContent } from './helpers.mjs';
 describe('content.js indexContent() on the committed content/ files', () => {
   const content = realContent();
 
-  it('indexes all 101 challenges by id, 56 hikes and 45 trail work (SPEC.md, "What it is")', () => {
-    assert.equal(content.challenges.length, 101);
-    assert.equal(content.byId.size, 101);
+  it('indexes all 102 challenges by id, 56 hikes and 46 trail work (SPEC.md, "What it is")', () => {
+    assert.equal(content.challenges.length, 102);
+    assert.equal(content.byId.size, 102);
     assert.equal(challengesByKind(content, 'hike').length, 56);
-    assert.equal(challengesByKind(content, 'work').length, 45);
+    assert.equal(challengesByKind(content, 'work').length, 46);
   });
 
   it('puts every trail-work challenge in exactly one of the sections challenges.json lists', () => {
     const grouped = sectionGroups(content).flatMap((g) => g.challenges.map((c) => c.id));
-    assert.equal(grouped.length, 45);
-    assert.equal(new Set(grouped).size, 45);
+    assert.equal(grouped.length, 46);
+    assert.equal(new Set(grouped).size, 46);
   });
 
   it('keeps the six sections in the order challenges.json lists them, each with its title', () => {
@@ -159,7 +159,7 @@ describe('content.js loadContent() with a fake fetch', () => {
       return { ok: true, status: 200, json: async () => files[name] };
     };
     const content = await loadContent({ fetch });
-    assert.equal(content.challenges.length, 101);
+    assert.equal(content.challenges.length, 102);
     assert.equal(content.labels.length, readJson('labels.json').labels.length);
     assert.ok(asked.every((u) => u.includes('/web/content/')), asked.join(', '));
   });

@@ -1,14 +1,62 @@
 // Screen 7, Celebration (SPEC.md): the label's matching line, the challenge, the new counts, and "Thank you for
 // every mile, and every minute." The tile turns over once and leaves drift down; neither moves for anyone whose
 // phone asks for reduced motion (styles.css).
+//
+// After It's a Date (W46), an "On your calendar" panel lists the days the volunteer just sent, read from what the
+// phone kept for that entry (schedule.js loggedDays), so an old celebration shows the days it logged, not later ones.
 
+import { daysLine, fourDifferentMonths } from '../calendar.js';
 import { trailLabel } from '../content.js';
 import { formatDay, kindCountSentence, waitingSummary } from '../format.js';
 import { celebrationFor } from '../labels.js';
 import { nextStep } from '../progress.js';
 import { href } from '../router.js';
+import { loggedDays } from '../schedule.js';
 import { h, icon } from './dom.js';
 import { challengeArt, kindIcon, tintStyle } from './parts.js';
+
+// What the panel adds after the days, by how they were sent (`sent` in the address, from ui/schedule.js). The
+// celebration opens the moment the days are sent, which hides step 2's own status line, so the one that matters
+// for a file or a copy comes along. A Google link has nothing left to say: each day was opened in Google.
+const SENT_WORDS = {
+  file: 'Downloaded. Open the file to add the days to your calendar, if it has not opened already.',
+  copy: 'Copied. Paste them into any calendar, or a note.',
+  'copy-by-hand': 'Your phone did not let the app copy. Copy the days from this list.',
+};
+
+function storage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The "On your calendar" panel for a scheduling challenge's entry, or null when the phone kept no days for it. */
+function calendarPanel(c, entryId, sent) {
+  if (!c.schedule) return null;
+  const kept = loggedDays(storage(), c.id, entryId);
+  if (!kept) return null;
+  const { days } = kept;
+  return h(
+    'div',
+    { class: 'cel-days' },
+    h('p', { class: 'cel-days-k' }, icon('calendar-dots'), 'On your calendar'),
+    h('ul', {}, days.map((d) => h('li', {}, daysLine([d])))),
+    // W03 The Four Seasons is maintaining your section four times; W19 Time Well Spent is hours reported in four
+    // different months, so it is mentioned only when the days fall in four (late in the season they cannot:
+    // calendar.js suggestDays).
+    h(
+      'p',
+      { class: 'cel-days-n' },
+      'Turn up for all four on your section and that is ',
+      h('i', {}, 'The Four Seasons'),
+      '.',
+      fourDifferentMonths(days) ? [' Four different months, so report the hours each time for ', h('i', {}, 'Time Well Spent'), '.'] : null,
+    ),
+    SENT_WORDS[sent] ? h('p', { class: 'cel-days-how' }, SENT_WORDS[sent]) : null,
+  );
+}
 
 // The leaves: left %, top %, turn, colour. Kept where the words are not: down the sides beside the turned-over
 // tile, a few above the first line, a couple at the foot. The colours are the welcome's mint, orange and gold.
@@ -72,6 +120,7 @@ export function render({ state, route, onChange }) {
       ),
       h('h1', { class: 'cel-h', tabindex: '-1' }, "It's yours."),
       h('p', { class: 'cel-p' }, `${kindCountSentence(p, c.kind)} ${nextStep(p)}`),
+      calendarPanel(c, record.entry_id, route.query.sent),
       h('p', { class: 'cel-thanks' }, 'Thank you for every mile, and every minute.'),
       h(
         'p',

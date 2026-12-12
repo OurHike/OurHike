@@ -20,6 +20,9 @@ const read = (rel) => readFileSync(fileURLToPath(new URL(rel, WEB)), 'utf8');
 const UI_FILES = [
   'js/app.js',
   'js/format.js',
+  // It's a Date's words: the calendar entries' title and notes, the copied text, the entry's note.
+  'js/calendar.js',
+  'js/schedule.js',
   ...readdirSync(fileURLToPath(new URL('js/ui/', WEB)))
     .filter((f) => f.endsWith('.js'))
     .map((f) => `js/ui/${f}`),

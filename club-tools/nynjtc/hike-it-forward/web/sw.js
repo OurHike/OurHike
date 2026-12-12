@@ -38,6 +38,7 @@ const SHELL = [
   './manifest.webmanifest',
   './config.js',
   './js/api.js',
+  './js/calendar.js',
   './js/content.js',
   './js/identity.js',
   './js/labels.js',
@@ -45,6 +46,7 @@ const SHELL = [
   './js/photos.js',
   './js/progress.js',
   './js/queue.js',
+  './js/schedule.js',
   './js/store.js',
   // The screens (index.html, js/app.js and what it imports). The page reports them after its first load as well;
   // listing them here means a phone that closes the app before that report still opens it with no signal.
@@ -62,6 +64,7 @@ const SHELL = [
   './js/ui/map.js',
   './js/ui/challenges.js',
   './js/ui/challenge.js',
+  './js/ui/schedule.js',
   './js/ui/log.js',
   './js/ui/celebrate.js',
   './js/ui/crew.js',

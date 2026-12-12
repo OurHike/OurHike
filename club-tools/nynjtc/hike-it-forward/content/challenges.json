@@ -1252,6 +1252,21 @@
    "icon": "tree"
   },
   {
+   "id": "W46",
+   "kind": "work",
+   "name": "It's a Date",
+   "line": "Schedule four trail-work days today",
+   "ask": "Today, pick four days between now and October 1 to work on your trail, and put all four on your own calendar from this page.",
+   "quip": "The trail asked first. Say yes four times.",
+   "trail": "TC",
+   "section": "own",
+   "icon": "calendar-dots",
+   "icon2": "tree",
+   "schedule": {
+    "days": 4
+   }
+  },
+  {
    "id": "W04",
    "kind": "work",
    "name": "Timber!",

@@ -58,15 +58,15 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: python -m pytest -q
 
-  # The Trail Magic Challenge (club-tools/nynjtc/trail-magic, #2102): pytest for the Python tools, and node --test for
+  # Hike It Forward (club-tools/nynjtc/hike-it-forward, #2102): pytest for the Python tools, and node --test for
   # the PWA's pure logic and the Apps Script with fake Google services. Every test runs on invented fixtures; none
   # reaches the network or the folder's gitignored web/data/.
-  trail-magic:
+  hike-it-forward:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: club-tools/nynjtc/trail-magic
+        working-directory: club-tools/nynjtc/hike-it-forward
     steps:
       - uses: actions/checkout@v7
 
@@ -84,7 +84,7 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: club-tools/nynjtc/trail-magic/requirements-dev.txt
+          cache-dependency-path: club-tools/nynjtc/hike-it-forward/requirements-dev.txt
 
       - uses: actions/setup-node@v7
         if: steps.scope.outputs.run == 'true'

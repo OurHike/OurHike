@@ -1,0 +1,26 @@
+<template>
+    <!-- Every word here is read by volunteers: no "card", no "deck", no abbreviations (SPEC.md, "Words"). -->
+    <section style={cardStyle}>
+        <h2 style={titleStyle}>Hike It Forward</h2>
+        <p style={lineStyle}>Hikes and trail work, March 1 to October 1</p>
+
+        <template lwc:if={isReady}>
+            <div style={rowStyle}>
+                <a href={launchUrl} target="_blank" rel="noopener" style={primaryStyle}>
+                    Open the challenge
+                    <span style={screenReaderOnlyStyle}>(opens in a new tab)</span>
+                </a>
+                <a href={installUrl} target="_blank" rel="noopener" style={secondaryStyle}>
+                    Add to my phone
+                    <span style={screenReaderOnlyStyle}>(opens in a new tab)</span>
+                </a>
+            </div>
+        </template>
+        <template lwc:elseif={isSignedOut}>
+            <p style={noteStyle}>Your challenge link shows here when you are signed in as a volunteer.</p>
+        </template>
+        <template lwc:elseif={isNotReady}>
+            <p style={noteStyle}>The challenge link is not ready yet.</p>
+        </template>
+    </section>
+</template>

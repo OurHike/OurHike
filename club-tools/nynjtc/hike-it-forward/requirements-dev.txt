@@ -1,0 +1,7 @@
+# What the hike-it-forward tools and their tests need, as CI installs it (.github/workflows/club-tools-tests.yml, job
+# hike-it-forward). The tools themselves use the standard library plus Pillow (build_photos.py); pytest and ruff are for
+# the suite and its lint. Pinned beside the pipeline's own pins for the same packages (pipeline/requirements-dev.txt,
+# 2026-12-11), so one Pillow version is tested across the repository.
+pillow==12.3.0
+pytest==9.2.0
+ruff==0.17.3

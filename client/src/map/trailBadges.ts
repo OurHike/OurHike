@@ -39,18 +39,25 @@
 // before it could ship. When a `trail_id` arrives, BADGE_MARK_BY_SOURCE
 // becomes a lookup against the registry and nothing else here changes.
 //
-// NOBODY CAN SEE THAT CHANGE YET, and it is worth knowing why before
-// somebody goes looking for it on a screen. BADGE_SOURCES below has two
-// entries and BADGE_MARK_BY_SOURCE has the same two, so every trail this
-// layer badges today is a trail that HAS a mark - there is no markless badge
-// anywhere in the app to look at. The empty slot appears on the first frame
-// BADGE_SOURCES grows, which is what registering a second steward's
-// through-route does. The same is true of the fitted draw in markFitBox: all
-// four registry marks are square or all but (at-logo.png and the two SVGs
-// are exactly 1:1; lp-logo.png is 150x151, so 1.007:1), so fitting and
-// filling render identically today. That is exactly why a filling draw survived
-// unnoticed, and why both changes are guarded by tests rather than by a
-// picture.
+// WHERE TO SEE THAT CHANGE, since the answer moved twice. When it was made,
+// BADGE_SOURCES and BADGE_MARK_BY_SOURCE held the same two sources, so every
+// badge was a trail that HAD a mark and the empty slot showed nowhere. Two
+// roads have reached it since. map/longTrailNames.ts badges a line by its
+// published NAME (#1543), and 5 of the 22 trails that table names have no
+// steward marker (its SLUGS_WITH_A_STEWARD_MARKER says which) - so those
+// badges are already the plate and the name. And BADGE_SOURCES grew a third
+// source with no mark: NYNJTC's Highlands Trail, under **#2104 — Draw the
+// Highlands Trail as a main trail, beside the A.T. and the Long Path**
+// (the maintainer's poll, 2026-12-12). pipeline/reference/trail_marks.json
+// records no Highlands Trail mark cleared to ship, so it gets no
+// BADGE_MARK_BY_SOURCE entry, and it is the first BADGE_SOURCES badge with
+// an empty slot - in New Jersey and the Hudson Highlands, beside
+// the A.T.'s and the Long Path's marked ones. The fitted draw in markFitBox
+// is still invisible: all four registry marks are square or all but
+// (at-logo.png and the two SVGs are exactly 1:1; lp-logo.png is 150x151, so
+// 1.007:1), so fitting and filling render identically today. That is
+// exactly why a filling draw survived unnoticed, and why both changes are
+// guarded by tests rather than by a picture.
 //
 // WHEN THE PILL HAS NO ROOM, THE MARK STANDS ALONE. The fourth preview frame
 // over Harriman is the reason: with the anchor in the clear and the pins in
@@ -103,7 +110,10 @@ export const TRAIL_BADGE_LAYER_ID = 'trail-badge'
  * badge count roughly constant as networks are added: a state park's forty
  * trails add forty fine lines and forty along-line names, and no badges.
  * The Long Path joined this tier at #1307, the first source promoted off
- * export_nearby_trails.py's write_overview naming it below the seam.
+ * export_nearby_trails.py's write_overview naming it below the seam. The
+ * Highlands Trail joined at #2104, and is the first entry here with no
+ * BADGE_MARK_BY_SOURCE row - the header's "WHERE TO SEE THAT CHANGE" says
+ * why, and trailBadges.test.ts holds that it stays markless.
  *
  * AND THIS LIST IS WHAT "LONG-DISTANCE TRAIL" MEANS TO THE MAP (#1586): "Long
  * trails are those named with pills showing" - the maintainer, 2026-09-18 -
@@ -112,14 +122,23 @@ export const TRAIL_BADGE_LAYER_ID = 'trail-badge'
  * `through_route` flag, which names 142 features on the pinned release's
  * sketch. A trail earns both by joining here.
  */
-export const BADGE_SOURCES: readonly string[] = ['centerline', 'nynjtc_long_path']
+export const BADGE_SOURCES: readonly string[] = [
+  'centerline',
+  'nynjtc_long_path',
+  'nynjtc_highlands_trail',
+]
 
 /**
  * Which registry mark a source wears - the gap named in the header. Keyed
  * off `source` because nothing publishes a `trail_id`; `centerline` is ATC's
  * centerline feed, which is the A.T., and `nynjtc_long_path` is NYNJTC's
  * Long Path feed (#1307) - both in lib/trails.ts. A source with no entry
- * draws no mark at all.
+ * draws no mark at all, and `nynjtc_highlands_trail` deliberately has none
+ * (#2104): no Highlands Trail mark is cleared to ship
+ * (pipeline/reference/trail_marks.json holds no row for it), and
+ * sources.json's `org_marks` block says an organisation's mark is never
+ * approximated. Adding one here is a decision about NYNJTC's identity, not
+ * a gap to fill.
  */
 export const BADGE_MARK_BY_SOURCE: Readonly<Record<string, string>> = {
   centerline: TRAILS.AT.id,

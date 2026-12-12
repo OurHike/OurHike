@@ -1,0 +1,105 @@
+{
+ "_about": "The main button's rotating labels, each with its celebration line; pool any|hike|work. All 20 kept by the organiser, 2026-12-11. The form's own send button always says \"Log it\" and the accessible name is always \"Log this\".",
+ "labels": [
+  {
+   "label": "Sign the register",
+   "celebration": "Signed, sealed, hiked.",
+   "pool": "any"
+  },
+  {
+   "label": "Hike yeah!",
+   "celebration": "Hike yeah! Another one in the books.",
+   "pool": "hike"
+  },
+  {
+   "label": "Bag it",
+   "celebration": "Bagged! Add it to the list.",
+   "pool": "hike"
+  },
+  {
+   "label": "Tick it (the good kind)",
+   "celebration": "Ticked. The only tick you want.",
+   "pool": "any"
+  },
+  {
+   "label": "Crushed it",
+   "celebration": "Crushed, like the granola bar in your pack.",
+   "pool": "any"
+  },
+  {
+   "label": "No rain, no pain",
+   "celebration": "No rain, no pain, no Maine.",
+   "pool": "hike"
+  },
+  {
+   "label": "The trail provides",
+   "celebration": "The trail provides. So did you.",
+   "pool": "any"
+  },
+  {
+   "label": "Tell the tramily",
+   "celebration": "Your trail family is proud.",
+   "pool": "any"
+  },
+  {
+   "label": "Worth a second lunch",
+   "celebration": "Go eat a second lunch. You earned it.",
+   "pool": "any"
+  },
+  {
+   "label": "Two-ramen day",
+   "celebration": "A two-ramen day. Treat yourself.",
+   "pool": "hike"
+  },
+  {
+   "label": "Before hiker midnight",
+   "celebration": "Done before hiker midnight (that's 9 p.m.).",
+   "pool": "any"
+  },
+  {
+   "label": "Pics or it didn't happen",
+   "celebration": "Nah, we trust you. Honor system.",
+   "pool": "any"
+  },
+  {
+   "label": "Smiles, not miles",
+   "celebration": "Smiles, not miles. Both, today.",
+   "pool": "hike"
+  },
+  {
+   "label": "Hike your own hike",
+   "celebration": "You hiked your own hike.",
+   "pool": "hike"
+  },
+  {
+   "label": "Dirt under the nails",
+   "celebration": "Dirt under the nails, card in the deck.",
+   "pool": "work"
+  },
+  {
+   "label": "Sweat equity",
+   "celebration": "Sweat equity, deposited.",
+   "pool": "work"
+  },
+  {
+   "label": "Lopped it",
+   "celebration": "Lopped, dropped and done.",
+   "pool": "work"
+  },
+  {
+   "label": "Tools down",
+   "celebration": "Tools down, boots up.",
+   "pool": "work"
+  },
+  {
+   "label": "Leave it better",
+   "celebration": "You left it better than you found it.",
+   "pool": "work"
+  },
+  {
+   "label": "Trail cred +1",
+   "celebration": "Trail cred: one more.",
+   "pool": "any"
+  }
+ ]
+}

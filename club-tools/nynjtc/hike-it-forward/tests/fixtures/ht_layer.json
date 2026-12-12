@@ -1,0 +1,11 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 4,
+      "geometry": {"type": "LineString", "coordinates": [[-75.19, 40.59], [-75.0, 40.7], [-74.8, 40.86]]},
+      "properties": {"OBJECTID": 4}
+    }
+  ]
+}

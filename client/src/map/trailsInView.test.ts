@@ -22,6 +22,7 @@ import {
   TRAIL_BADGE_ANCHORS,
   BADGE_FIT_PROPERTY,
   BADGE_MARK_PROPERTY,
+  BADGE_NAME_PROPERTY,
   TRAIL_BADGE_MARK_GAP,
   TRAIL_BADGE_MARK_SIZE,
   TRAIL_BADGE_SOURCE_ID,
@@ -653,7 +654,9 @@ describe('badgeFeatures', () => {
     //
     // anchorWithRoom already never picks 'mark' without a mark; this asserts
     // the same invariant where a test can reach it, because the anchor chooser
-    // is module-private and no source in BADGE_SOURCES lacks a mark.
+    // is module-private. When this was written no source in BADGE_SOURCES
+    // lacked a mark; since #2104 nynjtc_highlands_trail does, and 'the
+    // Highlands Trail badge (#2104)' below drives it through the chooser.
     const [feature] = badgeFeatures([
       {
         name: 'Great Western Trail',
@@ -1280,7 +1283,7 @@ describe('indexObstacles', () => {
 describe('two badges wanting the same ground', () => {
   /** Two through-routes whose lines run within a few pixels of each other, so
    *  every anchor either wants overlaps the other's plate. `centerline` and
-   *  `nynjtc_long_path` are the two BADGE_SOURCES, so both earn a badge
+   *  `nynjtc_long_path` are both in BADGE_SOURCES, so both earn a badge
    *  without needing the name table. */
   function twoOnTopOfEachOther() {
     return mapWith({
@@ -1355,5 +1358,74 @@ describe('two badges wanting the same ground', () => {
     const map = mapWith({ [BLAZE_LAYER_ID]: [AT] })
     const [at] = trailsInView(map as unknown as MapLibreMap)
     expect(at.anchor).not.toBeNull()
+  })
+})
+
+describe('the Highlands Trail badge (#2104)', () => {
+  // NYNJTC's Highlands Trail feed joined BADGE_SOURCES under #2104 — Draw the
+  // Highlands Trail as a main trail, beside the A.T. and the Long Path. Its
+  // features publish the name "Highlands" (production release 2026-10-17-2,
+  // in the network sketch and in tile cells n41w075 and n40w075, read
+  // 2026-12-12), and no Highlands Trail mark is cleared to ship.
+  const HUDSON_HIGHLANDS: Array<[number, number]> = [
+    [-74.1, 41.4],
+    [-74.05, 41.41],
+    [-74.0, 41.43],
+  ]
+
+  it('badges an nynjtc_highlands_trail line named "Highlands" as "Highlands Trail", with no mark, on the full plate', () => {
+    const map = mapWith({
+      [NEARBY_BLAZE_UNTAKEN_LAYER_ID]: [
+        line('Highlands', 'nynjtc_highlands_trail', HUDSON_HIGHLANDS, 'Unknown'),
+      ],
+    })
+    const trails = trailsInView(map as unknown as MapLibreMap)
+    expect(trails).toHaveLength(1)
+    expect(trails[0]).toMatchObject({
+      name: 'Highlands Trail',
+      source: 'nynjtc_highlands_trail',
+      throughRoute: true,
+      longTrail: null,
+      takeable: false,
+      badgeFit: 'full',
+    })
+    expect(trails[0].anchor).not.toBeNull()
+
+    const { features } = badgeFeatures(trails)
+    expect(features).toHaveLength(1)
+    expect(features[0].properties?.[BADGE_NAME_PROPERTY]).toBe('Highlands Trail')
+    // The empty slot: '' renders as nothing (trailBadges.ts's text-field),
+    // and the bare-mark form, whose whole content is the mark, is refused.
+    expect(features[0].properties?.[BADGE_MARK_PROPERTY]).toBe('')
+    expect(features[0].properties?.[BADGE_FIT_PROPERTY]).toBe('full')
+  })
+
+  it('badges the named Highlands Trail sketch below the seam the same way', () => {
+    // The network sketch carries this trail's name and `through_route: true`
+    // - one feature, in production release 2026-10-17-2 and in the floor
+    // release 2026-10-10-2 alike (both read 2026-12-12).
+    const map = mapWith({
+      [NETWORK_OVERVIEW_UNTAKEN_LAYER_ID]: [
+        line('Highlands', 'nynjtc_highlands_trail', HUDSON_HIGHLANDS, 'Unknown', {
+          through_route: true,
+        }),
+      ],
+    })
+    const [trail] = trailsInView(map as unknown as MapLibreMap)
+    expect(trail).toMatchObject({ name: 'Highlands Trail', throughRoute: true })
+    expect(trail.anchor).not.toBeNull()
+  })
+
+  it('leaves a "Highlands" line from any other source named as published and unbadged', () => {
+    // The rename is keyed by source (lib/trails.ts's STEWARD_NAMES_BY_SOURCE):
+    // a park layer's line called "Highlands" is somebody else's trail.
+    const map = mapWith({
+      [NEARBY_BLAZE_UNTAKEN_LAYER_ID]: [
+        line('Highlands', 'oprhp_trails', HUDSON_HIGHLANDS, 'Unknown'),
+      ],
+    })
+    const [trail] = trailsInView(map as unknown as MapLibreMap)
+    expect(trail).toMatchObject({ name: 'Highlands', throughRoute: false })
+    expect(badgeFeatures([trail]).features).toHaveLength(0)
   })
 })

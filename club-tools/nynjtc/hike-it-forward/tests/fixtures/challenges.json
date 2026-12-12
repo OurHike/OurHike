@@ -1,0 +1,31 @@
+{
+  "_about": "Invented challenges for tests/test_build_photos.py: one photo from each source, and one challenge with no photo.",
+  "challenges": [
+    {
+      "id": "H01",
+      "kind": "hike",
+      "photo": {"source": "ourhike-r2", "key": "photos/0000test.jpg", "credit": "ATC", "licence": "© ATC, used with permission"}
+    },
+    {
+      "id": "H44",
+      "kind": "hike",
+      "photo": {
+        "source": "wikimedia",
+        "page": "https://commons.wikimedia.org/wiki/File:Invented_test_photo.jpg",
+        "credit": "Someone (Wikimedia Commons, CC BY-SA 3.0)",
+        "licence": "CC BY-SA 3.0"
+      }
+    },
+    {
+      "id": "W02",
+      "kind": "work",
+      "photo": {
+        "source": "nynjtc.org",
+        "url": "https://www.nynjtc.org/wp-content/uploads/2024/09/invented-crew.png",
+        "credit": "NY-NJ Trail Conference",
+        "licence": "The Trail Conference's own photo, from nynjtc.org"
+      }
+    },
+    {"id": "W03", "kind": "work", "icon": "hammer"}
+  ]
+}

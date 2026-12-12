@@ -73,8 +73,12 @@ export interface Trail {
 
 export const TRAILS: Record<string, Trail> = {
   // THE FOUR THIS TABLE HOLDS, and why the other 32 markers in the tree are
-  // not here. AT and LP are the two BADGE_SOURCES; PCT and CDT are reachable
-  // by name through lib/lineDetail.ts.
+  // not here. AT and LP are the two BADGE_SOURCES with a mark; PCT and CDT
+  // are reachable by name through lib/lineDetail.ts. The third BADGE_SOURCES
+  // entry, the Highlands Trail (#2104 — Draw the Highlands Trail as a main
+  // trail, beside the A.T. and the Long Path), has no row: a row needs a
+  // `logo`, and no Highlands Trail mark is cleared to ship. Its name comes
+  // from STEWARD_NAMES_BY_SOURCE below instead.
   //
   // The 32 steward markers shipped on 2026-09-30 are NOT in this table (PCT's
   // and CDT's are, because those two are registry trails), and
@@ -171,9 +175,52 @@ export function trailForName(name: string | null | undefined): Trail | undefined
 }
 
 /**
+ * A steward's own name for its trail, where the feed it publishes spells the
+ * trail shorter - keyed by SOURCE, then by the folded published spelling
+ * (#2104).
+ *
+ * ONE ENTRY, AND IT IS NYNJTC'S. Its Highlands Trail layer publishes
+ * Trail_Name "Highlands" on every row: on all 12 rows read live 2026-08-24
+ * (pipeline/sources.json's notes for `nynjtc_highlands_trail`), and on every
+ * `nynjtc_highlands_trail` feature read from production release 2026-10-17-2
+ * on 2026-12-12: the network sketch's one merged feature, and all 12 section
+ * ids in the context tiles (z5-z8) and in the two network tile cells n40w075
+ * and n41w075 (z9-z14, northern New Jersey and southern New York). The
+ * trail's ends reach the w076 and w074 cells, which were not read. NYNJTC's
+ * own ArcGIS item for that layer is titled "Highlands Trail in NY & NJ -
+ * Fall 2025" (sources.json's `nynjtc_licence`, read 2026-08-24). So
+ * "Highlands Trail" is the steward's own name for the trail, and a badge
+ * printing "Highlands" names the region the trail is named for rather than
+ * the trail.
+ *
+ * WHY KEYED BY SOURCE, which PUBLISHED_ALIASES above is not. That table maps
+ * a spelling to a trail this registry names and holds a mark for; this one
+ * maps a spelling to a name ONLY inside the one feed it was read from. A
+ * line some other publisher names "Highlands" is left exactly as it arrived,
+ * which keeps the refusal PUBLISHED_ALIASES' comment makes - the rename is
+ * not a licence to rewrite other people's data - and needs no measurement of
+ * how many other lines in the country carry that word.
+ *
+ * WHERE THIS IS NOT THE FIX. The pipeline still publishes "Highlands": the
+ * sketch writes a through-route's published spelling unless
+ * pipeline/reference/trail_name_aliases.json maps it to a trail's name, and
+ * that file has no Highlands Trail row. Adding one would rename it at the
+ * source, and would also make map/longTrailNames.ts resolve the bare name
+ * "highlands" from any publisher inside its box - a name-only match this
+ * table avoids.
+ */
+const STEWARD_NAMES_BY_SOURCE: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  nynjtc_highlands_trail: { highlands: 'Highlands Trail' },
+}
+
+/**
  * The name to SHOW for a published trail name: this registry's name where the
- * publisher's spelling is one it knows, the publisher's own spelling
- * everywhere else, and null where there is no name to show at all.
+ * publisher's spelling is one it knows, the steward's own name where its feed
+ * spells the trail shorter (STEWARD_NAMES_BY_SOURCE, which needs `source`),
+ * the publisher's own spelling everywhere else, and null where there is no
+ * name to show at all.
  *
  * The one place the rename happens, so the badge, the legend's "Trails in
  * view" row and the line sheet cannot drift apart on what the same trail is
@@ -185,9 +232,17 @@ export function trailForName(name: string | null | undefined): Trail | undefined
  * name this map invented is a fact about somebody else's data that nobody
  * stands behind (map/trailLabels.test.ts says the same about "Unnamed").
  */
-export function displayTrailName(name: string | null | undefined): string | null {
+export function displayTrailName(
+  name: string | null | undefined,
+  source?: string | null,
+): string | null {
   if (name === null || name === undefined) return null
   const trimmed = name.trim()
   if (trimmed === '') return null
-  return aliasedTrail(trimmed.toLowerCase())?.name ?? trimmed
+  const folded = trimmed.toLowerCase()
+  const stewardName =
+    source === null || source === undefined
+      ? undefined
+      : STEWARD_NAMES_BY_SOURCE[source]?.[folded]
+  return aliasedTrail(folded)?.name ?? stewardName ?? trimmed
 }

@@ -7,7 +7,12 @@ import {
   neverShout,
   LONG_TRAIL_NAME_COUNT,
 } from './longTrailNames'
-import { badgeMarkImageId, BADGE_SOURCES, stewardMarkImageId } from './trailBadges'
+import {
+  badgeMarkImageId,
+  BADGE_MARK_BY_SOURCE,
+  BADGE_SOURCES,
+  stewardMarkImageId,
+} from './trailBadges'
 
 // Which published line name is which long trail (#1543), and the two defects
 // the table caught in the badge's own mark resolver.
@@ -247,10 +252,28 @@ describe('badgeMarkImageId', () => {
     expect(badgeMarkImageId('dec_hiking_trails', null)).toBeNull()
   })
 
-  it('keeps the two source-badged trails working exactly as before', () => {
-    for (const source of BADGE_SOURCES) {
+  it('keeps the A.T. and the Long Path drawing their BADGE_MARK_BY_SOURCE marks exactly as before', () => {
+    // Every source with a BADGE_MARK_BY_SOURCE row, not every BADGE_SOURCES
+    // entry: since #2104 the third entry, nynjtc_highlands_trail, has no
+    // row and must not gain a mark here (the next case).
+    const marked = Object.keys(BADGE_MARK_BY_SOURCE)
+    expect(marked).toEqual(['centerline', 'nynjtc_long_path'])
+    for (const source of marked) {
+      expect(BADGE_SOURCES).toContain(source)
       expect(badgeMarkImageId(source, null)).not.toBeNull()
     }
+  })
+
+  it('draws no mark for nynjtc_highlands_trail, the one BADGE_SOURCES entry with none (#2104)', () => {
+    // No Highlands Trail mark is cleared to ship, and "Highlands" is not a
+    // longTrailNames spelling either, so neither road to a mark answers -
+    // the badge is the plate and the name.
+    expect(BADGE_SOURCES).toContain('nynjtc_highlands_trail')
+    expect(longTrailForName('Highlands')).toBeNull()
+    expect(badgeMarkImageId('nynjtc_highlands_trail', null)).toBeNull()
+    expect(
+      badgeMarkImageId('nynjtc_highlands_trail', longTrailForName('Highlands')),
+    ).toBeNull()
   })
 })
 

@@ -102,6 +102,22 @@ def test_preparing_productions_lines_never_delays_a_forecast_and_publishes_nothi
     assert not any("publish.py" in str(step.get("run", "")) for step in job["steps"])
 
 
+def test_productions_lines_job_ends_red_when_its_release_has_no_lines():
+    """Every earlier step may fail without failing the job, so the last one says it: #2117 went unseen because the job
+    skipped its steps and ended green while no production area closure was cut."""
+    steps = _steps(WEATHER, "production-lines")
+    last = steps[-1]
+
+    assert "exit 1" in last["run"] and not last.get("continue-on-error")
+    condition = " ".join(str(last["if"]).split())
+    assert "steps.lines-release.outcome != 'success'" in condition
+    assert (
+        "steps.lines-release.outputs.release != '' && steps.lines-cache.outputs.cache-hit != 'true' "
+        "&& steps.lines.outcome != 'success'" in condition
+    )
+    assert {"lines-release", "lines-cache", "lines"} <= {step.get("id") for step in steps}
+
+
 def test_every_key_on_either_side_names_the_scripts_schema():
     """No step of either workflow keys the lines without the schema, so none can restore or save an older one's."""
     for workflow, job in ((WEATHER, "build"), (WEATHER, "production-lines"), (CONDITIONS, "publish")):
@@ -161,7 +177,7 @@ def test_a_restore_that_stalls_gives_up_as_a_miss_inside_its_cap_and_never_fails
 
 def test_the_build_names_its_leg_so_the_cut_can_say_when_the_lines_are_another_releases():
     """The restore takes the newest entry the branch can see, which need not be
-    the leg's current release, so step_closure_trail_lines asks the leg's latest.json and warns when it is not."""
+    the leg's current release, so step_closure_trail_lines asks the leg's channels.json and warns when it is not."""
     steps = _steps(CONDITIONS, "publish")
     (build,) = [step for step in steps if step.get("id") == "build"]
 

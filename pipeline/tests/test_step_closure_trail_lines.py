@@ -215,6 +215,13 @@ def test_the_ats_file_is_refused_without_the_nearby_one(tmp_path):
 
 BASE = "https://data.example.org"
 LATEST = f"{BASE}/environments/ua/latest.json"
+CHANNELS = f"{BASE}/environments/ua/channels.json"
+
+
+@pytest.fixture(autouse=True)
+def unpointed(requests_mock):
+    """No channels.json on the leg, so its latest.json names the release, unless a test points it."""
+    requests_mock.get(CHANNELS, status_code=404)
 
 
 def _latest(release):
@@ -236,7 +243,7 @@ def test_lines_of_the_legs_current_release_say_so_and_warn_of_nothing(tmp_path, 
     out = capsys.readouterr().out
     assert "::warning" not in out
     assert "area closures, the ua leg's current release" in summary.read_text()
-    assert requests_mock.call_count == 1, "one read, never retried"
+    assert [request.url for request in requests_mock.request_history] == [CHANNELS, LATEST], "one read each, never retried"
     assert requests_mock.last_request.headers["User-Agent"] == step.USER_AGENT
 
 
@@ -259,6 +266,33 @@ def test_lines_of_another_release_are_still_cut_against_and_warned_of_with_both_
     page = summary.read_text()
     assert f"**{step.OTHER_RELEASE_TITLE}.**" in page
     assert "area closures, not the ua leg's current release, 2026-10-16" in page
+
+
+def test_the_legs_channels_json_names_its_release_before_latest_json_does(tmp_path, monkeypatch, capsys, requests_mock):
+    """Production's latest.json names no release after a promotion, and UA's can name one no phone draws yet (#2117)."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    requests_mock.get(CHANNELS, json={"ua": {"v1": "2026-10-10-2"}})
+    requests_mock.get(LATEST, json=_latest("2026-11-04-2"))
+    argv = ["--warehouse", str(_warehouse(tmp_path)), "--lines", str(_across(tmp_path)), "--leg", "ua", "--base", BASE]
+
+    assert step.main(argv) == 0
+
+    assert "::warning" not in capsys.readouterr().out
+    assert "area closures, the ua leg's current release" in summary.read_text()
+    assert [request.url for request in requests_mock.request_history] == [CHANNELS]
+
+
+def test_a_channels_json_that_cannot_be_read_is_said_as_not_checked(tmp_path, monkeypatch, capsys, requests_mock):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    requests_mock.get(CHANNELS, status_code=503)
+    argv = ["--warehouse", str(_warehouse(tmp_path)), "--lines", str(_across(tmp_path)), "--leg", "ua", "--base", BASE]
+
+    assert step.main(argv) == 0
+
+    assert "::warning" not in capsys.readouterr().out
+    assert f"was not checked: {CHANNELS} could not be read (HTTPError)" in summary.read_text()
 
 
 @pytest.mark.parametrize(

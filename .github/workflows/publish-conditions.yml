@@ -1342,15 +1342,16 @@ jobs:
       # publish-weather.yml next runs in that scope and prepares the new one,
       # and on a branch holding an older entry of its own it can stay the old
       # release for good. So step_closure_trail_lines asks the leg's
-      # latest.json which release is current, one request inside the build,
+      # channels.json which release its phones draw (latest.json when that
+      # names none), inside the build,
       # and when the lines are another release's it says so in a warning and
       # the run's summary, naming both, and never stops the build for it. Run
       # 676 (2026-10-15) restored release 2026-10-10-2's entry, which was UA's
       # current release that morning (Measured: its log, and UA's
       # latest.json read the same day). Production's entries come from
       # publish-weather.yml's `production-lines` job,
-      # which prepares nothing while production's latest.json names no
-      # release (none did on 2026-10-15). With no entry at all (the first
+      # which prepares the release production's channels.json names and ends
+      # red when it cannot (#2117). With no entry at all (the first
       # hours after this lands, or production before its first release) it
       # lands none and warns: every line and point closure still publishes,
       # every area closure, crossed out or shaded, misses the hour, and
@@ -1482,7 +1483,7 @@ jobs:
           DESTINATION__FILESYSTEM__CREDENTIALS__ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
           DESTINATION__FILESYSTEM__CREDENTIALS__REGION_NAME: auto
           NOTICES_READ: ${{ steps.notices.outputs.read }}
-          # step_closure_trail_lines asks this leg's latest.json which release
+          # step_closure_trail_lines asks this leg's channels.json which release
           # is current, to say when the restored lines are another's (step 2c).
           CLOSURE_LINES_LEG: ${{ matrix.data_environment }}
           DATA_BASE_URL: ${{ vars.DATA_BASE_URL }}

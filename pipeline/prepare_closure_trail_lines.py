@@ -15,6 +15,19 @@ it builds the closures and warnings marts from the conditions extract and
 never the trail network, which only the monthly lane builds. This file is
 where the lines come from.
 
+WHICH RELEASE IS CURRENT is what the environment's channels.json names, because
+that is what a phone reads (client/src/lib/dataChannel.ts), and the file list
+and hashes come from that release's own manifest.json. Until #2117 this read
+latest.json, and a promotion never writes a release there (channels.py's
+promote copies the folder and moves channels.json), so production, promoted to
+2026-10-17-2, read as having no release and none of its 368 area closures was
+cut (Measured 2026-12-23). The two can differ on UA as well: on 2026-12-24 its
+channels.json named 2026-10-17-2 and its latest.json 2026-11-04-2. latest.json
+is read only when channels.json answers 404 or has no entry for the
+environment, so nobody has pointed it yet. Any other failure to read
+channels.json raises, since falling back then would read a broken bucket as
+one with no release.
+
 THE INPUT IS EVERY TRAIL LINE THE PHONE DRAWS, from the environment's current
 release (SOURCE_KEYS): its nearby_trails.geojson, the layer a phone draws every
 nearby trail from (nearby_trails.pmtiles is cut from it, pub_nearby_trails.sql
@@ -68,8 +81,10 @@ inside the closures job: "putting that inside the closures job is putting a
 new way to be slow in front of the safety data", whose publish job's caps
 already add to 899 of its 900 seconds
 (.github/tests/test_conditions_build_budget.py). --reuse-dir takes the squares
-step's copy of each file when its sha256 is the one latest.json lists, so a
-release is downloaded once. --release-output writes the release's id first,
+step's copy of each file when its sha256 is the one the release's manifest
+lists, so a release is downloaded once. That step still reads latest.json
+(build_weather_squares.py), so where the two pointers differ its copies are
+another release's and this downloads its own. --release-output writes the release's id first,
 so the weather job looks its cache up by that id and runs this only when no
 entry holds it.
 
@@ -83,8 +98,10 @@ NOTHING IS EVER HALF-WRITTEN. LINES_FILE is written beside itself and renamed
 into place, then RELEASE_FILE, which names the release LINES_FILE holds, so
 an interrupted run leaves the last release's pair whole. A release this
 already holds is not read again (RELEASE_FILE matches), and an environment
-whose latest.json names no release (production's, read 2026-10-11) has
-nothing to prepare: this says so and leaves the directory as it is.
+with no channels.json entry whose latest.json names no release has nothing to
+prepare: this says so and leaves the directory as it is. A channels.json that
+names a release whose manifest lacks one of SOURCE_KEYS is an error, not
+"nothing to prepare": phones are drawing that release's trails uncut.
 
 --from-file (and --at-file) prepares local GeoJSON with no request: the
 fixture build's lines (step_closure_trail_lines.py --geojson), and a hand run
@@ -100,12 +117,14 @@ import tempfile
 from pathlib import Path
 
 import duckdb
+import requests
 
 from lib import data_env
 from lib.atomic_write import write_text_atomically
 from lib.hashing import sha256_file
 from lib.http_retry import download_with_retry, request_with_retry
 from lib.r2_keys import RELEASE_ID_PATTERN
+from lib.releases import RELEASE_MANIFEST_NAME, release_key
 from lib.user_agent import USER_AGENT
 
 ROOT = Path(__file__).parent
@@ -113,7 +132,12 @@ OUT_DIR = ROOT / "data" / "raw" / "closure_trail_lines"
 #: build_weather_squares.py's RELEASE_DIR, where that script leaves the release's line files. Written out rather than
 #: imported: that module imports rasterio and numpy for the half of its job this file does not do.
 REUSE_DIR = ROOT / "data" / "raw" / "weather" / "release"
-#: The nearby trail lines' release artifact, by its key in latest.json.
+#: channels.py's CHANNELS_KEY and DEFAULT_SCHEMA_VERSION, the entry of channels.json a phone reads. Written out rather
+#: than imported: that module imports publish.py and its S3 client. tests/test_prepare_closure_trail_lines.py holds
+#: them equal.
+CHANNELS_KEY = "channels.json"
+CHANNEL_SCHEMA_VERSION = "v1"
+#: The nearby trail lines' release artifact, by its key in the release's manifest.
 NEARBY_KEY = "nearby_trails.geojson"
 #: The A.T.'s own lines' release artifact.
 AT_KEY = "trails.geojson"
@@ -252,7 +276,7 @@ def prepare(
 
 
 def _reusable(reuse_dir: Path | None, key: str, sha256: str) -> Path | None:
-    """The squares step's copy of `key`, when it is the bytes latest.json lists."""
+    """The squares step's copy of `key`, when it is the bytes the release's manifest lists."""
     if reuse_dir is None:
         return None
     candidate = reuse_dir / key
@@ -261,36 +285,75 @@ def _reusable(reuse_dir: Path | None, key: str, sha256: str) -> Path | None:
     return None
 
 
-def fetch(base: str, latest: dict, key: str, scratch: Path, reuse_dir: Path | None) -> Path:
+def fetch(base: str, manifest: dict, key: str, scratch: Path, reuse_dir: Path | None) -> Path:
     """The release's `key` on disk: the squares step's copy when it is the same bytes, else a download, which is
-    refused when its sha256 is not the one latest.json lists (a release folder is written once, so a mismatch is a
+    refused when its sha256 is not the one the manifest lists (a release folder is written once, so a mismatch is a
     torn download or a manifest that does not describe it)."""
-    entry = latest["artifacts"][key]
+    entry = manifest["artifacts"][key]
     if (reused := _reusable(reuse_dir, key, entry["sha256"])) is not None:
-        print(f"{key}: the copy in {reuse_dir} is release {latest['release']}'s, so nothing was downloaded")
+        print(f"{key}: the copy in {reuse_dir} is release {manifest['release']}'s, so nothing was downloaded")
         return reused
     dest = scratch / key
-    download_with_retry(f"{base}/releases/{latest['release']}/{key}", dest, label=key, headers={"User-Agent": USER_AGENT})
+    download_with_retry(f"{base}/{release_key(manifest['release'], key)}", dest, label=key, headers={"User-Agent": USER_AGENT})
     if (digest := sha256_file(dest)) != entry["sha256"]:
         raise SystemExit(
-            f"{key} of release {latest['release']} has sha256 {digest}, and latest.json lists {entry['sha256']}: "
+            f"{key} of release {manifest['release']} has sha256 {digest}, and its manifest lists {entry['sha256']}: "
             "nothing was prepared, and the last release's lines stand"
         )
     return dest
 
 
-def current_release(latest: dict) -> str | None:
-    """The release latest.json names, when it carries every one of SOURCE_KEYS; None when it names none (production's,
-    2026-10-11), or one without them.
+def _release_id(release: object, said_by: str) -> str:
+    """`release`, refused unless it is a release id as lib/r2_keys.py spells one: it goes into a cache key, a step output
+    and a URL."""
+    if not RELEASE_ID_PATTERN.match(str(release)):
+        raise SystemExit(f"{said_by} names release {release!r}, which is not a release id (YYYY-MM-DD, or -N after it)")
+    return str(release)
 
-    Refused unless it is a release id as lib/r2_keys.py spells one, since it goes into a cache key and a step output."""
+
+def current_release(latest: dict) -> str | None:
+    """The release latest.json names, when it carries every one of SOURCE_KEYS; None when it names none, or one without
+    them. Only an environment channels.json does not point is read this way."""
     release = latest.get("release")
     artifacts = latest.get("artifacts") or {}
     if not release or any(key not in artifacts for key in SOURCE_KEYS):
         return None
-    if not RELEASE_ID_PATTERN.match(str(release)):
-        raise SystemExit(f"latest.json names release {release!r}, which is not a release id (YYYY-MM-DD, or -N after it)")
-    return str(release)
+    return _release_id(release, "latest.json")
+
+
+def pointed_release(base: str, environment: str, **request) -> str | None:
+    """The release `environment`'s channels.json names, the one its phones draw; None when there is no such file (404)
+    or it has no entry for this environment. Any other failure raises (the docstring's "WHICH RELEASE IS CURRENT").
+
+    `request` is passed to request_with_retry, for step_closure_trail_lines.py's one unretried read."""
+    try:
+        document = request_with_retry(
+            f"{base}/{CHANNELS_KEY}", label=CHANNELS_KEY, headers={"User-Agent": USER_AGENT}, **request
+        ).json()
+    except requests.HTTPError as error:
+        if error.response is not None and error.response.status_code == 404:
+            return None
+        raise
+    release = (document.get(environment) or {}).get(CHANNEL_SCHEMA_VERSION)
+    return _release_id(release, CHANNELS_KEY) if release else None
+
+
+def current_manifest(base: str, environment: str) -> dict | None:
+    """The current release's `release` and `artifacts`, or None when `environment` has no release to prepare."""
+    headers = {"User-Agent": USER_AGENT}
+    release = pointed_release(base, environment)
+    if release is None:
+        latest = request_with_retry(f"{base}/latest.json", label="latest.json", headers=headers).json()
+        release = current_release(latest)
+        return None if release is None else {"release": release, "artifacts": latest["artifacts"]}
+    url = f"{base}/{release_key(release, RELEASE_MANIFEST_NAME)}"
+    artifacts = request_with_retry(url, label=RELEASE_MANIFEST_NAME, headers=headers).json().get("artifacts") or {}
+    if missing := [key for key in SOURCE_KEYS if key not in artifacts]:
+        raise SystemExit(
+            f"{environment}'s {CHANNELS_KEY} names release {release}, whose manifest lists no {' or '.join(missing)}: "
+            "nothing was prepared, so no area closure can be cut against the trails its phones draw"
+        )
+    return {"release": release, "artifacts": artifacts}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -332,17 +395,20 @@ def main(argv: list[str] | None = None) -> int:
     base = data_env.resolve_base(args.base, env)
     if not base:
         raise SystemExit("No data base URL: pass --base or set DATA_BASE_URL.")
-    latest = request_with_retry(f"{base}/latest.json", label="latest.json", headers={"User-Agent": USER_AGENT}).json()
-    release = current_release(latest)
+    manifest = current_manifest(base, env)
+    release = manifest["release"] if manifest else None
     if args.release_output is not None:
         with args.release_output.open("a", encoding="utf-8") as out:
             out.write(f"release={release or ''}\n")
         print(f"{env}'s current release is {release or 'none'}.")
         return 0
-    if release is None:
-        print(f"{env}'s latest.json names no release carrying {' and '.join(SOURCE_KEYS)}, so there is nothing to prepare.")
+    if manifest is None:
+        print(
+            f"{env} has no {CHANNELS_KEY} entry, and its latest.json names no release carrying "
+            f"{' and '.join(SOURCE_KEYS)}, so there is nothing to prepare."
+        )
         return 0
-    sha256s = {key: latest["artifacts"][key]["sha256"] for key in SOURCE_KEYS}
+    sha256s = {key: manifest["artifacts"][key]["sha256"] for key in SOURCE_KEYS}
     held = prepared(args.out_dir)
     if (
         held
@@ -353,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     with tempfile.TemporaryDirectory(prefix="closure-trail-lines-") as scratch:
-        sources = {key: fetch(base, latest, key, Path(scratch), args.reuse_dir) for key in SOURCE_KEYS}
+        sources = {key: fetch(base, manifest, key, Path(scratch), args.reuse_dir) for key in SOURCE_KEYS}
         document = prepare(sources, args.out_dir, release=release, environment=env, source_sha256s=sha256s)
     size = (args.out_dir / LINES_FILE).stat().st_size
     by_source = ", ".join(f"{entry['lines']:,} from {key}" for key, entry in document["sources"].items())

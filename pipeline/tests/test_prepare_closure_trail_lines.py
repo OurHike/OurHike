@@ -1,8 +1,8 @@
 """prepare_closure_trail_lines.py reads a release's trail lines once, into the file the hourly cut of area closures reads.
 
 The hourly build crosses out an area closure's trails where they run inside it, and these are its lines: the release's
-nearby trail lines and the A.T.'s own trails.geojson (the maintainer, 2026-10-14: "Yes, like any trail"). No test here touches the network: latest.json and the
-downloads are stubbed.
+nearby trail lines and the A.T.'s own trails.geojson (the maintainer, 2026-10-14: "Yes, like any trail"). No test here touches the network: channels.json, latest.json,
+the release's manifest and the downloads are stubbed.
 """
 
 import hashlib
@@ -10,7 +10,9 @@ import json
 
 import duckdb
 import pytest
+import requests
 
+import channels
 import prepare_closure_trail_lines as prepare
 
 LINE_A = {"type": "LineString", "coordinates": [[-73.9700004, 41.03], [-73.97, 41.035]]}
@@ -163,17 +165,31 @@ def _latest(release, sha256s):
 
 @pytest.fixture
 def served(tmp_path, monkeypatch):
-    """latest.json and the release's two line files as a bucket would serve them, and every download counted."""
+    """UA's latest.json and the release's two line files as a bucket would serve them, and every download counted. No
+    channels.json, so latest.json is what names the release; `objects` adds or replaces any other URL's document, and a
+    status number there is answered as that error."""
     bodies = {
         prepare.NEARBY_KEY: _write(tmp_path / "served_nearby.geojson", [_feature("a", LINE_A)]).read_bytes(),
         prepare.AT_KEY: _write(tmp_path / "served_at.geojson", [_feature("centerline:chain:0", AT_LINE)]).read_bytes(),
     }
     sha256s = {key: hashlib.sha256(body).hexdigest() for key, body in bodies.items()}
-    state = {"latest": _latest("2026-10-10-2", sha256s), "downloads": [], "bodies": bodies, "sha256s": sha256s}
+    state = {
+        "latest": _latest("2026-10-10-2", sha256s),
+        "downloads": [],
+        "bodies": bodies,
+        "sha256s": sha256s,
+        "objects": {"https://data.example/environments/ua/channels.json": 404},
+    }
 
     def request(url, **_):
-        assert url == "https://data.example/environments/ua/latest.json"
-        return _Response(state["latest"])
+        if url == "https://data.example/environments/ua/latest.json":
+            return _Response(state["latest"])
+        answer = state["objects"][url]
+        if isinstance(answer, int):
+            response = requests.Response()
+            response.status_code = answer
+            raise requests.HTTPError(f"{answer} for {url}", response=response)
+        return _Response(answer)
 
     def download(url, dest, **kwargs):
         assert kwargs["headers"]["User-Agent"].startswith("OurHike")
@@ -274,6 +290,80 @@ def test_the_release_output_names_the_current_release_and_prepares_nothing(tmp_p
     served["latest"] = {"version": "v", "artifacts": {}}
     prepare.main(["--env", "ua", "--release-output", str(output)])
     assert output.read_text().splitlines()[-1] == "release="
+
+
+PRODUCTION = "https://data.example"
+
+
+def _promoted(served, *, release="2026-10-17-2", artifacts=None):
+    """Production as a promotion leaves it: channels.json names the release, its folder holds the manifest, and the root
+    latest.json names no release and lists only conditions files (read on data.ourhike.org, 2026-12-24)."""
+    listed = _latest(release, served["sha256s"])["artifacts"] if artifacts is None else artifacts
+    served["objects"] |= {
+        f"{PRODUCTION}/channels.json": {"production": {"v1": release}},
+        f"{PRODUCTION}/latest.json": {"release": None, "artifacts": {"conditions/closures.json": {"sha256": "x"}}},
+        f"{PRODUCTION}/releases/{release}/manifest.json": {"release": release, "artifacts": listed},
+    }
+
+
+def test_a_promoted_release_is_read_from_channels_json_when_latest_json_names_none(tmp_path, served):
+    """#2117: production's 368 area closures went uncut because only latest.json was asked."""
+    _promoted(served)
+    output = tmp_path / "github_output"
+    out = tmp_path / "out"
+
+    assert prepare.main(["--env", "production", "--release-output", str(output)]) == 0
+    assert output.read_text() == "release=2026-10-17-2\n"
+
+    assert prepare.main(["--env", "production", "--out-dir", str(out)]) == 0
+    folder = f"{PRODUCTION}/releases/2026-10-17-2"
+    assert served["downloads"] == [f"{folder}/nearby_trails.geojson", f"{folder}/trails.geojson"]
+    held = prepare.prepared(out)
+    assert (held["environment"], held["release"]) == ("production", "2026-10-17-2")
+    assert {key: entry["sha256"] for key, entry in held["sources"].items()} == served["sha256s"]
+
+
+def test_channels_json_wins_over_a_newer_release_in_latest_json(tmp_path, served):
+    """UA on 2026-12-24: phones drew channels.json's 2026-10-17-2 while latest.json named 2026-11-04-2."""
+    served["latest"] = _latest("2026-11-04-2", served["sha256s"])
+    ua = "https://data.example/environments/ua"
+    served["objects"] = {
+        f"{ua}/channels.json": {"ua": {"v1": "2026-10-17-2"}},
+        f"{ua}/releases/2026-10-17-2/manifest.json": _latest("2026-10-17-2", served["sha256s"]),
+    }
+    output = tmp_path / "github_output"
+
+    prepare.main(["--env", "ua", "--release-output", str(output)])
+    assert output.read_text() == "release=2026-10-17-2\n"
+
+
+def test_a_pointed_release_without_the_line_files_is_an_error_not_nothing_to_prepare(tmp_path, served):
+    _promoted(served, artifacts={prepare.NEARBY_KEY: {"sha256": served["sha256s"][prepare.NEARBY_KEY]}})
+
+    with pytest.raises(SystemExit, match="names release 2026-10-17-2, whose manifest lists no trails.geojson"):
+        prepare.main(["--env", "production", "--release-output", str(tmp_path / "github_output")])
+    assert not (tmp_path / "github_output").exists()
+
+
+def test_a_channels_json_that_cannot_be_read_never_falls_back_to_latest_json(tmp_path, served):
+    """Falling back on a 503 would read a promoted production as having no release, and end green."""
+    _promoted(served)
+    served["objects"][f"{PRODUCTION}/channels.json"] = 503
+
+    with pytest.raises(requests.HTTPError):
+        prepare.main(["--env", "production", "--release-output", str(tmp_path / "github_output")])
+    assert not (tmp_path / "github_output").exists()
+
+
+def test_a_channels_json_release_that_is_not_a_release_id_is_refused(tmp_path, served):
+    _promoted(served, release="../../etc")
+
+    with pytest.raises(SystemExit, match="channels.json names release .* not a release id"):
+        prepare.main(["--env", "production", "--release-output", str(tmp_path / "github_output")])
+
+
+def test_the_channels_json_entry_read_is_the_one_channels_py_writes():
+    assert (prepare.CHANNELS_KEY, prepare.CHANNEL_SCHEMA_VERSION) == (channels.CHANNELS_KEY, channels.DEFAULT_SCHEMA_VERSION)
 
 
 def test_a_release_that_is_not_a_release_id_is_refused_before_it_reaches_a_cache_key(tmp_path, served):

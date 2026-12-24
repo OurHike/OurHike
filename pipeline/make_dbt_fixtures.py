@@ -3129,7 +3129,8 @@ def _foot_sheet_answers() -> dict:
 
 
 def _fmst_kml_answers() -> dict:
-    """Three lines in one folder, open, closed and detour, each status in its description and its style, as FMST's map."""
+    """Three lines in one folder, open, closed and detour, each status in its description and its style, and two different
+    lines of one name in a second folder, as FMST's map has had since #2118."""
 
     def placemark(name, status, style, i):
         coordinates = " ".join(f"{x},{y},0" for x, y in _line(i)["coordinates"])
@@ -3149,6 +3150,9 @@ def _fmst_kml_answers() -> dict:
         + placemark("Fixture Gap to Fixture Ford", "Open", "38A800", 0)
         + placemark("Fixture Ford to Fixture Road", "CLOSED", "FF0000", 1)
         + placemark("Fixture River Detour", "Temporary detour", "FFA500", 2)
+        + "</Folder><Folder><name>Fixture Driving Bypass</name>"
+        + placemark("Fixture Road Detour", "Temporary detour", "FFA500", 3)
+        + placemark("Fixture Road Detour", "Temporary detour", "FFA500", 4)
         + "</Folder></Document></kml>"
     )
     # The mid as well as forcekml: every Google My Maps export shares FMST_KML_URL, and an answer matching on forcekml

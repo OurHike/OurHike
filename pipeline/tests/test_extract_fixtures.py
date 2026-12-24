@@ -300,7 +300,7 @@ JSON_API_ROWS = {
     "raw_usgs__usgs_elevated_volcanoes": 2,
     "raw_tehcc__tehcc_wiki_announcements": 2,
     "raw_ouachita__foot_trail_condition_report": 3,
-    "raw_fmst__fmst_helene_status": 3,
+    "raw_fmst__fmst_helene_status": 5,
     # The content feeds and APIs (2026-10-04): each podcast feed's two fixture
     # episodes (make_dbt_fixtures.py's _podcast_feed), TEHCC's template pages and NPS's five lists, two rows each.
     "raw_nysdec__dec_does_what_podcast": 2,

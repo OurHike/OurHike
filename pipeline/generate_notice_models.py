@@ -924,6 +924,9 @@ def render_stg(source: NoticeSource, fields: dict[str, dict]) -> str:
         f"    {_sql_string(source.reader.listing)} as listing,",
     ]
     id_parts = [_text_expression(column, frozenset()) for column in keys]
+    if source.reader.geometry_in_key:
+        # int_closures__club_notices publishes `source_key:source_id` as notice_id, which must be as unique as the key.
+        id_parts.append("{{ geometry_key('base.geom') }}")
     if len(id_parts) == 1:
         lines.append(f"    {id_parts[0]} as source_id,")
     else:

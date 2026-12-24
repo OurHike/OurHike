@@ -127,11 +127,20 @@ def test_the_gap_alerts_stage_their_visibility_as_the_status_and_their_own_statu
     assert "    {{ notice_field('title', '$.rendered') }} as title,\n" in model
 
 
-def test_a_my_maps_line_is_keyed_on_its_folder_name_and_geometry_in_the_model_and_its_duplicates_test(files):
-    """FMST's map holds two different lines both named 'Road Detour' in one folder (#2118), so the base key and
-    duplicates_are_exact's key must both carry the geometry: one without the other drops a line, or stays red."""
+def test_a_my_maps_line_is_keyed_on_its_folder_name_and_geometry_everywhere_it_is_named(files):
+    """FMST's map holds two different lines both named 'Road Detour' in one folder (#2118), so the base key,
+    duplicates_are_exact's key and the source_id its published notice_id is made of must all carry the geometry: one
+    without the others drops a line, stays red, or publishes two notices under one id."""
     base = files[DBT / "models" / "staging" / "fmst" / "notices" / "base" / "base_fmst__fmst_helene_status.sql"]
     assert "geometry_key('geom')" in base
+    staged = files[DBT / "models" / "staging" / "fmst" / "notices" / "stg_fmst__fmst_helene_status.sql"]
+    source_id = staged.split("concat_ws(")[1].split(") as source_id")[0]
+    assert source_id.split() == [
+        "'|',",
+        "{{", "notice_field('folder')", "}},",
+        "{{", "notice_field('name')", "}},",
+        "{{", "geometry_key('base.geom')", "}}",
+    ]  # fmt: skip
     source = next(source for source in generator.notice_sources() if source.key == "fmst_helene_status")
     assert generator._duplicates_key(source) == [
         "'fmst_helene_status'",

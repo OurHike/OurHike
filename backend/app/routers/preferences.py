@@ -151,10 +151,16 @@ def _merged(*, existing: dict | None, incoming: PreferencesIn) -> dict:
     everything, because every one of those keys IS present, whatever value
     it carries; this only protects a key a client does not know exists.
 
+    A stored key THIS RELEASE does not declare is kept too, and only left out
+    of what is answered (`without_retired_keys`). It may be one a later
+    release dropped, or one a newer release saved before a rollback, and
+    nothing here can tell which. Keeping a dead key costs a few bytes until a
+    migration removes it; dropping a live one loses a hiker's setting.
+
     `existing=None` (the first sync for this profile) has nothing to merge
     onto, so every field defaults per PreferencesIn's own schema instead -
     the same starting point a brand-new row has always had.
     """
     if existing is None:
         return incoming.model_dump(mode="json")
-    return {**without_retired_keys(existing), **incoming.model_dump(mode="json", exclude_unset=True)}
+    return {**existing, **incoming.model_dump(mode="json", exclude_unset=True)}

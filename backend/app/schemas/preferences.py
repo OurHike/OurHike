@@ -336,14 +336,17 @@ class PreferencesOut(PreferencesIn):
 
 
 def without_retired_keys(data: dict) -> dict:
-    """A stored preferences blob with every key `PreferencesIn` no longer
-    declares dropped (#1868).
+    """A stored preferences blob, for answering with: every key
+    `PreferencesIn` does not declare is left out (#1868).
 
     The router merges an incoming sync over the stored blob, so a key stored
-    under an older release survives forever, and `PreferencesOut` is
+    under another release stays there, and `PreferencesOut` is
     `extra="forbid"`: the release that drops or renames a field would answer
     every GET and PUT for a row still holding the old key with a
-    ValidationError, a 500. Dropping what the schema no longer names is the
+    ValidationError, a 500. Leaving out what the schema does not name is the
     same repair `repair_stored_background` makes for a value, applied to a key.
+
+    Top-level keys only. One dropped from inside `default_place` would still
+    be a 500; nothing has been.
     """
     return {key: value for key, value in data.items() if key in PreferencesIn.model_fields}

@@ -460,15 +460,17 @@ def test_get_ignores_a_stored_key_the_schema_no_longer_declares(client, db_sessi
     assert "removed_in_a_later_release" not in response.json()
 
 
-def test_put_sheds_a_stored_key_the_schema_no_longer_declares(client, db_session):
-    """#1868: the merge carried the retired key forward forever, and the
-    response built from the committed row then 500ed after the commit."""
+def test_put_keeps_a_stored_key_this_release_does_not_declare_and_leaves_it_out_of_the_answer(client, db_session):
+    """#1868: the response built from the committed row used to 500 after the
+    commit. The key itself stays stored: from here a retired setting and one a
+    newer release saved before a rollback look the same, and dropping the
+    second would lose a hiker's setting for good."""
     user_id = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
     _store_row_with_a_retired_key(db_session, user_id)
 
     response = client.put("/preferences/me", json=_valid_preferences(), headers=auth_headers(user_id))
 
     assert response.status_code == 200
+    assert "removed_in_a_later_release" not in response.json()
     db_session.expire_all()
-    stored = db_session.get(UserPreferences, user_id).data
-    assert "removed_in_a_later_release" not in stored
+    assert db_session.get(UserPreferences, user_id).data["removed_in_a_later_release"] is True

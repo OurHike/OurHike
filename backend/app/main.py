@@ -17,7 +17,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from app.config import settings
 from app.core.body_limit import MAX_REQUEST_BODY_BYTES, BodyLimitMiddleware
 from app.core.edge_cache import NoStoreByDefaultMiddleware
-from app.core.logs import RequestIdMiddleware, configure_logging
+from app.core.logs import RequestIdMiddleware, configure_logging, route_template
 from app.db.session import check_database, database_host
 from app.routers import (
     analytics,
@@ -224,14 +224,16 @@ async def _pool_exhausted(request: Request, exc: PoolTimeoutError) -> JSONRespon
     the body is the one sentence a caller needs.
 
     Logged as a warning, because this handler takes the traceback that used
-    to name the pool: without a line here a full pool leaves only a 503 in
-    the access log, the same as a route this server has switched off.
+    to name the pool: without a line here a full pool leaves only
+    `app.request`'s 503, the same as a route this server has switched off.
+    By the route's template, as that line is (`route_template`): two routes
+    carry a link's whole credential in the path.
     """
     log.warning(
         "no pooled database connection came free in %s s: %s %s answered 503",
         settings.database_pool_timeout_seconds,
         request.method,
-        request.url.path,
+        route_template(request.scope),
     )
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

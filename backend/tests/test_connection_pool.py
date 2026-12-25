@@ -14,6 +14,7 @@ burst needs. Three things are held here:
     does not exist; app/config.py says what would produce it.
 """
 
+import logging
 import time
 
 import pytest
@@ -106,7 +107,10 @@ def test_a_pool_setting_that_would_unbound_the_pool_or_never_wait_is_refused(_no
 _CHECKOUT_TIMEOUT_SECONDS = 0.2
 
 
-def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, client, monkeypatch, caplog):
+def _get_with_a_full_pool(client, monkeypatch, path: str):
+    # Alembic's `fileConfig` disables this logger in a process that ran a
+    # migration test first (tests/test_logs.py), and the log line is asserted on.
+    monkeypatch.setattr(logging.getLogger("app.main"), "disabled", False)
     one_connection = create_engine(settings.database_url, pool_size=1, max_overflow=0, pool_timeout=_CHECKOUT_TIMEOUT_SECONDS)
     sessions = sessionmaker(autocommit=False, autoflush=False, bind=one_connection)
 
@@ -121,22 +125,42 @@ def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, clien
 
     held = one_connection.connect()
     try:
-        started = time.monotonic()
-        response = client.get("/closures")
-        waited = time.monotonic() - started
+        return client.get(path)
     finally:
         held.close()
         one_connection.dispose()
+
+
+def _pool_lines(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "app.main"]
+
+
+def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, client, monkeypatch, caplog):
+    started = time.monotonic()
+    response = _get_with_a_full_pool(client, monkeypatch, "/closures")
+    waited = time.monotonic() - started
 
     assert response.status_code == 503
     assert response.json() == {"detail": "The server is busy. Try again shortly."}
     # It waited for the checkout timeout rather than failing some other way first.
     assert waited >= _CHECKOUT_TIMEOUT_SECONDS
-    # And the log says why. The access log's bare "503" reads the same as a
-    # route that is switched off, and several of those answer 503 too.
-    [line] = [record.getMessage() for record in caplog.records if record.name == "app.main"]
+    # And the log says why. `app.request` logs the 503 too, and that line reads
+    # the same as a route that is switched off, which several answer 503 for.
+    [line] = _pool_lines(caplog)
     assert "GET /closures" in line
     assert "no pooled database connection" in line
+
+
+@pytest.mark.parametrize("prefix", ["/nominations", "/support/mail/stop"])
+def test_a_full_pool_is_logged_by_route_so_a_link_token_stays_out_of_the_log(db_engine, client, monkeypatch, caplog, prefix):
+    """The token in these paths is the whole credential: a nomination's vote,
+    or somebody's email switches (app/core/logs.py's rule)."""
+    response = _get_with_a_full_pool(client, monkeypatch, f"{prefix}/the-secret-in-the-link")
+
+    assert response.status_code == 503
+    [line] = _pool_lines(caplog)
+    assert f"GET {prefix}/{{token}}" in line
+    assert "the-secret-in-the-link" not in caplog.text
 
 
 def test_the_same_request_succeeds_once_the_connection_is_free(db_engine, client, monkeypatch):

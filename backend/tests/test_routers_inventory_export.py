@@ -24,15 +24,17 @@ import pytest
 from app.models.club import OrgState
 from app.models.inventory import (
     Condition,
+    FixSource,
     InventoryObservation,
     InventoryStructure,
     Repair,
+    RepairTiming,
     ReviewState,
     SizeMethod,
     StructureKind,
     StructureStatus,
 )
-from tests.factories import make_admin, make_org, make_profile
+from tests.factories import make_admin, make_org, make_profile, make_section
 from tests.tokens import auth_headers
 
 
@@ -67,9 +69,9 @@ def _observation(db_session, club, structure, **fields):
         club_id=club["org"].id,
         volunteer_id=club["volunteer"].id,
         captured_at=fields.pop("captured_at", datetime(2026, 11, 2, 15, 14)),
-        lat=structure.lat,
-        lon=structure.lon,
-        accuracy_m=4.3,
+        lat=fields.pop("lat", structure.lat),
+        lon=fields.pop("lon", structure.lon),
+        accuracy_m=fields.pop("accuracy_m", 4.3),
         readings_count=1,
         readings_seconds=1,
         readings=[{"lat": structure.lat, "lon": structure.lon, "acc": 4.3, "t": 0}],
@@ -87,6 +89,7 @@ def _csv_rows(client, club):
     response = client.get(f"/clubs/{club['org'].slug}/inventory/export.csv", headers=auth_headers(club["admin"].id))
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["cache-control"] == "private, no-store, max-age=0"
     assert response.text.startswith("﻿")
     return list(csv.DictReader(io.StringIO(response.text.lstrip("﻿"))))
 
@@ -95,6 +98,7 @@ def _features(client, club):
     response = client.get(f"/clubs/{club['org'].slug}/inventory/export.geojson", headers=auth_headers(club["admin"].id))
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("application/geo+json")
+    assert response.headers["cache-control"] == "private, no-store, max-age=0"
     body = json.loads(response.text)
     assert body["type"] == "FeatureCollection"
     return body["features"]
@@ -174,6 +178,143 @@ def test_each_structure_carries_its_latest_accepted_observation_and_nothing_unre
         ("AT-NY-BR-001", "unsafe", "2026-10-01T00:00:00Z")
     ]
     assert [feature["id"] for feature in _features(client, club)] == [seen.id]
+
+
+def test_every_column_carries_its_own_value(client, db_session, club):
+    """The whole row, so a column dropped, swapped with its neighbour or read
+    from the wrong table shows up here."""
+    section = make_section(db_session, club["org"])
+    structure = _structure(
+        db_session,
+        club,
+        code="AT-NY-BR-014",
+        subkind="footbridge",
+        trail_id=section.trail_id,
+        section_id=section.id,
+        mile=1.0,
+        off_line_ft=900.0,
+    )
+    visit = _observation(
+        db_session,
+        club,
+        structure,
+        lat=41.44,
+        lon=-73.87,
+        accuracy_m=3.0,
+        fix_source=FixSource.marked_from_here,
+        mile=2.5,
+        off_line_ft=12.0,
+        condition=Condition.unsafe,
+        problems=["rot", "loose_board"],
+        repair=Repair.replace,
+        timing=RepairTiming.now,
+        size_method=SizeMethod.tape,
+        size_measured=18.5,
+        size_unit="ft",
+        counts={"steps": 4, "risers": 2},
+        railings=False,
+        notes="North rail gone.",
+        photo_count=2,
+    )
+    typed = {
+        "code": "AT-NY-BR-014",
+        "structure_id": structure.id,
+        "kind": "bridge",
+        "subkind": "footbridge",
+        "status": "active",
+        "trail_id": section.trail_id,
+        "section_id": section.id,
+        "lat": 41.44,
+        "lon": -73.87,
+        "mile": 2.5,
+        "off_line_ft": 12.0,
+        "observed_at": "2026-11-02T15:14:00Z",
+        "observation_id": visit.id,
+        "condition": "unsafe",
+        "problems": ["rot", "loose_board"],
+        "repair": "replace",
+        "timing": "now",
+        "size_method": "tape",
+        "size_bucket": None,
+        "size_measured": 18.5,
+        "size_unit": "ft",
+        "counts": {"steps": 4, "risers": 2},
+        "railings": False,
+        "notes": "North rail gone.",
+        "photo_count": 2,
+        "accuracy_m": 3.0,
+        "fix_source": "marked_from_here",
+    }
+
+    [feature] = _features(client, club)
+    [row] = _csv_rows(client, club)
+
+    assert feature["properties"] == typed
+    assert feature["geometry"]["coordinates"] == [-73.87, 41.44]
+    in_a_cell = {"problems": "rot;loose_board", "counts": "risers=2;steps=4", "railings": "false", "size_bucket": ""}
+    assert row == {name: in_a_cell.get(name, str(value)) for name, value in typed.items()}
+
+
+def test_the_point_comes_from_the_visit_that_says_how_good_it_is(client, db_session, club):
+    """A bridge first marked from the far bank, then stood at. The structure
+    keeps its first upload's point, and the export used to print that point
+    beside the later visit's `sampled` and 3.0 m: an estimate reading as a
+    measurement (reproduced 2026-12-25)."""
+    structure = _structure(db_session, club, lat=41.4300, lon=-73.8800)
+    _observation(
+        db_session,
+        club,
+        structure,
+        captured_at=datetime(2026, 6, 1),
+        accuracy_m=40.0,
+        fix_source=FixSource.marked_from_here,
+    )
+    _observation(db_session, club, structure, captured_at=datetime(2026, 10, 1), lat=41.4309, lon=-73.8791, accuracy_m=3.0)
+
+    [row] = _csv_rows(client, club)
+    [feature] = _features(client, club)
+
+    assert (row["lat"], row["lon"], row["accuracy_m"], row["fix_source"]) == ("41.4309", "-73.8791", "3.0", "sampled")
+    assert feature["geometry"]["coordinates"] == [-73.8791, 41.4309]
+
+
+@pytest.mark.parametrize("reviewed_as", [ReviewState.accepted, ReviewState.merged])
+def test_a_visit_logged_under_a_duplicate_counts_for_the_structure_it_was_merged_into(client, db_session, club, reviewed_as):
+    """A bridge last seen `unsafe` in October, under a duplicate, exported as
+    `good` in June (reproduced 2026-12-25). The merges are chained, as a second
+    merge leaves them."""
+    kept = _structure(db_session, club, code="AT-NY-BR-001")
+    _observation(db_session, club, kept, captured_at=datetime(2026, 6, 1), condition=Condition.good)
+    middle = _structure(db_session, club, status=StructureStatus.merged, merged_into_id=kept.id)
+    duplicate = _structure(db_session, club, status=StructureStatus.merged, merged_into_id=middle.id)
+    _observation(
+        db_session,
+        club,
+        duplicate,
+        captured_at=datetime(2026, 10, 1),
+        condition=Condition.unsafe,
+        review_state=reviewed_as,
+    )
+
+    rows = _csv_rows(client, club)
+
+    assert [(row["code"], row["structure_id"], row["condition"], row["observed_at"]) for row in rows] == [
+        ("AT-NY-BR-001", kept.id, "unsafe", "2026-10-01T00:00:00Z")
+    ]
+
+
+def test_merges_that_loop_back_on_themselves_are_left_out(client, db_session, club):
+    """Somebody's hand edit. The upload route refuses a loop; a download has
+    to come to an end."""
+    first = _structure(db_session, club, status=StructureStatus.merged)
+    second = _structure(db_session, club, status=StructureStatus.merged, merged_into_id=first.id)
+    first.merged_into_id = second.id
+    db_session.commit()
+    _observation(db_session, club, first)
+    kept = _structure(db_session, club, code="AT-NY-BR-001")
+    _observation(db_session, club, kept)
+
+    assert [row["code"] for row in _csv_rows(client, club)] == ["AT-NY-BR-001"]
 
 
 def test_a_merged_structure_is_left_out_and_a_removed_one_says_so(client, db_session, club):

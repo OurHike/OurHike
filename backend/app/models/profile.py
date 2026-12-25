@@ -99,7 +99,9 @@ class Profile(Base):
     # **ONLY THE PROVIDER MAY SET IT.** A typed username proves nothing, and
     # a CODEOWNERS entry naming the wrong account hands somebody else
     # approval over an organization's registry - so `routers/profiles.py`
-    # reads it from the verified token and never from a request body.
+    # takes the login Supabase holds for the caller
+    # (`core/auth.py`'s `get_current_github_login`), never a request body and
+    # never the token's `user_metadata`, which the caller can write.
     #
     # Unique because a CODEOWNERS entry has to stand for one seat. Two
     # profiles claiming one account would make it ambiguous which, and

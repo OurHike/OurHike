@@ -148,22 +148,25 @@ def delete_my_account(
 
 @router.post("/me/github")
 def link_github_account(
-    current_user: Profile = Depends(get_current_user),
+    # Ahead of `current_user`: FastAPI resolves these in order, this one can
+    # wait `USER_FETCH_TIMEOUT_SECONDS` on Supabase, and `current_user` checks
+    # a database connection out that would be held for all of it.
     github_login: str | None = Depends(get_current_github_login),
+    current_user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     """Record which GitHub account this person signed in as.
 
     **THE REQUEST BODY IS NOT READ, AND THAT IS THE WHOLE ENDPOINT.** The
-    login comes off the verified token, because an organization's three
-    codeowners approve its registry pull request on GitHub with these
+    login is the one Supabase holds for the caller, because an organization's
+    three codeowners approve its registry pull request on GitHub with these
     accounts - so a caller who could name the account would be naming whose
     approval counts on somebody else's organization. Same rule, and the same
     reason, as the domain check at registration.
 
     **409 RATHER THAN 403 WHEN THERE IS NOTHING TO READ.** A caller signed in
     through another provider is entitled to be here; there is simply no
-    GitHub identity on their token. A 403 would tell them they lack
+    GitHub identity on their account. A 403 would tell them they lack
     permission, which is not what happened and not what they can act on.
 
     Linking the same account twice is not an error - the console calls this

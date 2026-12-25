@@ -11,9 +11,13 @@ store the other" otherwise looks like an oversight.
 **AND IT MAY ONLY COME FROM THE PROVIDER.** A typed username proves nothing -
 anybody can write `@torvalds` into a form - and a CODEOWNERS entry naming the
 wrong account hands somebody else approval over an organization's registry.
-So the login is read from the verified token and the request body is not
-consulted at all, which is the same rule, for the same reason, as the
-registration domain check.
+So the login is the one Supabase holds for the caller, asked for with their
+own token. The request body is not consulted at all, which is the same rule,
+for the same reason, as the registration domain check, and neither is the
+token's `user_metadata`, which the caller can write (#1765 - POST
+/profiles/me/github takes the GitHub login from user-writable user_metadata
+and reads only the first identity provider, so a login can be squatted and a
+Google-first hiker can never link).
 """
 
 import jwt
@@ -26,7 +30,7 @@ from tests.tokens import auth_headers, make_token
 
 
 class TestLinkingAGitHubAccount:
-    def test_the_login_comes_from_the_token(self, client, db_session):
+    def test_the_login_is_the_one_supabase_holds(self, client, db_session):
         person = make_profile(db_session)
 
         response = client.post(
@@ -51,6 +55,25 @@ class TestLinkingAGitHubAccount:
 
         db_session.expire_all()
         assert db_session.get(Profile, person.id).github_login == "maria-rtc"
+
+    def test_no_database_connection_is_held_while_supabase_answers(self, client, db_engine, db_session, monkeypatch):
+        """Supabase has up to `USER_FETCH_TIMEOUT_SECONDS` to say who this is,
+        and a connection held that long is one the other requests go without."""
+        person_id = make_profile(db_session).id
+        db_session.close()
+        seen = []
+        answers = auth.fetch_supabase_identities
+
+        def watched(token):
+            seen.append(db_engine.pool.checkedout())
+            return answers(token)
+
+        monkeypatch.setattr(auth, "fetch_supabase_identities", watched)
+
+        response = client.post("/profiles/me/github", headers=auth_headers(person_id, github_login="maria-rtc"))
+
+        assert response.status_code == 200
+        assert seen == [0]
 
     def test_a_token_that_carries_no_github_identity_links_nothing(self, client, db_session):
         """Signed in through some other provider, or through none. A 409

@@ -50,13 +50,12 @@ def make_token(
     The org tests that need a verified address pass it explicitly, which keeps
     "this path needs an email claim" visible at each call site.
 
-    `github_login` is the same bargain one provider further out, and is
-    **@unvalidated for a second reason**: it goes in `user_metadata` as
-    `user_name`, which is where Supabase is documented to put a GitHub
-    OAuth login, but the provider is not enabled on this project so nobody
-    has seen a real one. `app/core/auth.py` reads `preferred_username` as
-    well for that reason. What would settle it is one real token from a
-    GitHub sign-in, printed once.
+    `github_login` marks the token as a GitHub sign-in and is what the
+    stand-in for Supabase's `/auth/v1/user` answers with (conftest.py's
+    `_supabase_identities_from_the_test_token`), which is where the app reads
+    a login. The shape of that answer is **@unvalidated**, for the reason
+    `fetch_supabase_identities` gives: the provider is not enabled on this
+    project, so nobody has seen a real one.
 
     `user_metadata_login` is what the user-writable `user_metadata` claims
     when it disagrees with the provider (#1765).

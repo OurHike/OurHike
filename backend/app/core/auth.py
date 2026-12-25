@@ -499,7 +499,7 @@ def fetch_supabase_identities(token: str) -> list:
 def get_current_github_login(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> str | None:
-    """The caller's GitHub account, from the token, or None.
+    """The caller's GitHub account, as Supabase holds it, or None.
 
     The same bargain as `get_current_email` one provider further out: the
     provider says who this is, and a username the caller typed says nothing.
@@ -520,17 +520,15 @@ def get_current_github_login(
     provider that happens to carry a `user_name` is not a GitHub identity,
     and reading one would link an account nobody proved they hold.
 
-    **`user_metadata` IS WRITABLE BY THE USER IT DESCRIBES, and that is the
-    gap #1635 - The organization console's new endpoints trust
-    self-registered orgs with maintainer powers, seats and mail - found and
-    this function only narrows.** Supabase's `updateUser({data: ...})`
-    rewrites it, and the token then carries the new value signed as if the
-    provider had said it. `app_metadata.provider` is not user-writable, so
-    "signed in with GitHub" still holds; "as THIS GitHub account" does not.
-    The login is now read server-side, from `fetch_supabase_identities`
-    (`GET /auth/v1/user` with the caller's own token), whose
-    `identities[].identity_data` the user cannot edit; `user_metadata` is no
-    longer consulted. A value not shaped like a login - a newline and a
+    **THE TOKEN'S OWN `user_metadata` IS NEVER READ, because the user it
+    describes can write it.** #1635 - The organization console's new
+    endpoints trust self-registered orgs with maintainer powers, seats and
+    mail - found that: Supabase's `updateUser({data: ...})` rewrites it, and
+    the token then carries the new value signed as if the provider had said
+    it. So the token says only that GitHub is one of the caller's providers
+    (`app_metadata`, which the user cannot write), and the login comes from
+    `fetch_supabase_identities`, whose `identities[].identity_data` they
+    cannot edit either. A value not shaped like a login - a newline and a
     second CODEOWNERS rule inside it - is still refused with a 422 rather
     than stored. GitHub counts if it is anywhere in `app_metadata.providers`,
     not only the first provider, so a hiker who signed in with Google and

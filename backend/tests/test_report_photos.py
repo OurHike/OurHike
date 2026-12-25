@@ -1013,8 +1013,21 @@ def test_every_signed_photo_url_is_signed_by_one_shared_client(monkeypatch):
     monkeypatch.setattr(settings, "r2_photo_endpoint_url", "https://example.r2.cloudflarestorage.com")
     monkeypatch.setattr(settings, "r2_photo_access_key_id", "key-a")
     monkeypatch.setattr(settings, "r2_photo_secret_access_key", "secret-a")
+    monkeypatch.setattr(settings, "r2_photo_bucket", _BUCKET)
+    photos_module._client_for.cache_clear()
+    built = []
+    build = photos_module.boto3.client
 
-    assert photos_module._client() is photos_module._client()
+    def counted(*args, **kwargs):
+        built.append(args)
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(photos_module.boto3, "client", counted)
+
+    urls = {photos_module.presigned_photo_url("a-report", index) for index in range(1, 5)}
+
+    assert len(urls) == 4
+    assert len(built) == 1
 
 
 def test_a_rotated_photo_key_gets_a_new_client_rather_than_the_cached_one(monkeypatch):

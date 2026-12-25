@@ -124,8 +124,10 @@ class EmailSuppression(Base):
 
     __tablename__ = "email_suppressions"
 
-    # Lowercased on the way in, because `Maps@Club.org` and `maps@club.org`
-    # are one mailbox and a suppression that misses on case is no suppression.
+    # The inbox, not the spelling: `app/core/mail.py`'s `mailbox()` - lowercased,
+    # a `+tag` dropped, and Gmail's dots dropped - because `Maps@Club.org`,
+    # `maps+x@club.org` and `maps@club.org` reach one person, and a
+    # suppression that misses on a spelling is no suppression (#1918, item 8).
     address = Column(String, primary_key=True)
     reason = Column(Enum(SuppressionReason, native_enum=False, length=20), nullable=False)
     created_at = Column(DateTime, nullable=False, default=utc_now)

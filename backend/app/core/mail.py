@@ -112,9 +112,48 @@ def normalise(address: str) -> str:
     return (parseaddr(address or "")[1] or "").strip().lower()
 
 
+# Providers whose own help pages say a dot in the local part is ignored, so
+# `v.ictim@gmail.com` and `victim@gmail.com` are one inbox. Reasoned from
+# Google's published help ("Gmail doesn't recognize dots"), not checked by
+# sending; googlemail.com is the same accounts under the older name, so it is
+# folded onto gmail.com. Only these two: on any other domain a dot is part of
+# the name and `a.b@club.org` is somebody other than `ab@club.org`.
+_DOTS_IGNORED = frozenset({"gmail.com", "googlemail.com"})
+
+
+def mailbox(address: str) -> str:
+    """The inbox an address delivers to, which is what a suppression is keyed on.
+
+    `normalise` alone left a suppression matching one spelling (#1918, item
+    8): after `victim@gmail.com` complained, `victim+again@gmail.com` and
+    `v.ictim@gmail.com` still went through, and both land in the same inbox.
+    So the key drops a `+tag` from the local part on every domain (RFC 5233
+    subaddressing) and, on `_DOTS_IGNORED` only, the dots as well.
+
+    **This rounds toward not sending.** At a provider that does not do
+    subaddressing, `a+b@club.org` is a different person from `a@club.org`,
+    and a complaint from one now stops cold mail to the other. That is the
+    cheap mistake here: the expensive one is writing again to somebody who
+    said stop. Which providers treat `+` as a literal character is
+    @unvalidated - nobody here has surveyed them.
+
+    Used only to store and match suppressions. A message is still sent to
+    the address as given (`send` uses `normalise`), never to this key.
+    """
+    address = normalise(address)
+    local, at, domain = address.rpartition("@")
+    if not at or not local:
+        return address
+    local = local.split("+", 1)[0] or local
+    if domain in _DOTS_IGNORED:
+        local = local.replace(".", "") or local
+        domain = "gmail.com"
+    return f"{local}@{domain}"
+
+
 def is_suppressed(db: Session, address: str) -> bool:
     """Whether anything may be sent to this address, ever."""
-    return db.query(EmailSuppression).filter(EmailSuppression.address == normalise(address)).first() is not None
+    return db.query(EmailSuppression).filter(EmailSuppression.address == mailbox(address)).first() is not None
 
 
 def suppress(
@@ -136,7 +175,7 @@ def suppress(
     undo; kept over a later complaint or a manual entry, it let the email
     page's switch lift those too (the fourth #1885 review).
     """
-    address = normalise(address)
+    address = mailbox(address)
     existing = db.query(EmailSuppression).filter(EmailSuppression.address == address).first()
     if existing is not None:
         if existing.reason == SuppressionReason.unsubscribed and reason != SuppressionReason.unsubscribed:
@@ -152,7 +191,7 @@ def suppress(
 
 def suppression_reason(db: Session, address: str) -> SuppressionReason | None:
     """Why this address is suppressed, or None when it is not."""
-    row = db.query(EmailSuppression).filter(EmailSuppression.address == normalise(address)).first()
+    row = db.query(EmailSuppression).filter(EmailSuppression.address == mailbox(address)).first()
     return row.reason if row is not None else None
 
 
@@ -165,7 +204,7 @@ def lift_unsubscribe(db: Session, address: str) -> bool:
     2026-10-27). A bounce, a complaint, a club's refusal or a manual entry is
     a fact about delivery or somebody else's decision, and stays.
     """
-    address = normalise(address)
+    address = mailbox(address)
     row = db.query(EmailSuppression).filter(EmailSuppression.address == address).first()
     if row is None:
         return True

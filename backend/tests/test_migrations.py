@@ -471,3 +471,43 @@ def test_the_maintainer_written_backfill_marks_only_rows_no_person_wrote(migrati
         "nominated-then-deleted": False,
         "after": False,
     }
+
+
+def test_the_suppression_rekey_collapses_one_inbox_and_keeps_a_complaint_over_an_unsubscribe(migration_engine):
+    """a6d3e9f1c482 (#1918, item 8) rekeys `email_suppressions` from the old
+    lowercase spelling to `mailbox()`. Staged the way a deploy meets it: rows
+    written under the old key, then the rest of the chain.
+
+    Without the rekey a stored `v.ictim+x@gmail.com` would match no lookup at
+    all once lookups use the new key - the change would have unsuppressed it.
+    Two spellings of one inbox collapse to one row, and a complaint is never
+    replaced by an unsubscribe, the one reason a hiker can lift.
+    """
+    config = _alembic_config()
+    command.upgrade(config, "f2b9d4c7e1a3")
+    with migration_engine.begin() as connection:
+        connection.execute(
+            sqlalchemy.text(
+                "insert into email_suppressions (address, reason, created_at, note) values "
+                "('v.ictim+x@gmail.com', 'unsubscribed', now() - interval '2 days', 'switch'), "
+                "('victim@googlemail.com', 'complained', now() - interval '1 day', 'from the provider'), "
+                "('maps+a@club.org', 'refused', now() - interval '3 days', 'no thank you'), "
+                "('maps+b@club.org', 'bounced', now(), null), "
+                "('plain@club.org', 'manual', now(), null)"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with migration_engine.connect() as connection:
+        rows = connection.execute(sqlalchemy.text("select address, reason, note from email_suppressions order by address")).all()
+    assert [tuple(row) for row in rows] == [
+        ("maps@club.org", "refused", "no thank you"),
+        ("plain@club.org", "manual", None),
+        ("victim@gmail.com", "complained", "from the provider"),
+    ]
+
+    command.downgrade(config, "f2b9d4c7e1a3")
+    with migration_engine.connect() as connection:
+        count = connection.execute(sqlalchemy.text("select count(*) from email_suppressions")).scalar_one()
+    assert count == 3, "the downgrade leaves the rekeyed rows: each still suppresses the bare spelling"

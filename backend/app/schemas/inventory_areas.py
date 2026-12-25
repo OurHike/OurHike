@@ -50,8 +50,9 @@ class AreaOut(BaseModel):
     #: section has none.
     last_record_at: UtcDatetime | None
     need: Need
-    #: Current claims only (`walk_on` is today or later, not released),
-    #: soonest first.
+    #: Current claims only, soonest first: not released, and `walk_on` no
+    #: earlier than yesterday in UTC, which can still be a volunteer's today
+    #: (`inventory_areas.CLAIM_DAY_SLACK`).
     claims: list[AreaClaimOut]
 
 

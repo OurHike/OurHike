@@ -91,8 +91,13 @@ def _earliest_current_day() -> date:
 
 
 def _first_name(typed_name: str | None) -> str | None:
+    """The first word of the name typed under the waiver, for the other
+    volunteers to read, or None where that word is not a first name: a surname
+    typed first ("Smith, Pat"), or an email address."""
     words = (typed_name or "").split()
-    return words[0] if words else None
+    if not words or "," in words[0] or "@" in words[0]:
+        return None
+    return words[0]
 
 
 def _settings(db: Session, club_id: str) -> tuple[int, int, int, int]:
@@ -242,6 +247,11 @@ def claim_a_day(
     with 200 and writes nothing, so a retried request is not a second claim.
     Other volunteers' claims never refuse yours: two people walking one
     section on one day is two sets of records.
+
+    One volunteer's claims take turns on their enrolment row. Without that,
+    one claim sent twice at once found nothing both times and wrote two (13
+    of 20 pairs, 2026-12-25). An account being deleted takes the same row, so
+    a claim cannot land just after its volunteer is gone.
     """
     club_id = enrollment.club_id
     section = _clubs_section(db, club_id, payload.section_id)
@@ -255,6 +265,10 @@ def claim_a_day(
             detail=f"A claim can be at most {days_ahead} days ahead, so {last.isoformat()} at the latest",
         )
 
+    if db.get(InventoryEnrollment, enrollment.id, with_for_update=True, populate_existing=True) is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="You are no longer in this organization's structure survey"
+        )
     existing = (
         db.query(InventoryClaim)
         .filter(

@@ -9,6 +9,7 @@ trail (the issue's "done when"), which records count, the club's own
 thresholds, and that a claim carries a first name and nothing more.
 """
 
+import threading
 import uuid
 from datetime import timedelta
 
@@ -169,12 +170,34 @@ def test_every_record_counts_but_one_the_chair_marked_not_ours(client, db_sessio
     assert (area["last_record_at"] is not None) is counts
 
 
-def test_the_clubs_own_thresholds_decide_the_need(client, db_session, trail):
-    db_session.get(InventoryClubSettings, trail["org"].id).coverage_min_records = 1
+@pytest.mark.parametrize(
+    ("threshold", "days_ago", "need"),
+    [
+        # The defaults (3 records, 90 days, 365 days) answer something else to each.
+        ({"coverage_min_records": 1}, [5], "covered"),
+        ({"coverage_window_days": 30}, [40, 41, 42], "under_3_in_90"),
+        ({"coverage_window_days": 200}, [150, 151, 152], "covered"),
+        ({"stale_days": 60}, [70, 71, 72], "none_in_a_year"),
+    ],
+)
+def test_the_clubs_own_thresholds_decide_the_need(client, db_session, trail, threshold, days_ago, need):
+    row = db_session.get(InventoryClubSettings, trail["org"].id)
+    for column, value in threshold.items():
+        setattr(row, column, value)
     db_session.commit()
-    _record(db_session, trail, trail["sections"][0], days_ago=5)
+    for days in days_ago:
+        _record(db_session, trail, trail["sections"][0], days_ago=days)
 
-    assert _areas(client, trail)[0]["need"] == "covered"
+    assert _areas(client, trail)[0]["need"] == need
+
+
+def test_the_clubs_own_claim_window_decides_how_far_ahead(client, db_session, trail):
+    db_session.get(InventoryClubSettings, trail["org"].id).claim_days_ahead = 3
+    db_session.commit()
+    today = utc_now().date()
+
+    assert _claim(client, trail, trail["sections"][0], today + timedelta(days=3)).status_code == 201
+    assert _claim(client, trail, trail["sections"][0], today + timedelta(days=4)).status_code == 422
 
 
 def test_another_clubs_trail_is_not_found(client, db_session, trail):
@@ -214,6 +237,76 @@ def test_the_same_claim_twice_answers_the_first(client, trail):
 
     assert (first.status_code, again.status_code) == (201, 200)
     assert again.json()["id"] == first.json()["id"]
+
+
+def test_only_the_same_claim_is_answered_with_the_first(client, db_session, trail):
+    """Another volunteer, day or section, and a claim taken back, each make a new one."""
+    section = trail["sections"][0]
+    day = utc_now().date() + timedelta(days=2)
+    first = _claim(client, trail, section, day)
+    other = _volunteer(db_session, trail["org"], typed_name="Sam")
+
+    theirs = _claim(client, trail, section, day, person=other)
+    next_day = _claim(client, trail, section, day + timedelta(days=1))
+    next_section = _claim(client, trail, trail["sections"][1], day)
+    url = f"/clubs/{trail['org'].slug}/inventory/claims/{first.json()['id']}"
+    assert client.delete(url, headers=auth_headers(trail["volunteer"].id)).status_code == 204
+    after_release = _claim(client, trail, section, day)
+
+    made = [first, theirs, next_day, next_section, after_release]
+    assert [response.status_code for response in made] == [201] * 5
+    assert len({response.json()["id"] for response in made}) == 5
+
+
+def test_one_claim_sent_twice_at_once_is_one_claim(client, db_session, trail, monkeypatch):
+    """A double tap, or a retry that overtakes its first send. Both looked for
+    a claim, found none and wrote one (13 of 20 pairs, 2026-12-25), and
+    releasing one left the other on the map. Here the second is sent from
+    inside the first, after it has looked."""
+    section = trail["sections"][0]
+    day = utc_now().date() + timedelta(days=2)
+    second = {}
+    pending = [threading.Thread(target=lambda: second.update(response=_claim(client, trail, section, day)))]
+    sent = list(pending)
+    real = inventory_areas.commit_and_refresh
+
+    def the_second_arrives(db, row):
+        if pending:
+            pending.pop().start()
+            # Long enough for an unlocked claim to be stored; a locked one waits.
+            sent[0].join(0.5)
+        return real(db, row)
+
+    monkeypatch.setattr(inventory_areas, "commit_and_refresh", the_second_arrives)
+
+    first = _claim(client, trail, section, day)
+    sent[0].join(15)
+
+    assert (first.status_code, second["response"].status_code) == (201, 200)
+    assert second["response"].json()["id"] == first.json()["id"]
+    assert db_session.query(InventoryClaim).count() == 1
+
+
+def test_a_claim_from_an_account_deleted_since_the_request_began_is_refused(client, db_session, trail, monkeypatch):
+    """Deleting an account takes its enrolment and its claims. A claim written
+    just after would steer people away from a section nobody will walk."""
+    volunteer = trail["volunteer"].id
+    real = inventory_areas._settings
+
+    def the_account_goes(db, club_id):
+        assert client.delete("/profiles/me", headers=auth_headers(volunteer)).status_code == 200
+        return real(db, club_id)
+
+    monkeypatch.setattr(inventory_areas, "_settings", the_account_goes)
+
+    response = client.post(
+        f"/clubs/{trail['org'].slug}/inventory/claims",
+        json={"section_id": trail["sections"][0].id, "walk_on": utc_now().date().isoformat()},
+        headers=auth_headers(volunteer),
+    )
+
+    assert response.status_code == 403
+    assert db_session.query(InventoryClaim).count() == 0
 
 
 def test_a_claim_can_be_up_to_the_clubs_days_ahead_and_no_further(client, trail):
@@ -289,10 +382,21 @@ def test_nobody_can_release_somebody_elses_claim(client, db_session, trail):
     assert db_session.get(InventoryClaim, made["id"]).released_at is None
 
 
-def test_a_blank_typed_name_gives_no_first_name(client, db_session, trail):
+@pytest.mark.parametrize(
+    ("typed_name", "shown"),
+    [
+        ("Pat Rivera", "Pat"),
+        ("   ", None),
+        # Surname first: the word in front of the comma is not a first name.
+        ("Smith, Pat", None),
+        # Whoever typed an address did not mean other volunteers to read it.
+        ("pat@example.org", None),
+    ],
+)
+def test_a_claim_shows_a_first_name_or_nothing(client, db_session, trail, typed_name, shown):
     enrollment = db_session.query(InventoryEnrollment).filter_by(person_id=trail["volunteer"].id).one()
-    enrollment.typed_name = "   "
+    enrollment.typed_name = typed_name
     db_session.commit()
     _claim(client, trail, trail["sections"][0], utc_now().date())
 
-    assert _areas(client, trail)[0]["claims"][0]["first_name"] is None
+    assert _areas(client, trail)[0]["claims"][0]["first_name"] == shown

@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+import logging
 import math
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -49,6 +50,8 @@ from app.routers import (
 )
 
 configure_logging()
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -219,7 +222,17 @@ async def _pool_exhausted(request: Request, exc: PoolTimeoutError) -> JSONRespon
     (client/src/lib/api.ts's `permanentFailureReason` lists no 503). The exception's own text names the
     pool's sizes and nothing a hiker sent, but it is not echoed regardless:
     the body is the one sentence a caller needs.
+
+    Logged as a warning, because this handler takes the traceback that used
+    to name the pool: without a line here a full pool leaves only a 503 in
+    the access log, the same as a route this server has switched off.
     """
+    log.warning(
+        "no pooled database connection came free in %s s: %s %s answered 503",
+        settings.database_pool_timeout_seconds,
+        request.method,
+        request.url.path,
+    )
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content={"detail": "The server is busy. Try again shortly."},

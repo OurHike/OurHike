@@ -106,7 +106,7 @@ def test_a_pool_setting_that_would_unbound_the_pool_or_never_wait_is_refused(_no
 _CHECKOUT_TIMEOUT_SECONDS = 0.2
 
 
-def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, client, monkeypatch):
+def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, client, monkeypatch, caplog):
     one_connection = create_engine(settings.database_url, pool_size=1, max_overflow=0, pool_timeout=_CHECKOUT_TIMEOUT_SECONDS)
     sessions = sessionmaker(autocommit=False, autoflush=False, bind=one_connection)
 
@@ -132,6 +132,11 @@ def test_a_request_that_cannot_get_a_connection_is_answered_503(db_engine, clien
     assert response.json() == {"detail": "The server is busy. Try again shortly."}
     # It waited for the checkout timeout rather than failing some other way first.
     assert waited >= _CHECKOUT_TIMEOUT_SECONDS
+    # And the log says why. The access log's bare "503" reads the same as a
+    # route that is switched off, and several of those answer 503 too.
+    [line] = [record.getMessage() for record in caplog.records if record.name == "app.main"]
+    assert "GET /closures" in line
+    assert "no pooled database connection" in line
 
 
 def test_the_same_request_succeeds_once_the_connection_is_free(db_engine, client, monkeypatch):

@@ -237,6 +237,19 @@ def test_a_pointer_to_a_release_with_no_manifest_fails_rather_than_orphaning_eve
     assert any("channels.json -> 2026-10-17-2" == p["key"] for p in verdict["failed"])
 
 
+def test_a_release_that_names_no_poi_files_is_reported_under_its_own_manifest(requests_mock):
+    """Production's `latest.json` names no POI files either, and is right not
+    to, so a failure filed under it sends its reader to the wrong file."""
+    _promoted_production(requests_mock, manifest=False)
+    requests_mock.get(f"{BASE}/releases/2026-10-17-2/manifest.json", json={"artifacts": {}})
+    requests_mock.get(f"{BASE}/{NOTES_KEY}", json=_notes(_note("atc_shelters:abc")))
+
+    verdict = check_anchors(BASE)
+
+    assert [p["key"] for p in verdict["failed"]] == ["releases/2026-10-17-2/manifest.json"]
+    assert verdict["orphans"] == []
+
+
 def test_pin_drop_notes_have_nothing_to_orphan(requests_mock):
     _publish(requests_mock, ["poi_shelter.geojson"], {"poi_shelter.geojson": _poi_file("atc_shelters:abc")})
     requests_mock.get(

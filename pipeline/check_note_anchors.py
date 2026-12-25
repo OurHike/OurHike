@@ -71,7 +71,7 @@ import requests
 
 from lib.freshness_state import utc_today
 from lib.releases import RELEASE_MANIFEST_NAME, release_key
-from smoke_published import HTTP_TIMEOUT, fetch_manifest
+from smoke_published import HTTP_TIMEOUT, MANIFEST_KEY, fetch_manifest
 from verify_release import fetch_pointed_release
 
 # The published keys this check joins, spelled once. NOTES_KEY pairs with
@@ -118,10 +118,11 @@ def fetch_json(base: str, key: str, session=None) -> tuple[dict | None, str | No
         return None, f"is not JSON: {error}"
 
 
-def published_poi_ids(base: str, manifest: dict, session=None) -> tuple[set[str], list[dict]]:
+def published_poi_ids(base: str, manifest: dict, session=None, manifest_key: str = MANIFEST_KEY) -> tuple[set[str], list[dict]]:
     """Every id the current release publishes, from every poi_*.geojson the
     manifest names — never a hardcoded list, for smoke_published.py's reason:
-    a new poi_type is covered the day it publishes.
+    a new poi_type is covered the day it publishes. `manifest_key` is where
+    that manifest was read, for the entry that says it names none.
 
     A file whose features carry no `id` property is a FAILURE, not an empty
     set: the id column renamed out from under this check would otherwise read
@@ -133,7 +134,7 @@ def published_poi_ids(base: str, manifest: dict, session=None) -> tuple[set[str]
     if not keys:
         problems.append(
             {
-                "key": "latest.json",
+                "key": manifest_key,
                 "state": FAILED,
                 "detail": "the manifest names no poi_*.geojson artifacts, so there are no published ids to check against",
             }
@@ -214,9 +215,10 @@ def check_anchors(base: str, session=None, environment: str = "production", sche
         return None
 
     problems: list[dict] = []
-    poi_base = base
+    poi_base, manifest_key = base, MANIFEST_KEY
     release = fetch_pointed_release(base, environment, schema_version, session)
     if release:
+        manifest_key = release_key(release, RELEASE_MANIFEST_NAME)
         poi_base = f"{base}/{release_key(release, '').rstrip('/')}"
         manifest = fetch_manifest(poi_base, session, key=RELEASE_MANIFEST_NAME)
         if manifest is None:
@@ -241,7 +243,7 @@ def check_anchors(base: str, session=None, environment: str = "production", sche
     else:
         anchors = anchor_rows(notes_document)
 
-    ids, poi_problems = published_poi_ids(poi_base, manifest, session)
+    ids, poi_problems = published_poi_ids(poi_base, manifest, session, manifest_key)
     problems.extend(poi_problems)
 
     tombstones = retired_dispositions(poi_base, manifest, session)

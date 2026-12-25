@@ -221,18 +221,6 @@ def check_anchors(base: str, session=None, environment: str = "production", sche
         manifest_key = release_key(release, RELEASE_MANIFEST_NAME)
         poi_base = f"{base}/{release_key(release, '').rstrip('/')}"
         manifest = fetch_manifest(poi_base, session, key=RELEASE_MANIFEST_NAME)
-        if manifest is None:
-            # The pointer names a folder that holds no manifest: a phone
-            # refuses it too (dataChannel.ts's `resolves`), and an empty id
-            # set here would read as every anchor orphaning at once.
-            problems.append(
-                {
-                    "key": f"channels.json -> {release}",
-                    "state": FAILED,
-                    "detail": f"{environment}'s channels.json names release {release}, whose manifest.json could not be read",
-                }
-            )
-            manifest = {}
     notes_document, why_not = fetch_json(base, NOTES_KEY, session)
     if notes_document is None:
         # No notes artifact is not "no orphans" — it is "nothing could be
@@ -243,10 +231,23 @@ def check_anchors(base: str, session=None, environment: str = "production", sche
     else:
         anchors = anchor_rows(notes_document)
 
-    ids, poi_problems = published_poi_ids(poi_base, manifest, session, manifest_key)
+    if manifest is None:
+        # The pointer names a folder that holds no manifest: a phone refuses
+        # it too (dataChannel.ts's `resolves`), and an empty id set here would
+        # read as every anchor orphaning at once.
+        ids: set[str] = set()
+        poi_problems = [
+            {
+                "key": f"channels.json -> {release}",
+                "state": FAILED,
+                "detail": f"{environment}'s channels.json names release {release}, whose manifest.json could not be read",
+            }
+        ]
+    else:
+        ids, poi_problems = published_poi_ids(poi_base, manifest, session, manifest_key)
     problems.extend(poi_problems)
 
-    tombstones = retired_dispositions(poi_base, manifest, session)
+    tombstones = retired_dispositions(poi_base, manifest or {}, session)
 
     # Per-anchor claims are made only over a COMPLETE id set. A poi file that
     # did not answer, or answered without ids, may be exactly the file an

@@ -234,7 +234,8 @@ def test_a_pointer_to_a_release_with_no_manifest_fails_rather_than_orphaning_eve
 
     assert not verdict["healthy"]
     assert verdict["orphans"] == []
-    assert any("channels.json -> 2026-10-17-2" == p["key"] for p in verdict["failed"])
+    # And nothing about which files the manifest names, since nobody read it.
+    assert [p["key"] for p in verdict["failed"]] == ["channels.json -> 2026-10-17-2"]
 
 
 def test_a_release_that_names_no_poi_files_is_reported_under_its_own_manifest(requests_mock):

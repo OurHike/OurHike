@@ -726,9 +726,26 @@ def test_new_bytes_under_a_pin_clear_the_pin_and_the_glance(client, db_session, 
     assert _gallery(client) == []
 
 
-def test_the_first_bytes_of_a_share_clear_nothing(client, db_session, r2, no_cooling_off):
-    """Only bytes over bytes clear a pin: the first upload after a share has
-    nothing under it to have been judged."""
+def test_a_glance_before_a_shares_bytes_arrive_does_not_release_them(client, db_session, r2, no_cooling_off):
+    """The app shares again before it uploads, and a moderator can press
+    "Leave it in the twelve" in between, on a queue page drawn before the
+    second share. That glance was at the first picture."""
+    moderator = _moderator(db_session)
+    hiker = _hiker(db_session)
+    flagged = {"json": {"flagged": "nudity"}, "headers": auth_headers(hiker.id)}
+    client.post(f"/waypoints/{_POI}/photos", **flagged)
+    _upload(client, hiker)
+    [on_the_page] = client.get("/moderation/poi-photos", headers=auth_headers(moderator.id)).json()
+
+    client.post(f"/waypoints/{_POI}/photos", **flagged)
+    glance = client.post(f"/moderation/poi-photos/{on_the_page['id']}/review", headers=auth_headers(moderator.id))
+    uploaded = _upload(client, hiker, body=_JPEG + b"different bytes")
+
+    assert (glance.status_code, uploaded.status_code) == (200, 200)
+    assert _gallery(client) == []
+
+
+def test_the_first_bytes_of_an_unflagged_share_need_no_glance(client, db_session, r2, no_cooling_off):
     hiker = _hiker(db_session)
     _share(client, hiker)
 

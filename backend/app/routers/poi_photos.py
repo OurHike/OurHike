@@ -426,26 +426,26 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
             discard_refused_upload(key)
         raise
 
-    if photo.uploaded_at is not None:
-        # New bytes for a photo that had already landed: this row now shows a
-        # photograph other than the one a moderator may have pinned or glanced
-        # at, whether the put above overwrote the old object or, for a row
-        # still on the legacy key, landed beside it. Neither judgement was
-        # about these bytes, so neither carries, as a fresh share
-        # (`share_photo`) already clears them. Without this the pin stayed on
-        # a photograph nobody had seen (#1918 — Backend findings the
-        # 2026-10-27 pre-launch review filed together, item 1, measured
-        # there). A dismissal is left standing: it hides the photo, and new
-        # bytes do not earn it back. A retry of the same bytes clears a pin
-        # as well and never shows an unseen photo. That costs a moderator one
-        # more pin, or the photo itself where twelve newer ones have been
-        # shared since: without its pin, `_evict_beyond_rolling_window` counts
-        # it with the rest. The app never sends that bare retry. It shares
-        # again first (`share_photo`), which clears the pin by itself.
-        photo.pinned_at = None
-        photo.pinned_by = None
-        photo.reviewed_at = None
-        photo.reviewed_by = None
+    # New bytes: this row now shows a photograph other than the one a
+    # moderator may have pinned or glanced at, whether the put above
+    # overwrote the old object or, for a row still on the legacy key, landed
+    # beside it. Neither judgement was about these bytes, so neither carries.
+    # Without this the pin stayed on a photograph nobody had seen (#1918 —
+    # Backend findings the 2026-10-27 pre-launch review filed together, item
+    # 1, measured there). A fresh share (`share_photo`) clears both too, but
+    # a glance can still land between that share and its bytes, from a queue
+    # page drawn before it.
+    #
+    # A dismissal is left standing: it hides the photo, and new bytes do not
+    # earn it back. A retry of the same bytes clears a pin as well and never
+    # shows an unseen photo. That costs a moderator one more pin, or the
+    # photo itself where twelve newer ones have been shared since: without
+    # its pin, `_evict_beyond_rolling_window` counts it with the rest. The app
+    # never sends that bare retry. It shares again first.
+    photo.pinned_at = None
+    photo.pinned_by = None
+    photo.reviewed_at = None
+    photo.reviewed_by = None
     legacy_key = None if photo.keyed_by_id else stored_poi_photo_key(photo)
     photo.uploaded_at = utc_now()
     photo.keyed_by_id = True

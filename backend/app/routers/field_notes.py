@@ -548,13 +548,12 @@ def _record_stored_note_photo(db: Session, note_id: str, key: str, uploader_id: 
             discard_refused_upload(key)
         raise
 
-    if note.photo_uploaded_at is not None:
-        # New bytes: the moderator's glance was at the picture they replaced,
-        # so a flagged note's photo waits for another, as a waypoint photo's
-        # does (`poi_photos._record_stored_share`). The same photo sent twice
-        # is held again too, which costs one more glance.
-        note.photo_reviewed_at = None
-        note.photo_reviewed_by = None
+    # A glance never carries to new bytes, since it was not at them: a flagged
+    # note's photo waits for another, as a waypoint photo's does
+    # (`poi_photos._record_stored_share`). The same photo sent twice is held
+    # again too, which costs one more glance.
+    note.photo_reviewed_at = None
+    note.photo_reviewed_by = None
     note.photo_uploaded_at = utc_now()
     commit_and_refresh(db, note)
     return FieldNoteOut.for_viewer(note, uploader)

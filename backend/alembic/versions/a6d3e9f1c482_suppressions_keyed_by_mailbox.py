@@ -1,7 +1,7 @@
 """suppressions keyed by mailbox
 
 Revision ID: a6d3e9f1c482
-Revises: f2b9d4c7e1a3
+Revises: c5e8a2f71b94
 Create Date: 2026-12-02 07:30:00.000000
 
 #1918, item 8: a suppression matched one spelling of an address, so after
@@ -33,8 +33,10 @@ nothing. Nobody has counted rows on UA or production; mail sending is off in
 both (`settings.mail_enabled` defaults to off), so the rows there come from
 the support email switches, if any.
 
-Revises f2b9d4c7e1a3 because that is the head of the chain on `main` at
-677fbe53; revising anything else would be a second head.
+Revises c5e8a2f71b94, the waypoint-photo key flag, because the two land in one
+pull request. Each was written against f2b9d4c7e1a3, and leaving both there
+would be two heads. The two touch different tables, so their order does not
+matter to either.
 """
 
 from email.utils import parseaddr
@@ -45,7 +47,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a6d3e9f1c482"
-down_revision: Union[str, Sequence[str], None] = "f2b9d4c7e1a3"
+down_revision: Union[str, Sequence[str], None] = "c5e8a2f71b94"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

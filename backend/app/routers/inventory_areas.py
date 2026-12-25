@@ -92,10 +92,12 @@ def _earliest_current_day() -> date:
 
 def _first_name(typed_name: str | None) -> str | None:
     """The first word of the name typed under the waiver, for the other
-    volunteers to read, or None where that word is not a first name: a surname
-    typed first ("Smith, Pat"), or an email address."""
+    volunteers to read, or None where that word may not be a first name: a
+    comma anywhere, which is how a surname typed first reads ("Van Dyke,
+    Dick"), or an email address. "Pat Rivera, Jr." loses its Pat to that, and
+    no name is the safer of the two mistakes."""
     words = (typed_name or "").split()
-    if not words or "," in words[0] or "@" in words[0]:
+    if not words or "," in typed_name or "@" in words[0]:
         return None
     return words[0]
 

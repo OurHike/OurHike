@@ -387,8 +387,10 @@ def test_nobody_can_release_somebody_elses_claim(client, db_session, trail):
     [
         ("Pat Rivera", "Pat"),
         ("   ", None),
-        # Surname first: the word in front of the comma is not a first name.
+        # Surname first, wherever the comma falls: the first word is not a first name.
         ("Smith, Pat", None),
+        ("Smith , Pat", None),
+        ("Van Dyke, Dick", None),
         # Whoever typed an address did not mean other volunteers to read it.
         ("pat@example.org", None),
     ],

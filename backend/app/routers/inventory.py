@@ -468,7 +468,9 @@ def upload_inventory_observation(
         # record can arrive before its walk's start. The outbox tries a 404
         # again, but holds a 422 back until the app is next updated
         # (client/src/lib/api.ts's `permanentFailureReason`), and the record
-        # stays on the volunteer's phone.
+        # stays on the volunteer's phone. Where the start itself was refused
+        # for good this answers 404 for ever, so whatever sends these records
+        # has to send them without `pass_id` then. No app sends them yet.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No walk of yours with that id here")
 
     same_as = str(payload.same_as_structure_id) if payload.same_as_structure_id is not None else None
@@ -696,8 +698,8 @@ def finish_inventory_pass(
 #
 # The report pipeline's, with a key of its own and no table: the same caps,
 # the same JPEG check by header and by magic bytes, the same order - check,
-# hand the database connection back, read the bytes, put them, then record
-# them in one short transaction on the locked row - for the same reasons
+# hand the database connection back, read the bytes, check again, put them,
+# then record them in one short transaction on the locked row - for the reasons
 # app/routers/reports.py argues at `_record_stored_photo`: #1915 — A photo upload holds a pooled database connection inside an open transaction while the phone sends the bytes, so fifteen slow uploads make every other read 500,
 # and #1925 — Hand the database connection back before a photo upload waits for its bytes.
 # Photos are numbered from FIRST_PHOTO_INDEX and the set is dense: an upload

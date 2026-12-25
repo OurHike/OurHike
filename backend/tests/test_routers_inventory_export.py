@@ -180,6 +180,28 @@ def test_each_structure_carries_its_latest_accepted_observation_and_nothing_unre
     assert [feature["id"] for feature in _features(client, club)] == [seen.id]
 
 
+@pytest.mark.parametrize(
+    "review_state", [state for state in ReviewState if state not in (ReviewState.accepted, ReviewState.merged)]
+)
+def test_a_visit_no_reviewer_put_on_the_record_is_never_exported(client, db_session, club, review_state):
+    """Every state but the two, so one added later has to be decided here."""
+    structure = _structure(db_session, club, code="AT-NY-BR-001")
+    _observation(db_session, club, structure, captured_at=datetime(2026, 6, 1), condition=Condition.good)
+    newer = datetime(2026, 11, 1)
+    _observation(db_session, club, structure, captured_at=newer, condition=Condition.unsafe, review_state=review_state)
+
+    assert [row["condition"] for row in _csv_rows(client, club)] == ["good"]
+
+
+def test_two_visits_at_one_moment_export_the_one_that_arrived_last(client, db_session, club):
+    structure = _structure(db_session, club, code="AT-NY-BR-001")
+    captured_at = datetime(2026, 6, 1)
+    for condition, created_at in ((Condition.unsafe, datetime(2026, 6, 3)), (Condition.good, datetime(2026, 6, 2))):
+        _observation(db_session, club, structure, captured_at=captured_at, created_at=created_at, condition=condition)
+
+    assert [row["condition"] for row in _csv_rows(client, club)] == ["unsafe"]
+
+
 def test_every_column_carries_its_own_value(client, db_session, club):
     """The whole row, so a column dropped, swapped with its neighbour or read
     from the wrong table shows up here."""

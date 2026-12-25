@@ -5,12 +5,13 @@ admin-only, with every estimate labelled as one. features/STRUCTURE_INVENTORY.md
 permissions table puts both behind `require_org_admin`, the check
 `download_entries` in `app/routers/trail_challenges.py` already uses.
 
-**One row (or feature) per structure, carrying its latest accepted
+**One row (or feature) per structure, carrying its latest reviewed
 observation.** "Current condition is the latest accepted observation - a
-query, not a column" (`app/models/inventory.py`), so this is that query. What
+query, not a column" (`app/models/inventory.py`), so this is that query, with
+a visit the reviewer marked `merged` counted too (`_REVIEWED` says why). What
 the export leaves out, and why:
 
-- A structure with no accepted observation. Nothing about it has been
+- A structure with no reviewed observation. Nothing about it has been
   reviewed yet, and a club's GIS layer is where an unreviewed guess would
   start reading as the club's record.
 - A `merged` structure, as a row of its own. It is the same thing as the

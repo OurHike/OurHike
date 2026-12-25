@@ -335,7 +335,9 @@ class PassFinish(BaseModel):
     recognisable as the same finish.
 
     `note` is that screen's "Anything the next person should know?". Absent
-    leaves whatever the start said.
+    or blank leaves whatever the start said. A walk holds one note, so a note
+    here takes the place of the start's: a screen that wants both kept has to
+    send both.
     """
 
     finished_at: datetime
@@ -348,6 +350,11 @@ class PassFinish(BaseModel):
     @classmethod
     def _reject_a_future_finish(cls, value: datetime) -> datetime:
         return refuse_a_future_time(value, "finished_at")
+
+    @field_validator("note")
+    @classmethod
+    def _a_blank_note_is_no_note(cls, value: str | None) -> str | None:
+        return value if value and value.strip() else None
 
     @model_validator(mode="after")
     def _the_end_is_a_pair_or_absent(self) -> "PassFinish":

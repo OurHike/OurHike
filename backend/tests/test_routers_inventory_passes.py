@@ -270,9 +270,13 @@ def test_a_finish_keeps_what_the_volunteer_wrote_for_the_next_person(client, sur
     assert first.json()["note"] == again.json()["note"] == "The ford is waist deep after rain."
 
 
-def test_a_finish_with_nothing_to_add_leaves_the_starts_note(client, survey):
+@pytest.mark.parametrize(
+    "nothing", [{}, {"note": None}, {"note": ""}, {"note": "  \n"}], ids=["absent", "null", "empty", "blank"]
+)
+def test_a_finish_with_nothing_to_add_leaves_the_starts_note(client, survey, nothing):
+    """An empty text box arrives as `""`, and must not erase what was written."""
     pass_id = _started(client, survey, note="North end, from the Route 9 lot.")
-    finish = {"finished_at": "2026-11-02T11:30:00-05:00"}
+    finish = {"finished_at": "2026-11-02T11:30:00-05:00", **nothing}
 
     assert _patch(client, survey, pass_id, finish).json()["note"] == "North end, from the Route 9 lot."
     assert _patch(client, survey, pass_id, finish).status_code == 200

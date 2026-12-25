@@ -12,8 +12,10 @@
 #
 # OVER PUBLISHED ARTIFACTS, NOT THE DATABASE. Both sides of the diff are
 # public HTTPS reads of what a phone reads — conditions/notes.json against
-# every poi_*.geojson latest.json names, with retired_poi.geojson explaining
-# what it can. check_note_anchors.py records the decision and its trade (the
+# every poi_*.geojson in the release channels.json points at, with
+# retired_poi.geojson explaining what it can (the root latest.json has named
+# only conditions/* in production since the 2026-10-02 bucket swap, #1862).
+# check_note_anchors.py records the decision and its trade (the
 # notes artifact is windowed, so this sees exactly the anchors a hiker can
 # currently see); the alternative was a new scheduled road into the Supabase
 # project, which test_supabase_keepalive_workflow.py's roster exists to

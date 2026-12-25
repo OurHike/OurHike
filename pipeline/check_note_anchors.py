@@ -15,10 +15,11 @@ ledger existed.
 OVER PUBLISHED ARTIFACTS, NOT THE DATABASE — a decision, recorded on #878.
 
 `conditions/notes.json` already carries every visible note's `poi_id` (its
-5-per-POI cap keeps each distinct anchor), and `latest.json` names every
-published `poi_*.geojson` — so both sides of the diff are public HTTPS
-reads of what a hiker's phone reads, in `smoke_published.py`'s posture: no
-credential, structurally incapable of changing anything. The alternative is
+5-per-POI cap keeps each distinct anchor), and the release `channels.json`
+points at lists every published `poi_*.geojson` in its `manifest.json` — so
+both sides of the diff are public HTTPS reads of what a hiker's phone reads,
+in `smoke_published.py`'s posture: no credential, structurally incapable of
+changing anything. The alternative is
 a new scheduled road into the Supabase project, which the roster in
 `test_supabase_keepalive_workflow.py` exists to resist.
 

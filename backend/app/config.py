@@ -136,12 +136,11 @@ class Settings(BaseSettings):
     # token arriving with this unset is refused rather than waved through.
     supabase_jwt_secret: str = ""
     supabase_url: str
-    # Optional because nothing in app/ reads it (#257): the only consumer of
-    # the concept is the standalone check_supabase_config.py, which reads
-    # os.environ directly. Requiring it here made a deployment that set
-    # everything auth actually needs crash at startup for a value the server
-    # never uses. Kept as a setting at all so the name stays documented next
-    # to its siblings.
+    # Optional, so a deployment that never links a GitHub account still starts
+    # without it (#257). One thing in app/ needs it: core/auth.py's
+    # fetch_supabase_identities sends it to Supabase to read the caller's
+    # GitHub login (#1765), and while it is unset POST /profiles/me/github
+    # answers 503.
     supabase_anon_key: str = ""
 
     # The `aud` claim every Supabase user access token carries. This one DOES

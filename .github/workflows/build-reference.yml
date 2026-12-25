@@ -138,7 +138,14 @@ jobs:
     # Skipped under retention_only, and every job that needs it with it: the
     # publish, confirm, parity and parity-report jobs.
     if: ${{ !inputs.retention_only }}
-    runs-on: ubuntu-latest
+    # 24.04, NOT ubuntu-latest, for pipeline-tests.yml's reason (#2054): on
+    # ubuntu-26.04 three dbt unit tests on the trail-line simplifier fail in a
+    # coordinate's last digit. build_marts.py runs those tests here too, and a
+    # failed one holds back every model below it, so the pointer job would
+    # never move UA to what this run built. Reasoned, not seen: this file last
+    # ran on 2026-11-04, before ubuntu-latest became 26.04. The pins here and
+    # in pipeline-tests.yml move back together.
+    runs-on: ubuntu-24.04
     # "true" when build_marts.py exited PARTIAL_EXIT: the build
     # step's own comment says what that is, and the publish and the last job
     # read it.
@@ -755,7 +762,10 @@ jobs:
   parity:
     name: Parity with today's exporters, on the pinned inputs (${{ matrix.group }})
     needs: build
-    runs-on: ubuntu-latest
+    # The build job's image, so the exporters run here are compared with files
+    # written on the same one. The two images disagree about a simplified
+    # line's last digit (#2054).
+    runs-on: ubuntu-24.04
     # ONE GROUP OF FAMILIES PER RUNNER, side by side, each group in one
     # process so the exporter runs its families share run once
     # (pipeline/parity_lane.py's GROUPS and its docstring). Monthly run 29

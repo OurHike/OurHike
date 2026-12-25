@@ -52,6 +52,8 @@ jobs:
     # ubuntu-latest when that is known and the parity tests either pass on
     # the new image or are changed on purpose. Skipping or loosening them to
     # get green is the wrong fix: they hold the dbt port to the exporters.
+    # build-reference.yml's build and parity jobs carry the same pin and move
+    # back with this one.
     runs-on: ubuntu-24.04
     defaults:
       run:

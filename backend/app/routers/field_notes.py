@@ -509,8 +509,13 @@ def _note_this_caller_may_upload_to(note: FieldNote | None, uploader_id: str) ->
 
 
 def _store_then_record_note_photo(db: Session, note_id: str, body: bytes, uploader_id: str) -> FieldNoteOut:
-    """The put, holding no database connection, then the record step - the
-    order `reports._store_then_record_photo` explains."""
+    """The checks again now that the bytes are here, the put, holding no
+    database connection, then the record step - the order
+    `reports._store_then_record_photo` explains."""
+    still_signed_in(db, uploader_id)
+    _note_this_caller_may_upload_to(db.get(FieldNote, note_id, populate_existing=True), uploader_id)
+    release_before_waiting(db)
+
     key = note_photo_key(note_id)
     try:
         store_photo_object(key, body)

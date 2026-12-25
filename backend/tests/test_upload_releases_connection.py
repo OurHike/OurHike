@@ -47,7 +47,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import settings
 from app.core import photos as photos_core
 from app.core.auth import ACCOUNT_DELETED_DETAIL
-from app.core.photos import poi_photo_key
+from app.core.photos import legacy_poi_photo_key, photo_key, poi_photo_key
 from app.core.time import utc_now
 from app.db.session import get_db
 from app.main import app
@@ -56,7 +56,7 @@ from app.models.field_note import FieldNote
 from app.models.inventory import InventoryEnrollment
 from app.models.poi_photo import PoiPhoto
 from app.models.profile import Role
-from app.models.report import Report, ReporterType, ReportType, Visibility
+from app.models.report import Report, ReporterType, ReportStatus, ReportType, Visibility
 from app.routers import field_notes as field_notes_router
 from app.routers import inventory as inventory_router
 from app.routers import poi_photos as poi_photos_router
@@ -474,6 +474,113 @@ def test_a_waypoint_photo_from_an_account_deleted_mid_upload_is_never_served(cli
     # The share row stays, as deletion keeps it, with no bytes recorded.
     assert db_session.query(PoiPhoto).one().uploaded_at is None
     assert client.get(f"/waypoints/{_POI}/photos").json() == []
+
+
+# --- A photo already shown, replaced while its sender holds the upload open ----
+#
+# How long the bytes take is the sender's choice, and the put overwrites the
+# object at a derived key. A check after the put can refuse the record; it
+# cannot put the old bytes back. So each route checks once more between the
+# last byte and the put. Without that check, a replacement below was refused
+# with the right status and its bytes were served anyway (reproduced
+# 2026-12-25).
+
+
+def _verify(db_session, report_id: str):
+    """A moderator verifying the report, as another request's commit."""
+
+    def verify():
+        db_session.query(Report).filter(Report.id == report_id).update({"status": ReportStatus.verified})
+        db_session.commit()
+        db_session.close()
+
+    return verify
+
+
+def _bytes_at(r2, key: str) -> bytes:
+    return r2.get_object(Bucket=_BUCKET, Key=key)["Body"].read()
+
+
+def test_a_report_verified_while_photo_1_is_replaced_keeps_the_bytes_the_moderator_saw(
+    client, db_engine, db_session, r2, monkeypatch
+):
+    hiker = str(uuid.uuid4())
+    report_id = _file_report(client, hiker)
+    url = f"/reports/{report_id}/photos/1"
+    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    _watch_the_body_read(monkeypatch, reports_router, db_engine, while_waiting=_verify(db_session, report_id))
+
+    response = client.put(url, content=_JPEG + b"unseen", headers=_jpeg(hiker))
+
+    assert response.status_code == 409
+    assert _bytes_at(r2, photo_key(report_id, 1)) == _JPEG
+
+
+def test_a_report_verified_while_r2_stores_photo_2_records_no_photo_2(client, db_engine, db_session, r2, monkeypatch):
+    """The check on the locked row, which is the only one a decision landing
+    during the put can meet."""
+    hiker = str(uuid.uuid4())
+    report_id = _file_report(client, hiker)
+    assert client.put(f"/reports/{report_id}/photos/1", content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    _watch_the_put(monkeypatch, db_engine, during_the_put=_verify(db_session, report_id))
+
+    response = client.put(f"/reports/{report_id}/photos/2", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 409
+    assert db_session.get(Report, report_id).photo_count == 1
+    assert _stored(r2) == [photo_key(report_id, 1)]
+
+
+def _a_waypoint_photo(client, db_session):
+    return _share(client, db_session), f"/waypoints/{_POI}/photos/mine", poi_photos_router
+
+
+def _a_note_photo(client, db_session):
+    hiker = str(uuid.uuid4())
+    return hiker, f"/field-notes/{_file_note(client, hiker)}/photo", field_notes_router
+
+
+def _a_survey_photo(client, db_session):
+    return *_survey_record(client, db_session), inventory_router
+
+
+@pytest.mark.parametrize("a_photo", [_a_waypoint_photo, _a_note_photo, _a_survey_photo])
+def test_an_account_deleted_while_its_photo_is_replaced_keeps_the_photo_already_shown(
+    client, db_engine, db_session, r2, monkeypatch, a_photo
+):
+    """Deletion keeps these photos, and any pin on a waypoint's, so bytes
+    landing after it would be served with no account behind them."""
+    hiker, url, router = a_photo(client, db_session)
+    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    [key] = _stored(r2)
+    _watch_the_body_read(monkeypatch, router, db_engine, while_waiting=_delete_the_account(client, hiker))
+
+    response = client.put(url, content=_JPEG + b"unseen", headers=_jpeg(hiker))
+
+    assert response.status_code == 401
+    assert _bytes_at(r2, key) == _JPEG
+
+
+def test_a_refused_replacement_of_an_old_address_photo_leaves_only_the_old_object(client, db_engine, db_session, r2, monkeypatch):
+    """A photo uploaded before `keyed_by_id` is served from its contributor's
+    key, so a refused replacement landed beside it, under a key no row uses,
+    and has to be taken back out."""
+    hiker = _share(client, db_session)
+    url = f"/waypoints/{_POI}/photos/mine"
+    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    [new_key] = _stored(r2)
+    old_key = legacy_poi_photo_key(_POI, hiker)
+    r2.put_object(Bucket=_BUCKET, Key=old_key, Body=_JPEG)
+    r2.delete_object(Bucket=_BUCKET, Key=new_key)
+    db_session.query(PoiPhoto).update({"keyed_by_id": False})
+    db_session.commit()
+    db_session.close()
+    _watch_the_put(monkeypatch, db_engine, during_the_put=_delete_the_account(client, hiker))
+
+    response = client.put(url, content=_JPEG + b"unseen", headers=_jpeg(hiker))
+
+    assert response.status_code == 401
+    assert _stored(r2) == [old_key]
 
 
 # --- Rows no route deletes ----------------------------------------------------

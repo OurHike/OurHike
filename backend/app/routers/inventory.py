@@ -715,13 +715,21 @@ def _photo_checked_then_released(
 def _store_then_record_photo(
     db: Session, observation_id: str, index: int, body: bytes, club_id: str, person_id: str
 ) -> InventoryPhotoReceipt:
-    """The put, holding no connection, then the record on the locked row.
+    """The checks again now that the bytes are here, the put, holding no
+    connection, then the record on the locked row.
+
+    The put overwrites, so it waits for the second check: an account deleted
+    while its bytes arrived must not replace a photo the club already has.
 
     A refusal at the record step takes the object back out, unless a
     recorded photo is still using that key: a refused upload at an index
     already in the set has overwritten that photo, and deleting it would
     leave the count pointing at nothing.
     """
+    still_signed_in(db, person_id)
+    _photo_target(db.get(InventoryObservation, observation_id, populate_existing=True), index, club_id, person_id)
+    release_before_waiting(db)
+
     key = inventory_photo_key(observation_id, index)
     try:
         store_photo_object(key, body)

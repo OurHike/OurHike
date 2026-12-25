@@ -285,6 +285,34 @@ def test_uploading_again_moves_a_legacy_photo_off_the_contributors_key(client, d
     assert hiker.id not in entry["url"]
 
 
+def test_sharing_again_before_uploading_still_takes_the_legacy_object_out(client, db_session, r2, no_cooling_off):
+    """The app's own order: POST the share, then PUT its bytes. The POST
+    clears `uploaded_at`, and the upload used to read that as "nothing at the
+    old key", so the old photo stayed in the bucket under the hiker's account
+    id, past the withdrawal that promises OurHike stops holding it."""
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    row = _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    _share(client, hiker)
+    assert _upload(client, hiker, body=_JPEG + b"different bytes").status_code == 200
+
+    listed = r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+    assert {obj["Key"] for obj in listed.get("Contents", [])} == {poi_photo_key(_POI, row.id)}
+
+
+def test_withdrawing_a_legacy_photo_takes_its_object_out(client, db_session, r2, no_cooling_off):
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    assert client.delete(f"/waypoints/{_POI}/photos/mine", headers=auth_headers(hiker.id)).status_code == 204
+
+    assert "Contents" not in r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+
+
 def test_replacing_a_pinned_legacy_photo_clears_the_pin_and_moves_the_photo(client, db_session, r2, no_cooling_off):
     """#1918 items 1 and 2 on one row. The new bytes land beside the legacy
     object instead of over it, and the pin still has to go: the gallery now

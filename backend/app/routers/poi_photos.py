@@ -329,7 +329,18 @@ def _photo_this_caller_may_upload(photo: PoiPhoto | None) -> PoiPhoto:
 
 def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str, photo_id: str) -> PoiPhotoOut:
     """The put, holding no database connection, then the record step - the
-    order `reports._store_then_record_photo` explains."""
+    order `reports._store_then_record_photo` explains.
+
+    The account is checked again first, now that the bytes are here, for the
+    reason that function checks again: the put overwrites, and how long the
+    bytes took was the sender's choice. Deletion keeps a shared photo and its
+    pin, so a deleted account's bytes would otherwise be served as pinned
+    (reproduced 2026-12-25; tests/test_upload_releases_connection.py). A share
+    withdrawn meanwhile needs no check here: its key is nobody's, and the
+    record step takes the object back out."""
+    still_signed_in(db, uploader_id)
+    release_before_waiting(db)
+
     key = poi_photo_key(poi_id, photo_id)
     try:
         store_photo_object(key, body)
@@ -376,6 +387,11 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
     deleted, so a hiker's next upload is what takes their account id out of
     the bucket. A failed delete leaves it orphaned and unserved, the same as
     every other delete here.
+
+    `keyed_by_id` alone decides that delete, never `uploaded_at`: the app
+    shares again before it uploads, and that share clears `uploaded_at` while
+    the old photo is still at the legacy key. The cost is one delete of a key
+    that holds nothing, on the first upload of every new share.
     """
     photo = _the_callers_share(db, poi_id, uploader_id, lock=True)
     try:
@@ -399,13 +415,16 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
         # 2026-10-27 pre-launch review filed together, item 1, measured
         # there). A dismissal is left standing: it hides the photo, and new
         # bytes do not earn it back. A retry of the same bytes clears a pin
-        # as well, which costs a moderator one more pin and never shows an
-        # unseen photo.
+        # as well and never shows an unseen photo. That costs a moderator one
+        # more pin, or the photo itself where twelve newer ones have been
+        # shared since: `_evict_beyond_rolling_window` spares only pinned
+        # photos. The app never sends that bare retry. It shares again first
+        # (`share_photo`), which clears the pin by itself.
         photo.pinned_at = None
         photo.pinned_by = None
         photo.reviewed_at = None
         photo.reviewed_by = None
-    legacy_key = None if photo.keyed_by_id or photo.uploaded_at is None else stored_poi_photo_key(photo)
+    legacy_key = None if photo.keyed_by_id else stored_poi_photo_key(photo)
     photo.uploaded_at = utc_now()
     photo.keyed_by_id = True
     recorded = commit_and_refresh(db, photo)

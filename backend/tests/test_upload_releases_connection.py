@@ -14,11 +14,12 @@ The review of #1925 - Hand the database connection back before a photo upload
 waits for its bytes - found the same outage one step further on: the R2 put
 ran inside the transaction the re-check had opened, so a slow R2 held the
 connection where a slow phone had. Each route now checks, hands the connection
-back, reads the body, puts the photo, and only then records it, in one short
-transaction on a locked row. What is asserted here:
+back, reads the body, checks again, puts the photo, and only then records it,
+in one short transaction on a locked row. What is asserted here:
 
   - **No connection is checked out while the bytes arrive, or while R2 stores
-    them**, on every route, at the moment each wait begins - and the issue's
+    them**, on every route, at the moment each wait begins, nor while R2
+    deletes a waypoint photo's old-address copy - and the issue's
     second acceptance criterion as a scenario: uploads parked on slow bodies,
     then on a slow put, with `GET /closures` answered throughout.
   - **The record step checks again, on the row as it is after the put.** A
@@ -109,23 +110,26 @@ def _watch_the_body_read(monkeypatch, module, db_engine, while_waiting=None) -> 
 
 
 class _WatchedR2:
-    """The moto client every upload talks to, with a hook in front of `put_object`.
+    """The moto client every upload talks to, with a hook in front of
+    `put_object` and, if asked for, one in front of `delete_object`.
 
     `deletes_fail` makes every delete fail the way an unreachable R2 does,
     with the endpoint in botocore's message, as test_report_photos.py's
     `_UnreachableR2` does for puts.
     """
 
-    def __init__(self, real, before_put, deletes_fail):
+    def __init__(self, real, before_put, deletes_fail, before_delete=lambda: None):
         self._real = real
         self._before_put = before_put
         self._deletes_fail = deletes_fail
+        self._before_delete = before_delete
 
     def put_object(self, **kwargs):
         self._before_put()
         return self._real.put_object(**kwargs)
 
     def delete_object(self, **kwargs):
+        self._before_delete()
         if self._deletes_fail:
             raise EndpointConnectionError(endpoint_url=_R2_ENDPOINT)
         return self._real.delete_object(**kwargs)
@@ -152,6 +156,27 @@ def _watch_the_put(monkeypatch, db_engine, during_the_put=None, deletes_fail=Fal
             pending.pop()()
 
     monkeypatch.setattr(photos_core, "_client", lambda: _WatchedR2(real_client(), before_put, deletes_fail))
+    return seen
+
+
+def _watch_the_deletes(monkeypatch, db_engine, during_the_delete=None) -> list[int]:
+    """Record how many pooled connections are checked out as each R2 delete begins.
+
+    `during_the_delete`, if given, runs inside the first one."""
+    seen: list[int] = []
+    pending = [during_the_delete] if during_the_delete is not None else []
+    real_client = photos_core._client
+
+    def before_delete():
+        seen.append(db_engine.pool.checkedout())
+        if pending:
+            pending.pop()()
+
+    monkeypatch.setattr(
+        photos_core,
+        "_client",
+        lambda: _WatchedR2(real_client(), before_put=lambda: None, deletes_fail=False, before_delete=before_delete),
+    )
     return seen
 
 
@@ -312,6 +337,60 @@ def test_a_waypoint_photo_holds_no_connection_while_r2_stores_it(client, db_engi
     assert seen == [0]
 
 
+def _an_old_address_photo(client, db_session, r2) -> str:
+    """A hiker whose photo was uploaded before `keyed_by_id`, so it is served
+    from the key that names them."""
+    hiker = _share(client, db_session)
+    assert client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    [new_key] = _stored(r2)
+    r2.put_object(Bucket=_BUCKET, Key=legacy_poi_photo_key(_POI, hiker), Body=_JPEG)
+    r2.delete_object(Bucket=_BUCKET, Key=new_key)
+    db_session.query(PoiPhoto).update({"keyed_by_id": False})
+    db_session.commit()
+    db_session.close()
+    return hiker
+
+
+def test_a_new_waypoint_photo_holds_no_connection_while_r2_clears_its_old_address(client, db_engine, db_session, r2, monkeypatch):
+    """A first upload deletes an old-address object that was never there,
+    because nothing on the row says so (`_record_stored_share`)."""
+    hiker = _share(client, db_session)
+    seen = _watch_the_deletes(monkeypatch, db_engine)
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 200, response.text
+    assert seen == [0]
+
+
+def test_a_replaced_waypoint_photo_holds_no_connection_while_r2_deletes_the_old_one(
+    client, db_engine, db_session, r2, monkeypatch
+):
+    hiker = _an_old_address_photo(client, db_session, r2)
+    seen = _watch_the_deletes(monkeypatch, db_engine)
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 200, response.text
+    assert seen == [0]
+    assert _stored(r2) == [poi_photo_key(_POI, db_session.query(PoiPhoto).one().id)]
+
+
+def test_a_photo_withdrawn_while_r2_deletes_its_old_address_still_answers_the_upload(
+    client, db_engine, db_session, r2, monkeypatch
+):
+    """The upload had landed, so its answer is the photo it stored, and the
+    withdrawal that came after it leaves nothing behind."""
+    hiker = _an_old_address_photo(client, db_session, r2)
+    _watch_the_deletes(monkeypatch, db_engine, during_the_delete=_withdraw(client, hiker))
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 200, response.text
+    assert _stored(r2) == []
+    assert db_session.query(PoiPhoto).count() == 0
+
+
 # --- The record step, on the row as it is after the put ----------------------
 
 
@@ -363,13 +442,16 @@ def test_a_waypoint_photo_withdrawn_while_its_bytes_arrive_is_not_stored(client,
     """The row change the API really can make mid-upload: `DELETE .../photos/mine`
     is a hard delete. On `main` this was a 500 - the write was an UPDATE of
     the deleted row - and the photograph its hiker had just withdrawn stayed
-    in the bucket."""
+    in the bucket. R2 refuses every delete here, so what keeps the photo out
+    is that it is never put, not that it is taken back out."""
     hiker = _share(client, db_session)
+    puts = _watch_the_put(monkeypatch, db_engine, deletes_fail=True)
     _watch_the_body_read(monkeypatch, poi_photos_router, db_engine, while_waiting=_withdraw(client, hiker))
 
     response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
 
     assert response.status_code == 404
+    assert puts == []
     assert _stored(r2) == []
     assert db_session.query(PoiPhoto).count() == 0
 
@@ -531,6 +613,11 @@ def test_a_report_verified_while_r2_stores_photo_2_records_no_photo_2(client, db
     assert _stored(r2) == [photo_key(report_id, 1)]
 
 
+def _a_report_photo(client, db_session):
+    hiker = str(uuid.uuid4())
+    return hiker, f"/reports/{_file_report(client, hiker)}/photos/1", reports_router
+
+
 def _a_waypoint_photo(client, db_session):
     return _share(client, db_session), f"/waypoints/{_POI}/photos/mine", poi_photos_router
 
@@ -544,7 +631,7 @@ def _a_survey_photo(client, db_session):
     return *_survey_record(client, db_session), inventory_router
 
 
-@pytest.mark.parametrize("a_photo", [_a_waypoint_photo, _a_note_photo, _a_survey_photo])
+@pytest.mark.parametrize("a_photo", [_a_report_photo, _a_waypoint_photo, _a_note_photo, _a_survey_photo])
 def test_an_account_deleted_while_its_photo_is_replaced_keeps_the_photo_already_shown(
     client, db_engine, db_session, r2, monkeypatch, a_photo
 ):
@@ -565,22 +652,13 @@ def test_a_refused_replacement_of_an_old_address_photo_leaves_only_the_old_objec
     """A photo uploaded before `keyed_by_id` is served from its contributor's
     key, so a refused replacement landed beside it, under a key no row uses,
     and has to be taken back out."""
-    hiker = _share(client, db_session)
-    url = f"/waypoints/{_POI}/photos/mine"
-    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
-    [new_key] = _stored(r2)
-    old_key = legacy_poi_photo_key(_POI, hiker)
-    r2.put_object(Bucket=_BUCKET, Key=old_key, Body=_JPEG)
-    r2.delete_object(Bucket=_BUCKET, Key=new_key)
-    db_session.query(PoiPhoto).update({"keyed_by_id": False})
-    db_session.commit()
-    db_session.close()
+    hiker = _an_old_address_photo(client, db_session, r2)
     _watch_the_put(monkeypatch, db_engine, during_the_put=_delete_the_account(client, hiker))
 
-    response = client.put(url, content=_JPEG + b"unseen", headers=_jpeg(hiker))
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG + b"unseen", headers=_jpeg(hiker))
 
     assert response.status_code == 401
-    assert _stored(r2) == [old_key]
+    assert _stored(r2) == [legacy_poi_photo_key(_POI, hiker)]
 
 
 # --- Rows no route deletes ----------------------------------------------------

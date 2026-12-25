@@ -328,17 +328,24 @@ def _photo_this_caller_may_upload(photo: PoiPhoto | None) -> PoiPhoto:
 
 
 def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str, photo_id: str) -> PoiPhotoOut:
-    """The put, holding no database connection, then the record step - the
-    order `reports._store_then_record_photo` explains.
+    """The checks again now that the bytes are here, the put, holding no
+    database connection, then the record step - the order
+    `reports._store_then_record_photo` explains.
 
-    The account is checked again first, now that the bytes are here, for the
-    reason that function checks again: the put overwrites, and how long the
-    bytes took was the sender's choice. Deletion keeps a shared photo and its
-    pin, so a deleted account's bytes would otherwise be served as pinned
-    (reproduced 2026-12-25; tests/test_upload_releases_connection.py). A share
-    withdrawn meanwhile needs no check here: its key is nobody's, and the
-    record step takes the object back out."""
+    The account is checked because the put overwrites, and how long the bytes
+    took was the sender's choice: deletion keeps a shared photo and its pin,
+    so a deleted account's bytes would otherwise be served as pinned
+    (reproduced 2026-12-25; tests/test_upload_releases_connection.py). The
+    share is checked because a photo withdrawn while its bytes arrive is
+    better never stored than stored and taken back out, which R2 can fail to
+    do.
+
+    The photo at the old address is deleted last, with the answer already
+    built and the connection handed back. That delete waits on R2 as the put
+    does, and the share may be withdrawn during it, after which its row can
+    no longer be read."""
     still_signed_in(db, uploader_id)
+    _share_this_upload_began_on(_the_callers_share(db, poi_id, uploader_id), photo_id)
     release_before_waiting(db)
 
     key = poi_photo_key(poi_id, photo_id)
@@ -349,16 +356,30 @@ def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str, 
         # and the endpoint names the account (app/core/photos.py).
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.detail) from error
 
-    photo = _record_stored_share(db, poi_id, key, uploader_id, photo_id)
+    photo, legacy_key = _record_stored_share(db, poi_id, key, uploader_id, photo_id)
 
     _evict_beyond_rolling_window(db, poi_id)
 
-    return PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    answer = PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    if legacy_key is not None:
+        release_before_waiting(db)
+        try:
+            delete_photo_object(legacy_key)
+        except PhotoStorageUnavailable:
+            pass
+    return answer
 
 
-def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, photo_id: str) -> PoiPhoto:
+def _share_this_upload_began_on(photo: PoiPhoto | None, photo_id: str) -> PoiPhoto:
+    """The share this upload began on, or the 404. A share withdrawn and made
+    again while the bytes travelled is a new row with a new id."""
+    return _photo_this_caller_may_upload(photo if photo is None or photo.id == photo_id else None)
+
+
+def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, photo_id: str) -> tuple[PoiPhoto, str | None]:
     """Record a photo already in the bucket, in one short transaction on the
-    locked share row, or refuse it and take the object back out.
+    locked share row, or refuse it and take the object back out. Answers the
+    row, and the old-address key for the caller to clear, if there may be one.
 
     The same step as `reports._record_stored_photo`, which argues the lock
     and the refusal, and the one where the refusal is reachable through the
@@ -391,12 +412,13 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
     `keyed_by_id` alone decides that delete, never `uploaded_at`: the app
     shares again before it uploads, and that share clears `uploaded_at` while
     the old photo is still at the legacy key. The cost is one delete of a key
-    that holds nothing, on the first upload of every new share.
+    that holds nothing, on the first upload of every new share, which is why
+    `_store_then_record` holds no connection while it runs.
     """
     photo = _the_callers_share(db, poi_id, uploader_id, lock=True)
     try:
         still_signed_in(db, uploader_id)
-        _photo_this_caller_may_upload(photo if photo is None or photo.id == photo_id else None)
+        _share_this_upload_began_on(photo, photo_id)
     except HTTPException:
         in_use = photo is not None and photo.id == photo_id and photo.keyed_by_id and photo.uploaded_at is not None
         db.rollback()
@@ -417,9 +439,9 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
         # bytes do not earn it back. A retry of the same bytes clears a pin
         # as well and never shows an unseen photo. That costs a moderator one
         # more pin, or the photo itself where twelve newer ones have been
-        # shared since: `_evict_beyond_rolling_window` spares only pinned
-        # photos. The app never sends that bare retry. It shares again first
-        # (`share_photo`), which clears the pin by itself.
+        # shared since: without its pin, `_evict_beyond_rolling_window` counts
+        # it with the rest. The app never sends that bare retry. It shares
+        # again first (`share_photo`), which clears the pin by itself.
         photo.pinned_at = None
         photo.pinned_by = None
         photo.reviewed_at = None
@@ -427,13 +449,7 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, p
     legacy_key = None if photo.keyed_by_id else stored_poi_photo_key(photo)
     photo.uploaded_at = utc_now()
     photo.keyed_by_id = True
-    recorded = commit_and_refresh(db, photo)
-    if legacy_key is not None:
-        try:
-            delete_photo_object(legacy_key)
-        except PhotoStorageUnavailable:
-            pass
-    return recorded
+    return commit_and_refresh(db, photo), legacy_key
 
 
 def _evict_beyond_rolling_window(db: Session, poi_id: str) -> None:

@@ -879,9 +879,9 @@ async def _store_report_photo(
 def _store_then_record_photo(db: Session, report_id: str, index: int, body: bytes, uploader_id: str) -> tuple[Report, Profile]:
     """Put the photo in the bucket holding no database connection, then record it.
 
-    The put comes before any query, and that order is the point. It used to
-    run inside the transaction the re-check had just opened, so a slow R2 held
-    a pooled connection `idle in transaction` exactly as a slow phone had
+    The put runs outside any transaction, and that is the point. It used to
+    run inside the one the re-check had just opened, so a slow R2 held a
+    pooled connection `idle in transaction` exactly as a slow phone had
     before the release (#1915 - A photo upload holds a pooled database
     connection inside an open transaction while the phone sends the bytes, so
     fifteen slow uploads make every other read 500). With R2 slow instead of

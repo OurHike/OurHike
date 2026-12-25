@@ -23,8 +23,9 @@ import os
 # app.config.Settings requires SUPABASE_URL (no default - see app/config.py) so
 # a missing one fails loudly in any real environment. SUPABASE_JWT_SECRET and
 # SUPABASE_ANON_KEY default to empty, which switches off what reads them:
-# HS256 tokens, which tests/tokens.py signs, and the call that asks Supabase
-# for a GitHub login. setdefault here supplies harmless placeholders for all
+# HS256 tokens, which tests/tokens.py signs, the console embed's own tokens
+# (app/core/console_tokens.py), and the call that asks Supabase for a GitHub
+# login. setdefault here supplies harmless placeholders for all
 # three - only if the real environment hasn't already set them - so `pytest`
 # needs no live Supabase credentials. This must run before the `from app...`
 # imports below, which is why it's at the top of this file ahead of them.

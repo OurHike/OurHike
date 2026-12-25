@@ -226,8 +226,9 @@ async def _pool_exhausted(request: Request, exc: PoolTimeoutError) -> JSONRespon
     Logged as a warning, because this handler takes the traceback that used
     to name the pool: without a line here a full pool leaves only
     `app.request`'s 503, the same as a route this server has switched off.
-    By the route's template, as that line is (`route_template`): two routes
-    carry a link's whole credential in the path.
+    By the route's template, as that line is (`route_template`): the paths
+    under `/nominations/` and `/support/mail/stop/` carry a link's whole
+    credential.
     """
     log.warning(
         "no pooled database connection came free in %s s: %s %s answered 503",

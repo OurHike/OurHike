@@ -512,8 +512,9 @@ def _store_then_record_note_photo(db: Session, note_id: str, body: bytes, upload
     """The checks again now that the bytes are here, the put, holding no
     database connection, then the record step - the order
     `reports._store_then_record_photo` explains."""
+    note = db.get(FieldNote, note_id, with_for_update=True, populate_existing=True)
     still_signed_in(db, uploader_id)
-    _note_this_caller_may_upload_to(db.get(FieldNote, note_id, populate_existing=True), uploader_id)
+    _forget_the_glance(_note_this_caller_may_upload_to(note, uploader_id))
     release_before_waiting(db)
 
     key = note_photo_key(note_id)
@@ -525,6 +526,20 @@ def _store_then_record_note_photo(db: Session, note_id: str, body: bytes, upload
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.detail) from error
 
     return _record_stored_note_photo(db, note_id, key, uploader_id)
+
+
+def _forget_the_glance(note: FieldNote) -> None:
+    """New bytes are a different picture from the one a moderator cleared, so
+    a flagged note's photo is held until somebody looks again.
+
+    Called on both sides of the put, for the reasons
+    `poi_photos._forget_the_pin_and_the_glance` gives. The cost: the same
+    photo sent twice is held again, and so is the old one after a put that
+    fails. `read_note_queue` lists a note only once a hiker has flagged it or
+    a moderator has hidden it, so nobody is asked to look.
+    """
+    note.photo_reviewed_at = None
+    note.photo_reviewed_by = None
 
 
 def _record_stored_note_photo(db: Session, note_id: str, key: str, uploader_id: str) -> FieldNoteOut:
@@ -548,12 +563,7 @@ def _record_stored_note_photo(db: Session, note_id: str, key: str, uploader_id: 
             discard_refused_upload(key)
         raise
 
-    # A glance never carries to new bytes, since it was not at them: a flagged
-    # note's photo waits for another, as a waypoint photo's does
-    # (`poi_photos._record_stored_share`). The same photo sent twice is held
-    # again too, which costs one more glance.
-    note.photo_reviewed_at = None
-    note.photo_reviewed_by = None
+    _forget_the_glance(note)
     note.photo_uploaded_at = utc_now()
     commit_and_refresh(db, note)
     return FieldNoteOut.for_viewer(note, uploader)
@@ -572,7 +582,8 @@ def review_note_photo(
     "held" has to mean "held until somebody looks" rather than "refused by a
     model". Same verb and same meaning as the waypoint queue's `review`.
 
-    Set once. Who FIRST cleared it is the fact an audit needs, and a second
+    Set once per picture: new bytes clear it (`_forget_the_glance`). Who FIRST
+    cleared the picture now showing is the fact an audit needs, and a second
     call is a no-op rather than a rewrite - moderation.py's rule for every
     grant in this codebase.
 

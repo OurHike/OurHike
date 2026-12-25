@@ -190,6 +190,8 @@ def test_a_photo_replaced_after_the_glance_is_held_again(client, db_session, r2)
 
     assert response.status_code == 200
     assert _public_note(client, note_id)["photo_url"] is None
+    note = db_session.get(FieldNote, note_id, populate_existing=True)
+    assert (note.photo_reviewed_at, note.photo_reviewed_by) == (None, None)
 
 
 def test_a_glance_before_the_photo_arrives_does_not_release_it(client, db_session, r2):

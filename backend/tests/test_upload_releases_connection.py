@@ -36,6 +36,7 @@ in one short transaction on a locked row. What is asserted here:
 import asyncio
 import threading
 import uuid
+from datetime import date
 
 import boto3
 import httpx
@@ -43,6 +44,7 @@ import pytest
 from botocore.exceptions import EndpointConnectionError
 from moto import mock_aws
 from sqlalchemy import create_engine
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
@@ -391,6 +393,53 @@ def test_a_photo_withdrawn_while_r2_deletes_its_old_address_still_answers_the_up
     assert db_session.query(PoiPhoto).count() == 0
 
 
+def test_an_old_address_photo_is_deleted_even_when_the_eviction_after_it_fails(client, db_engine, db_session, r2, monkeypatch):
+    """The row already reads at its new key, so no later upload would delete
+    the old object, and its key names the hiker's account."""
+    hiker = _an_old_address_photo(client, db_session, r2)
+
+    def full_pool(db, poi_id):
+        raise PoolTimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(poi_photos_router, "_evict_beyond_rolling_window", full_pool)
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 503
+    assert _stored(r2) == [poi_photo_key(_POI, db_session.query(PoiPhoto).one().id)]
+
+
+def test_a_photo_withdrawn_while_an_older_one_is_evicted_still_answers_the_upload(client, db_engine, db_session, r2, monkeypatch):
+    """The withdrawal deletes the row the answer used to be read from, which
+    was a 500."""
+    hiker = _share(client, db_session)
+    url = f"/waypoints/{_POI}/photos/mine"
+    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    for month in range(1, poi_photos_router.ROLLING_WINDOW + 1):
+        someone = make_profile(db_session, Role.hiker, display_name=f"Hiker {month}").id
+        db_session.add(
+            PoiPhoto(
+                poi_id=_POI,
+                contributor_id=someone,
+                attribution_name=f"Hiker {month}",
+                license="CC BY-SA 4.0",
+                taken=date(2020, month, 1),
+                uploaded_at=utc_now(),
+                keyed_by_id=True,
+            )
+        )
+    db_session.commit()
+    db_session.close()
+    deletes = _watch_the_deletes(monkeypatch, db_engine, during_the_delete=_withdraw(client, hiker))
+
+    response = client.put(url, content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 200, response.text
+    # The evicted photo's delete, then the withdrawal's own.
+    assert deletes == [0, 0]
+    assert _stored(r2) == []
+
+
 # --- The record step, on the row as it is after the put ----------------------
 
 
@@ -468,6 +517,29 @@ def test_a_waypoint_photo_withdrawn_while_r2_stores_it_leaves_nothing_behind(cli
     assert response.status_code == 404
     assert _stored(r2) == []
     assert db_session.query(PoiPhoto).count() == 0
+
+
+@pytest.mark.parametrize("moment", ["while its bytes arrive", "while R2 stores it"])
+def test_an_upload_never_lands_on_a_share_made_after_it_began(client, db_engine, db_session, r2, monkeypatch, moment):
+    """Withdrawn and shared again, the row has a new id and so a new key. This
+    upload's bytes are at the old one, so recording them would show the new
+    share with no photo behind it."""
+    hiker = _share(client, db_session)
+
+    def withdraw_and_share_again():
+        _withdraw(client, hiker)()
+        assert client.post(f"/waypoints/{_POI}/photos", json={}, headers=auth_headers(hiker)).status_code == 201
+
+    if moment == "while its bytes arrive":
+        _watch_the_body_read(monkeypatch, poi_photos_router, db_engine, while_waiting=withdraw_and_share_again)
+    else:
+        _watch_the_put(monkeypatch, db_engine, during_the_put=withdraw_and_share_again)
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+
+    assert response.status_code == 404
+    assert _stored(r2) == []
+    assert db_session.query(PoiPhoto).one().uploaded_at is None
 
 
 def test_a_cleanup_delete_that_fails_is_logged_and_the_refusal_stands(client, db_engine, db_session, r2, monkeypatch):
@@ -646,6 +718,34 @@ def test_an_account_deleted_while_its_photo_is_replaced_keeps_the_photo_already_
 
     assert response.status_code == 401
     assert _bytes_at(r2, key) == _JPEG
+
+
+@pytest.mark.parametrize(
+    ("a_photo", "model", "judged"),
+    [
+        (_a_waypoint_photo, PoiPhoto, ("pinned_at", "reviewed_at")),
+        (_a_note_photo, FieldNote, ("photo_reviewed_at",)),
+    ],
+)
+def test_a_photo_replaced_as_its_account_is_deleted_loses_the_pin_and_the_glance(
+    client, db_engine, db_session, r2, monkeypatch, a_photo, model, judged
+):
+    """The put overwrites the picture a moderator saw, and the upload is then
+    refused, so nothing after the put can take the judgement back."""
+    hiker, url, _router = a_photo(client, db_session)
+    assert client.put(url, content=_JPEG, headers=_jpeg(hiker)).status_code == 200
+    db_session.query(model).update(dict.fromkeys(judged, utc_now()))
+    db_session.commit()
+    db_session.close()
+    _watch_the_put(monkeypatch, db_engine, during_the_put=_delete_the_account(client, hiker))
+
+    response = client.put(url, content=_JPEG + b"unseen", headers=_jpeg(hiker))
+
+    assert response.status_code == 401
+    [key] = _stored(r2)
+    assert _bytes_at(r2, key) == _JPEG + b"unseen"
+    row = db_session.query(model).one()
+    assert [getattr(row, column) for column in judged] == [None] * len(judged)
 
 
 def test_a_refused_replacement_of_an_old_address_photo_leaves_only_the_old_object(client, db_engine, db_session, r2, monkeypatch):

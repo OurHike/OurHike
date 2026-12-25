@@ -64,7 +64,7 @@ def _structure(db_session, club, **fields):
 
 def _observation(db_session, club, structure, **fields):
     row = InventoryObservation(
-        id=str(uuid.uuid4()),
+        id=fields.pop("id", str(uuid.uuid4())),
         structure_id=structure.id,
         club_id=club["org"].id,
         volunteer_id=club["volunteer"].id,
@@ -193,11 +193,20 @@ def test_a_visit_no_reviewer_put_on_the_record_is_never_exported(client, db_sess
     assert [row["condition"] for row in _csv_rows(client, club)] == ["good"]
 
 
-def test_two_visits_at_one_moment_export_the_one_that_arrived_last(client, db_session, club):
+def test_of_visits_at_one_moment_the_one_that_arrived_last_is_exported(client, db_session, club):
+    """It is stored second and has the lowest id, so neither the order the
+    rows come back in nor the id can pick it."""
     structure = _structure(db_session, club, code="AT-NY-BR-001")
-    captured_at = datetime(2026, 6, 1)
-    for condition, created_at in ((Condition.unsafe, datetime(2026, 6, 3)), (Condition.good, datetime(2026, 6, 2))):
-        _observation(db_session, club, structure, captured_at=captured_at, created_at=created_at, condition=condition)
+    for record_id, arrived_on, condition in (("b", 2, Condition.good), ("a", 3, Condition.unsafe), ("c", 1, Condition.good)):
+        _observation(
+            db_session,
+            club,
+            structure,
+            id=record_id,
+            captured_at=datetime(2026, 6, 1),
+            created_at=datetime(2026, 6, arrived_on),
+            condition=condition,
+        )
 
     assert [row["condition"] for row in _csv_rows(client, club)] == ["unsafe"]
 

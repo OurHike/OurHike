@@ -1,6 +1,6 @@
 """`/clubs/{slug}/inventory` - a club's structure survey (features/STRUCTURE_INVENTORY.md).
 
-Three issues land the front of it, on the access rules in
+Four issues land here, on the access rules in
 `app/core/inventory_access.py`:
 
 - #1984 — A club's enrolment, settings and waiver have endpoints, and an
@@ -12,9 +12,13 @@ Three issues land the front of it, on the access rules in
   given: the record itself.
 - #1986 — Observation photos use the report pipeline with a key of their own
   and no table: the record's photos.
+- #1991 — A survey pass records where a walk really started and ended,
+  including when it ended early: a walk's start and its finish.
 
-The review queue, areas, claims, walks and exports arrive with their own
-issues.
+Areas and claims are `inventory_areas.py`, and the exports are
+`inventory_export.py`. The review queue is not built: #1989 — The club's chain
+reviews: accept, send back, merge, not ours, each with a note and an audit
+column, and a section supervisor sees only their sections.
 
 **Nothing here notifies anybody.** OurHike sends no notifications at all
 (client/src/test/noNotifications.test.ts); enrolling is a row, not an
@@ -458,13 +462,14 @@ def upload_inventory_observation(
     structure = _structure_for(db, payload, enrollment, lat, lon)
 
     pass_id = str(payload.pass_id) if payload.pass_id is not None else None
-    if pass_id is not None:
-        walk = db.get(InventoryPass, pass_id)
-        if walk is None or walk.club_id != enrollment.club_id or walk.volunteer_id != enrollment.person_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="That walk is not one of yours at this organization",
-            )
+    if pass_id is not None and _own_pass_or_none(db, pass_id, enrollment) is None:
+        # 404 and not 422, because the walk may simply not be here yet. The
+        # phone's outbox carries on past an item that failed to send, so a
+        # record can arrive before its walk's start. The outbox tries a 404
+        # again, but holds a 422 back until the app is next updated
+        # (client/src/lib/api.ts's `permanentFailureReason`), and the record
+        # stays on the volunteer's phone.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No walk of yours with that id here")
 
     same_as = str(payload.same_as_structure_id) if payload.same_as_structure_id is not None else None
     if same_as is not None:
@@ -533,13 +538,18 @@ def upload_inventory_observation(
 # write rather than a second one.
 
 
-def _own_pass_or_none(db: Session, pass_id: str, enrollment: InventoryEnrollment) -> InventoryPass | None:
+def _own_pass_or_none(
+    db: Session, pass_id: str, enrollment: InventoryEnrollment, *, lock: bool | None = None
+) -> InventoryPass | None:
     """This volunteer's walk at this club, or None.
 
     Somebody else's walk and no walk at all look the same from outside, for
     `_already_uploaded`'s reason: a walk id is a client's UUID, and nobody
-    should learn anything by guessing one."""
-    walk = db.get(InventoryPass, pass_id)
+    should learn anything by guessing one.
+
+    `lock=True` holds the row until the transaction ends, for a caller about
+    to write what it just read."""
+    walk = db.get(InventoryPass, pass_id, with_for_update=lock, populate_existing=bool(lock))
     if walk is None or walk.club_id != enrollment.club_id or walk.volunteer_id != enrollment.person_id:
         return None
     return walk
@@ -622,6 +632,8 @@ def _the_same_finish(walk: InventoryPass, payload: PassFinish) -> bool:
         and walk.to_lat == payload.to_lat
         and walk.to_lon == payload.to_lon
         and walk.ended_early == payload.ended_early
+        # No note changes nothing on the walk, so it matches whatever is there.
+        and (payload.note is None or walk.note == payload.note)
     )
 
 
@@ -639,10 +651,18 @@ def finish_inventory_pass(
     already finished is a 409: the first one is what the volunteer said when
     they stopped, and a later copy on a phone must not rewrite it.
 
-    A finish before the start is refused, since the two are the phone's own
-    clock on one device and cannot honestly cross.
+    The walk is locked while it is read and written. Two different finishes
+    sent at once both found it open and both answered 200, and one stored
+    walk held one finish's end point beside the other's `ended_early` (14 of
+    20 pairs, 2026-12-25).
+
+    A finish before the start is refused. Both times are one phone's clock,
+    so they cross only when it was set back during the walk. That walk then
+    stays open and where it ended never arrives, because sending the same
+    finish again gets the same 422. What to store instead is undecided, and
+    no app calls this route yet.
     """
-    walk = _own_pass_or_none(db, pass_id, enrollment)
+    walk = _own_pass_or_none(db, pass_id, enrollment, lock=True)
     if walk is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No walk of yours with that id here")
 
@@ -662,6 +682,8 @@ def finish_inventory_pass(
     walk.to_lat = payload.to_lat
     walk.to_lon = payload.to_lon
     walk.ended_early = payload.ended_early
+    if payload.note is not None:
+        walk.note = payload.note
     walk.state = PassState.completed
     db.commit()
     db.refresh(walk)

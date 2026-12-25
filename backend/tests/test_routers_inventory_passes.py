@@ -9,6 +9,7 @@ and what a pass records: the trail must be the club's, each end is a pair or
 nothing, and a finish happens once and never before its start.
 """
 
+import threading
 import uuid
 
 import pytest
@@ -17,6 +18,7 @@ from app.core.time import utc_now
 from app.models.club import OrgState
 from app.models.inventory import InventoryClubSettings, InventoryEnrollment, InventoryPass, PassState
 from app.models.org_registry import OrgTrail
+from app.routers import inventory as inventory_router
 from tests.factories import make_org, make_profile, make_section
 from tests.tokens import auth_headers
 
@@ -112,6 +114,28 @@ def test_the_same_start_sent_twice_is_one_pass(client, survey, db_session):
 
     assert (first.status_code, second.status_code) == (201, 200)
     assert second.json() == first.json()
+    assert db_session.query(InventoryPass).count() == 1
+
+
+def test_the_same_start_sent_twice_at_once_is_one_pass(client, survey, db_session, monkeypatch):
+    """The second start lands after the first has looked for the walk and
+    before it writes one, so the first meets the row it did not see."""
+    body = _start(trail_id=survey["trail_id"])
+    real = inventory_router._trail_is_the_clubs
+    second = []
+
+    def the_second_lands(db, trail_id, club_id):
+        if not second:
+            second.append(None)
+            second[0] = _post(client, survey, body)
+        return real(db, trail_id, club_id)
+
+    monkeypatch.setattr(inventory_router, "_trail_is_the_clubs", the_second_lands)
+
+    first = _post(client, survey, body)
+
+    assert (second[0].status_code, first.status_code) == (201, 200)
+    assert first.json() == second[0].json()
     assert db_session.query(InventoryPass).count() == 1
 
 
@@ -214,16 +238,77 @@ def test_the_same_finish_sent_twice_answers_the_walk_unchanged(client, survey):
     assert second.json() == first.json()
 
 
-def test_a_different_finish_of_a_finished_walk_is_refused(client, survey):
+@pytest.mark.parametrize(
+    "change",
+    [{"finished_at": "2026-11-02T09:10:00-05:00"}, {"to_lat": 41.4377}, {"to_lon": -73.8702}, {"ended_early": True}],
+    ids=lambda change: next(iter(change)),
+)
+def test_a_different_finish_of_a_finished_walk_is_refused(client, survey, change):
     """The first finish is what the volunteer said when they stopped; a stale
-    copy on the phone must not rewrite it."""
+    copy on the phone must not rewrite any part of it."""
     pass_id = _started(client, survey)
-    assert _patch(client, survey, pass_id, {"finished_at": "2026-11-02T11:30:00-05:00"}).status_code == 200
+    finish = {"finished_at": "2026-11-02T11:30:00-05:00", "to_lat": 41.4519, "to_lon": -73.8611}
+    assert _patch(client, survey, pass_id, finish).status_code == 200
 
-    response = _patch(client, survey, pass_id, {"finished_at": "2026-11-02T09:10:00-05:00", "ended_early": True})
+    response = _patch(client, survey, pass_id, {**finish, **change})
 
     assert response.status_code == 409
     assert response.json()["detail"] == "That walk is already finished"
+
+
+def test_a_finish_keeps_what_the_volunteer_wrote_for_the_next_person(client, survey):
+    """The Finish screen's "Anything the next person should know?". The route
+    had no field for it, so the answer was dropped and the reply was a 200."""
+    pass_id = _started(client, survey)
+    finish = {"finished_at": "2026-11-02T11:30:00-05:00", "note": "The ford is waist deep after rain."}
+
+    first = _patch(client, survey, pass_id, finish)
+    again = _patch(client, survey, pass_id, finish)
+    reworded = _patch(client, survey, pass_id, {**finish, "note": "The ford is fine."})
+
+    assert (first.status_code, again.status_code, reworded.status_code) == (200, 200, 409)
+    assert first.json()["note"] == again.json()["note"] == "The ford is waist deep after rain."
+
+
+def test_a_finish_with_nothing_to_add_leaves_the_starts_note(client, survey):
+    pass_id = _started(client, survey, note="North end, from the Route 9 lot.")
+    finish = {"finished_at": "2026-11-02T11:30:00-05:00"}
+
+    assert _patch(client, survey, pass_id, finish).json()["note"] == "North end, from the Route 9 lot."
+    assert _patch(client, survey, pass_id, finish).status_code == 200
+
+
+def test_two_finishes_sent_at_once_keep_one_whole_and_refuse_the_other(client, survey, db_session, monkeypatch):
+    """Both read the walk while it was still open and both answered 200, and
+    one stored walk held one finish's end point beside the other's
+    `ended_early` (14 of 20 pairs, 2026-12-25). Here the second finish is
+    sent from inside the first, after it has read the walk."""
+    pass_id = _started(client, survey)
+    second = {}
+
+    def send_the_second():
+        body = {"finished_at": "2026-11-02T09:10:00-05:00", "to_lat": 41.4377, "to_lon": -73.8702, "ended_early": True}
+        second["response"] = _patch(client, survey, pass_id, body)
+
+    pending = [threading.Thread(target=send_the_second)]
+    sent = list(pending)
+    real = inventory_router.to_naive_utc
+
+    def the_second_arrives(value):
+        if pending:
+            pending.pop().start()
+            # Long enough for an unlocked finish to be stored; a locked one waits.
+            sent[0].join(0.5)
+        return real(value)
+
+    monkeypatch.setattr(inventory_router, "to_naive_utc", the_second_arrives)
+
+    first = _patch(client, survey, pass_id, {"finished_at": "2026-11-02T11:30:00-05:00", "to_lat": 41.4519, "to_lon": -73.8611})
+    sent[0].join(15)
+
+    assert (first.status_code, second["response"].status_code) == (200, 409)
+    row = db_session.get(InventoryPass, pass_id)
+    assert (row.to_lat, row.to_lon, row.ended_early) == (41.4519, -73.8611, False)
 
 
 def test_a_finish_before_the_start_is_refused(client, survey):
@@ -233,6 +318,27 @@ def test_a_finish_before_the_start_is_refused(client, survey):
 
     assert response.status_code == 422
     assert response.json()["detail"] == "A walk cannot finish before it started"
+
+
+def test_a_walk_cannot_be_finished_through_another_club(client, survey, db_session):
+    """One person can volunteer at two clubs, and each walk is one club's."""
+    pass_id = _started(client, survey)
+    other = make_org(db_session, slug="another-club", state=OrgState.claimed)
+    db_session.add(
+        InventoryEnrollment(
+            club_id=other.id,
+            person_id=survey["volunteer"].id,
+            waiver_version="2026-1",
+            typed_name="Pat R.",
+            training_completed_at=utc_now(),
+        )
+    )
+    db_session.commit()
+
+    there = {**survey, "url": f"/clubs/{other.slug}/inventory/passes"}
+
+    assert _patch(client, there, pass_id, {"finished_at": "2026-11-02T11:30:00-05:00"}).status_code == 404
+    assert _patch(client, survey, pass_id, {"finished_at": "2026-11-02T11:30:00-05:00"}).status_code == 200
 
 
 def test_another_volunteers_walk_cannot_be_finished_and_looks_like_no_walk(client, survey, db_session):

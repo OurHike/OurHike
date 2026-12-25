@@ -4,11 +4,10 @@ First written for #1984 — A club's enrolment, settings and waiver have
 endpoints, and an enrolled volunteer is a person `org_access` did not know
 about.
 
-features/STRUCTURE_INVENTORY.md is the design. Enrolment and the club's
-settings (#1984 — A club's enrolment, settings and waiver have endpoints, and an enrolled volunteer is a person `org_access` did not know about), an
-observation's upload (#1985 — An observation uploads once, idempotent on its id, creates its structure when the structure is new, and keeps every GPS reading it was given) and its photos (#1986 — Observation photos use the report pipeline with a key of their own and no table);
-areas, claims, passes, the review queue and the exports arrive with their
-own issues.
+features/STRUCTURE_INVENTORY.md is the design. The routes these serve are in
+`app/routers/inventory.py`: enrolment and the club's settings, a record's
+upload, its photos, and a walk's start and finish. Areas and claims have
+`inventory_areas.py` beside this file, and the exports need no model.
 
 **What the wire refuses to carry is part of the design.** `EnrollmentCreate`
 has no time field: the server stamps the signature, so a phone's clock can
@@ -334,12 +333,16 @@ class PassFinish(BaseModel):
     `finished_at` is the phone's, required, for the same reason `id` is: the
     outbox may send this long after the walk ended, and a retry must be
     recognisable as the same finish.
+
+    `note` is that screen's "Anything the next person should know?". Absent
+    leaves whatever the start said.
     """
 
     finished_at: datetime
     to_lat: Latitude | None = None
     to_lon: Longitude | None = None
     ended_early: bool = False
+    note: NoteText | None = None
 
     @field_validator("finished_at")
     @classmethod

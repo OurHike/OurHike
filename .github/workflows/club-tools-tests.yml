@@ -1,0 +1,59 @@
+name: Club tools tests
+
+on:
+  # The same three triggers as backend-tests.yml, for the reasons it gives: main for post-merge validation, every
+  # pull request to main, and the merge queue's event so a queue entry is never left waiting on a check.
+  push:
+    branches: [main]
+  # Not narrowed with `paths:`: a workflow skipped by a path filter reports no status at all. The scope step below
+  # decides instead, so a pull request touching nothing under club-tools/ still reports success having done nothing.
+  pull_request:
+    branches: [main]
+  merge_group:
+
+# `pull-requests: read` is what lets the scope step ask which files the pull request touches.
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # The Stealth Site Screener (club-tools/atc/streamlit, #2092): its unit tests and its lint. Every test runs on
+  # invented data; none reads the tool's gitignored local folders or the network (the download tests serve their
+  # own files from localhost).
+  screener:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: club-tools/atc/streamlit
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: scope
+        uses: ./.github/actions/changed-paths
+        with:
+          # club-tools/ imports nothing from outside itself, so its own folder, this workflow and the action are
+          # every file its tests read.
+          paths: >-
+            club-tools/
+            .github/workflows/club-tools-tests.yml
+            .github/actions/changed-paths/
+
+      - uses: actions/setup-python@v7
+        if: steps.scope.outputs.run == 'true'
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: club-tools/atc/streamlit/requirements-dev.txt
+
+      - name: Install dependencies
+        if: steps.scope.outputs.run == 'true'
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        if: steps.scope.outputs.run == 'true'
+        run: python -m ruff check .
+
+      - name: Test
+        if: steps.scope.outputs.run == 'true'
+        run: python -m pytest -q

@@ -572,10 +572,14 @@ def withdraw_photo(
     holding would be the archive by another name. Idempotent - withdrawing
     a photo that is not there is a wish already granted, and the retrying
     outbox must be able to say it twice.
+
+    The share is read under its lock, so a withdrawal that arrives while an
+    upload is being recorded waits, and then deletes the key the photo has
+    and not the one it had before.
     """
     poi_id = _checked_poi_id(poi_id)
 
-    photo = db.query(PoiPhoto).filter(PoiPhoto.poi_id == poi_id, PoiPhoto.contributor_id == current_user.id).one_or_none()
+    photo = _the_callers_share(db, poi_id, current_user.id, lock=True)
     if photo is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 

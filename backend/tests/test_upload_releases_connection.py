@@ -519,6 +519,33 @@ def test_a_waypoint_photo_withdrawn_while_r2_stores_it_leaves_nothing_behind(cli
     assert db_session.query(PoiPhoto).count() == 0
 
 
+def test_a_withdrawal_that_waits_behind_the_record_step_takes_the_new_photo_too(client, db_engine, db_session, r2, monkeypatch):
+    """The withdrawal read the share, waited for the record step's lock to
+    delete it, and then cleared the address the photo had before. The
+    photograph its hiker had just withdrawn stayed in the bucket."""
+    hiker = _share(client, db_session)
+    withdrawal = threading.Thread(target=_withdraw(client, hiker))
+    real = poi_photos_router.still_signed_in
+    checks = []
+
+    def the_withdrawal_arrives(db, uploader_id):
+        checks.append(uploader_id)
+        if len(checks) == 2:  # The record step's own check, on the locked row.
+            withdrawal.start()
+            # Long enough for an unlocked withdrawal to have read the share.
+            withdrawal.join(0.5)
+        return real(db, uploader_id)
+
+    monkeypatch.setattr(poi_photos_router, "still_signed_in", the_withdrawal_arrives)
+
+    response = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker))
+    withdrawal.join(15)
+
+    assert response.status_code == 200, response.text
+    assert db_session.query(PoiPhoto).count() == 0
+    assert _stored(r2) == []
+
+
 @pytest.mark.parametrize("moment", ["while its bytes arrive", "while R2 stores it"])
 def test_an_upload_never_lands_on_a_share_made_after_it_began(client, db_engine, db_session, r2, monkeypatch, moment):
     """Withdrawn and shared again, the row has a new id and so a new key. This

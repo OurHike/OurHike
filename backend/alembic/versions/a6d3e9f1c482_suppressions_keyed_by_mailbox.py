@@ -28,10 +28,18 @@ somebody first said stop is the more useful fact. Its `note` and
 what it did on the day it was written, whatever app/core/mail.py later says.
 tests/test_mail.py holds the two copies to the same answers.
 
-On the databases this has run against - the test database - it rewrites
-nothing. Nobody has counted rows on UA or production; mail sending is off in
-both (`settings.mail_enabled` defaults to off), so the rows there come from
-the support email switches, if any.
+Run so far only against test databases: tests/test_migrations.py runs it over
+rows it rewrites, and an empty table is left alone. Nobody has counted rows on
+UA or production; mail sending is off in both (`settings.mail_enabled`
+defaults to off), so the rows there come from the support email switches, if
+any.
+
+RUN IT BEFORE THE CODE THAT READS THE NEW KEY SERVES, and with nothing writing
+suppressions. That code looks up `victim@gmail.com` and does not find a row
+still stored as `v.ictim@gmail.com`; the code before it has the same trouble
+the other way round, once this has run; and a row committed while this is
+between its SELECT and its DELETE is lost. All three were reproduced in review
+(2026-12-25). None can happen while no backend serves and mail is off.
 
 Revises c5e8a2f71b94, the waypoint-photo key flag, because the two land in one
 pull request. Each was written against f2b9d4c7e1a3, and leaving both there

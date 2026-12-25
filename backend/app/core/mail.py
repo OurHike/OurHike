@@ -137,6 +137,11 @@ def mailbox(address: str) -> str:
     said stop. Which providers treat `+` as a literal character is
     @unvalidated - nobody here has surveyed them.
 
+    `lift_unsubscribe` is the one use that rounds the other way: at such a
+    provider, `a+b@club.org` turning mail back on also lifts the unsubscribe
+    `a@club.org` made. It lifts nothing but an unsubscribe, so never a
+    complaint or a bounce.
+
     Used only to store and match suppressions. A message is still sent to
     the address as given (`send` uses `normalise`), never to this key.
     """

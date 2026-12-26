@@ -335,9 +335,10 @@ Person                      (repo: profiles — existing table, one column added
 `github_login` is stored **where the email deliberately is not**, and the reason is mechanical
 rather than a change of mind about addresses: `.github/CODEOWNERS` is generated when nobody is
 making a request, so there is no token to read a login off and it has to be on a row to be
-readable at all. It is written by `POST /profiles/me/github` from the **verified token and never
-the request body** — same rule and reason as the registration domain check, because a caller who
-could name the account would be naming whose approval counts on somebody else's organization.
+readable at all. `POST /profiles/me/github` writes **the login Supabase holds for the caller, never
+one from the request body** — same rule and reason as the registration domain check, because a
+caller who could name the account would be naming whose approval counts on somebody else's
+organization.
 
 At least one must hold an email at the org domain — and whether that one is the *registrant* or
 somebody they named decides `claimed` against `pending`, above. One admin registers; three
@@ -854,7 +855,7 @@ codeowners approve, and neither half gives anybody access the other half was pro
 
 | Piece | What it does |
 | --- | --- |
-| `Profile.github_login`, `POST /profiles/me/github` | The linked account, read off the verified token and never the request body. |
+| `Profile.github_login`, `POST /profiles/me/github` | The linked account, as Supabase holds it for the caller, never the request body. |
 | `pipeline/reference/orgs/<slug>/` | The registry as files, because CODEOWNERS maps paths to people and the registry had no path here at all. |
 | `core/registry_file.py` | Renders an org's tiers as that directory's contents — sorted at every tier, no ids, no timestamps, no geometry. |
 | `core/codeowners.py` | One line per claimed org, naming its directory and its approved codeowners' linked accounts, inside a generated fence. |
@@ -921,18 +922,12 @@ What this design does not answer, stated plainly.
   still genuinely unbuilt:** three approvals reach `accepted` and stop there, and nothing opens a
   pull request against `pipeline/sources.json` — the registry opener writes an organization's own
   directory, which is a different path and a different act.
-- **Which claim carries a GitHub login is `@unvalidated`.** `core/auth.py` reads both
-  `user_metadata.user_name`, the documented place, and `preferred_username`, the OIDC spelling,
-  because nobody here has seen a real GitHub token from this project. **What would settle it:** one
-  sign-in with the claims printed — after which the losing branch should be deleted rather than
-  left as a guess that looks like breadth.
-- **The GitHub login on a token is one the user can rewrite.** Both claims above live in
-  `user_metadata`, which Supabase lets a signed-in user edit, so "signed in with GitHub" is proven
-  and "as this GitHub account" is not. Since #1635 a value that is not shaped like a login is
-  refused when linked and skipped when CODEOWNERS is generated, which closes injecting a rule and
-  leaves naming somebody else's account open. **What would settle it:** reading
-  `identities[].identity_data` from `GET /auth/v1/user` with the caller's own token, which the user
-  cannot edit.
+- **Where Supabase's answer carries a GitHub login is `@unvalidated`.** `core/auth.py` asks
+  `GET /auth/v1/user` with the caller's own token and reads `identities[].identity_data`, which the
+  caller cannot edit: `user_name`, the documented place, and `preferred_username`, the OIDC
+  spelling, because nobody here has seen a real GitHub sign-in on this project. **What would settle
+  it:** one sign-in with that answer printed — after which the losing branch should be deleted
+  rather than left as a guess that looks like breadth.
 - **No console path lets a maintainer vouch for a self-registered organization.** Its
   assignments carry no weight with hikers until a maintainer loads the same stretches from a
   reviewed file (#1635). That is the fail-closed direction; a vouching step nobody has designed
@@ -957,12 +952,13 @@ What this design does not answer, stated plainly.
   GitHub Pages to fall back to, so every deep link under `/app/` misses. That is the whole of how
   this surface is entered — [`client/src/lib/orgRoute.ts`](../client/src/lib/orgRoute.ts) exists
   because a welcome email, an organization's members area and a bookmark are the three doors, and
-  the hiker's app links to none of it. **What would settle it:** a static fallback in the published
+  the hiker's app links to none of it. **What settles it:** a static fallback in the published
   tree — a `404.html` that boots the app for a path under `/app/` and stays a not-found page for
-  everything else. It is a change to how hikers are served rather than a change to this feature, so
-  it is the maintainer's call and not this branch's. Pull-request previews carry the Cloudflare
-  equivalent (`_redirects`, in `pr-preview.yml`) so the console can be reviewed at all; that file is
-  preview-only and GitHub Pages ignores it.
+  everything else. #2014 adds it: `pages.yml`'s "Assemble the site" runs
+  `.github/scripts/spa_fallback.py`, so the gap closes in production with the first release that
+  carries it, and is to be measured again then rather than assumed. Pull-request previews carry the
+  Cloudflare equivalent (`_redirects`, in `pr-preview.yml`) so the console can be reviewed at all;
+  that file is preview-only and GitHub Pages ignores it.
 - **One admin's click is the whole of an organization's consent, and that is a judgement call rather
   than a finding.** Three codeowners approve a registry change because a registry reaches a hiker's
   phone; agreeing that a model may read that registry takes the ordinary admin gate that

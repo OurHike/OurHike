@@ -1,0 +1,53 @@
+/* The Camping rules page (the owner-approved mock, rulesmock/camping_rules_review.png, 2026-12-10). A component's
+   stylesheet cannot read Python, so colours are repeated by hand: #1B2A22 INK, #4A5751 MUTED, #E2E1D9 LINE and
+   #2F5D46 GREEN are look.py's, and the rule colours #B4471C, #2F7D57 and #8C958F are app_support.RULE_COLOR's (also
+   rules_table/table.js's COLOR). The rest are this page's own, #5A6660 among them: a second muted grey beside
+   look.MUTED. */
+.rules { font-family: Inter, system-ui, sans-serif; color: #1B2A22; font-size: 14px; }
+.rules .stripbox { background: #FFFFFF; border: 1px solid #E2E1D9; border-radius: 14px; padding: 16px 18px 12px;
+  margin-bottom: 14px; }
+.rules .strip { position: relative; height: 18px; border-radius: 4px; overflow: hidden; background: #ECEBE4; }
+.rules .seg { position: absolute; top: 0; height: 18px; }
+.rules .pick { position: absolute; top: 0; height: 14px; border: 2px solid #1B2A22; border-radius: 3px;
+  box-shadow: 0 0 0 2px #FFFFFF; }
+.rules .ticks { position: relative; height: 30px; font-size: 11px; color: #5A6660; }
+.rules .ticks span.low { top: 16px; }
+.rules .ticks span { position: absolute; top: 3px; border-left: 1px solid #B9B6AA; padding-left: 3px;
+  white-space: nowrap; }
+.rules .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: #4A5751; margin-top: 6px; }
+.rules .key i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px;
+  vertical-align: -1px; }
+.rules .key .hint { margin-left: auto; color: #8A877C; }
+
+.rules .card { background: #FFFFFF; border: 1px solid #E2E1D9; border-radius: 14px; overflow: hidden; }
+.rules table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
+.rules th { font-weight: 600; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #5A6660;
+  text-align: left; padding: 10px 12px; background: #F7F7F3; border-bottom: 1px solid #E2E1D9; }
+.rules td { padding: 11px 12px; border-bottom: 1px solid #ECEBE4; vertical-align: top; line-height: 1.45;
+  overflow-wrap: anywhere; }
+.rules tbody tr { cursor: pointer; }
+.rules tbody tr:last-child td { border-bottom: none; }
+.rules tbody tr:hover td { background: #FAFAF7; }
+.rules tbody tr.picked td { background: #F5F9F6; }
+.rules tbody tr:focus-visible { outline: 2px solid #2F5D46; outline-offset: -2px; }
+.rules td.mi { font-variant-numeric: tabular-nums; font-weight: 600; }
+.rules td.mi.none { color: #A3AAA5; font-weight: 400; }
+.rules .area { font-weight: 600; }
+.rules .sub { font-size: 12px; color: #5A6660; margin-top: 3px; font-weight: 400; }
+.rules .sections ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: #3D4A43;
+  font-variant-numeric: tabular-nums; columns: 2; }
+.rules .where { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rules .where.open { -webkit-line-clamp: unset; }
+.rules .words .q { font-size: 12.5px; color: #3D4A43; display: -webkit-box; -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.rules .words.open .q { -webkit-line-clamp: unset; }
+
+.rules .chip { display: inline-block; font-size: 12px; font-weight: 600; border: 1.5px solid; border-radius: 99px;
+  padding: 3px 9px; background: #FFFFFF; white-space: nowrap; }
+.rules .rule-prohibited { color: #8E3412; border-color: #B4471C; }
+.rules .rule-allowed_with_conditions { color: #1F5A3A; border-color: #2F7D57; }
+.rules .rule-unknown { color: #4A5751; border-color: #8C958F; }
+
+.rules .st { font-size: 12.5px; font-weight: 600; }
+.rules .st.warn { color: #A35F00; margin-top: 6px; font-size: 12px; line-height: 1.35; }
+.rules .empty { padding: 28px 14px; color: #5A6660; text-align: center; }

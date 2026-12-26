@@ -264,9 +264,12 @@ class SupportMailPreference(Base):
     is the narrower one, checked on the one path support mail takes
     (app/core/support_mail.py's `_send`), and nothing else reads it.
 
-    Keyed by the normalised address, as a suppression is, so it follows the
-    person across their choices rather than one row. Kept when an account is
-    deleted, as a suppression is: an opt-out is honoured, not forgotten.
+    Keyed by the address as `core/mail.py`'s `normalise` spells it, so it
+    follows the person across their choices rather than one row. That is
+    narrower than a suppression's key, which is the inbox (`mailbox`, #1918
+    item 8): turning support emails off at `a+b@club.org` leaves them on at
+    `a@club.org`. Kept when an account is deleted, as a suppression is: an
+    opt-out is honoured, not forgotten.
     """
 
     __tablename__ = "support_mail_preferences"

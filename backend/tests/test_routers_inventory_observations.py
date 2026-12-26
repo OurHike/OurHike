@@ -251,14 +251,38 @@ def test_a_problem_tag_is_a_key_and_never_a_sentence(client, survey):
     assert _send(client, survey, _record(problems=["The abutment is eroding badly"])).status_code == 422
 
 
-def test_a_walk_that_is_not_the_volunteers_own_is_refused(client, survey, db_session):
+def test_a_record_that_arrives_before_its_walk_is_told_to_try_again(client, survey, db_session):
+    """The outbox carries on past an item that failed to send, so a walk's
+    start can arrive after the records logged on it. 404 is an answer the
+    outbox retries. It held back the 422 this used to be, and the record
+    stayed on the phone after the walk had uploaded (reproduced 2026-12-25)."""
+    section = make_section(db_session, survey["org"])
+    walk_id = str(uuid.uuid4())
+    body = _record(pass_id=walk_id)
+
+    before = _send(client, survey, body)
+    db_session.add(
+        InventoryPass(id=walk_id, club_id=survey["org"].id, volunteer_id=survey["volunteer"].id, trail_id=section.trail_id)
+    )
+    db_session.commit()
+    after = _send(client, survey, body)
+
+    assert (before.status_code, after.status_code) == (404, 201)
+    assert db_session.get(InventoryObservation, body["id"]).pass_id == walk_id
+
+
+def test_a_walk_that_is_somebody_elses_looks_like_no_walk(client, survey, db_session):
     section = make_section(db_session, survey["org"])
     somebody_else = _volunteer(db_session, survey["org"])
     walk = InventoryPass(club_id=survey["org"].id, volunteer_id=somebody_else.id, trail_id=section.trail_id)
     db_session.add(walk)
     db_session.commit()
 
-    assert _send(client, survey, _record(pass_id=walk.id)).status_code == 422
+    theirs = _send(client, survey, _record(pass_id=walk.id))
+    nobodys = _send(client, survey, _record(pass_id=str(uuid.uuid4())))
+
+    assert (theirs.status_code, nobodys.status_code) == (404, 404)
+    assert theirs.json() == nobodys.json()
 
 
 def test_an_unsafe_record_sets_nothing_special_on_the_row(client, survey, db_session):

@@ -29,6 +29,8 @@ from app.core.mail import (
     MailFailed,
     MailSuppressed,
     is_suppressed,
+    lift_unsubscribe,
+    mailbox,
     record_delivery_failure,
     send,
     suppress,
@@ -142,6 +144,96 @@ class TestTheSuppressionList:
         db_session.commit()
         assert is_suppressed(db_session, "A@Club.org") is True
         assert is_suppressed(db_session, "b@club.org") is False
+
+
+class TestOneInboxIsOneSuppression:
+    """#1918, item 8: a suppression used to match one spelling, so after
+    `victim@gmail.com` complained, `victim+again@gmail.com` and
+    `v.ictim@gmail.com` were still mailed - and both reach the same inbox."""
+
+    def test_a_complaint_stops_the_tagged_spelling(self, db_session):
+        suppress(db_session, "victim@gmail.com", SuppressionReason.complained)
+        db_session.commit()
+        provider = Provider()
+        with pytest.raises(MailSuppressed):
+            send(db_session, provider=provider, enabled=True, **a_message(to="victim+again@gmail.com"))
+        assert provider.sent == []
+
+    def test_a_complaint_stops_the_dotted_gmail_spelling(self, db_session):
+        suppress(db_session, "victim@gmail.com", SuppressionReason.complained)
+        db_session.commit()
+        assert is_suppressed(db_session, "v.ictim@gmail.com") is True
+        assert is_suppressed(db_session, "V.I.C.T.I.M@googlemail.com") is True
+
+    def test_a_complaint_from_a_tagged_spelling_stops_the_bare_one(self, db_session):
+        suppress(db_session, "vic.tim+nominations@gmail.com", SuppressionReason.complained)
+        db_session.commit()
+        assert is_suppressed(db_session, "victim@gmail.com") is True
+        assert db_session.query(EmailSuppression).one().address == "victim@gmail.com"
+
+    def test_two_spellings_of_one_inbox_are_one_row_and_keep_the_first_reason(self, db_session):
+        suppress(db_session, "a+one@club.org", SuppressionReason.refused)
+        suppress(db_session, "A+two@Club.org", SuppressionReason.bounced)
+        db_session.commit()
+        row = db_session.query(EmailSuppression).one()
+        assert (row.address, row.reason) == ("a@club.org", SuppressionReason.refused)
+
+    def test_dots_still_matter_outside_gmail(self, db_session):
+        """On any other domain a dot is part of the name: `a.b@club.org` is
+        somebody other than `ab@club.org`."""
+        suppress(db_session, "ab@club.org", SuppressionReason.complained)
+        db_session.commit()
+        assert is_suppressed(db_session, "a.b@club.org") is False
+
+    def test_a_lifted_unsubscribe_lifts_every_spelling(self, db_session):
+        suppress(db_session, "hiker+ourhike@gmail.com", SuppressionReason.unsubscribed)
+        db_session.commit()
+        assert lift_unsubscribe(db_session, "hi.ker@gmail.com") is True
+        db_session.commit()
+        assert is_suppressed(db_session, "hiker+ourhike@gmail.com") is False
+
+    def test_mail_still_goes_to_the_address_as_given(self, db_session):
+        """The key is for matching suppressions, never for delivery: a club
+        that gave `maps+ourhike@cmc.org` filters on that tag."""
+        provider = Provider()
+        send(db_session, provider=provider, enabled=True, **a_message(to="Maps+OurHike@CMC.org"))
+        db_session.commit()
+        assert provider.sent[0]["Destination"]["ToAddresses"] == ["maps+ourhike@cmc.org"]
+        assert db_session.query(EmailSend).one().to_address == "maps+ourhike@cmc.org"
+
+    @pytest.mark.parametrize(
+        ("address", "key"),
+        [
+            ("Maps@Club.org", "maps@club.org"),
+            ("maps+ourhike@club.org", "maps@club.org"),
+            ("a.b+c+d@club.org", "a.b@club.org"),
+            ("V.ictim@GoogleMail.com", "victim@gmail.com"),
+            ("Victim <v.i.ctim+x@gmail.com>", "victim@gmail.com"),
+            # A local part that is nothing but the tag, or nothing but dots,
+            # keeps what it has rather than becoming "@domain".
+            ("+only@club.org", "+only@club.org"),
+            ("...@gmail.com", "...@gmail.com"),
+            ("no-at-sign", "no-at-sign"),
+        ],
+    )
+    def test_the_key(self, address, key):
+        assert mailbox(address) == key
+
+    def test_the_migration_rekeyed_rows_with_the_same_function(self):
+        """a6d3e9f1c482 carries its own copy of `mailbox()`, so it keeps
+        meaning what it meant. Held to the live one over the same cases, so
+        the two cannot silently disagree on the day they were written."""
+        import importlib.util
+        import pathlib
+
+        path = (
+            pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions" / "a6d3e9f1c482_suppressions_keyed_by_mailbox.py"
+        )
+        spec = importlib.util.spec_from_file_location("a6d3e9f1c482", path)
+        revision = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(revision)
+        for address in ["Maps@Club.org", "a.b+c@club.org", "V.ictim+x@GoogleMail.com", "+only@club.org", "...@gmail.com", "x"]:
+            assert revision.mailbox(address) == mailbox(address)
 
 
 class TestTheLog:

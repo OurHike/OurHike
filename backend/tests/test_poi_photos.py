@@ -23,6 +23,7 @@ hold:
 """
 
 from datetime import date, timedelta
+from urllib.parse import unquote
 
 import boto3
 import pytest
@@ -31,7 +32,7 @@ from moto import mock_aws
 
 from app.config import settings
 from app.core import photos as photos_core
-from app.core.photos import STORAGE_UNAVAILABLE_DETAIL, poi_photo_key
+from app.core.photos import STORAGE_UNAVAILABLE_DETAIL, legacy_poi_photo_key, poi_photo_key
 from app.core.time import utc_now
 from app.models.poi_photo import PoiPhoto, PoiPhotoDismissal, PoiPhotoStatus
 from app.models.preferences import UserPreferences
@@ -222,8 +223,116 @@ def test_shared_and_uploaded_photo_is_served_with_a_signed_url(client, db_sessio
     assert entry["taken_month"] == "2026-06"
     assert entry["url"].startswith("http")
     # The object really is under the derived key, byte for byte.
-    stored = r2.get_object(Bucket=_BUCKET, Key=poi_photo_key(_POI, hiker.id))
+    row = db_session.query(PoiPhoto).filter_by(poi_id=_POI, contributor_id=hiker.id).one()
+    stored = r2.get_object(Bucket=_BUCKET, Key=poi_photo_key(_POI, row.id))
     assert stored["Body"].read() == _JPEG
+
+
+def test_a_photos_signed_url_names_its_row_and_never_its_contributor(client, db_session, r2, no_cooling_off):
+    """#1918 item 2: the key is in the URL, so a key naming the account let
+    anyone join a photo shared inside the anonymity window to the same
+    hiker's credited ones."""
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    row = db_session.query(PoiPhoto).filter_by(poi_id=_POI, contributor_id=hiker.id).one()
+
+    [entry] = _gallery(client)
+
+    assert hiker.id not in entry["url"]
+    assert row.id in entry["url"]
+    assert row.keyed_by_id is True
+
+
+def _back_onto_the_legacy_key(db_session, r2, hiker):
+    """Make an uploaded share look like one uploaded before #1918: its
+    bytes at the contributor's key and the row's flag off."""
+    row = db_session.query(PoiPhoto).filter_by(poi_id=_POI, contributor_id=hiker.id).one()
+    r2.put_object(Bucket=_BUCKET, Key=legacy_poi_photo_key(_POI, hiker.id), Body=_JPEG)
+    r2.delete_object(Bucket=_BUCKET, Key=poi_photo_key(_POI, row.id))
+    row.keyed_by_id = False
+    db_session.commit()
+    return row
+
+
+def test_a_photo_uploaded_before_the_row_id_key_is_still_served_from_where_it_is(client, db_session, r2, no_cooling_off):
+    """Nothing moved the bucket's existing objects, so a row with the flag
+    off must still sign the key its bytes are really at."""
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    [entry] = _gallery(client)
+
+    assert legacy_poi_photo_key(_POI, hiker.id) in unquote(entry["url"])
+
+
+def test_uploading_again_moves_a_legacy_photo_off_the_contributors_key(client, db_session, r2, no_cooling_off):
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    row = _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    assert _upload(client, hiker).status_code == 200
+
+    listed = r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+    keys = {obj["Key"] for obj in listed.get("Contents", [])}
+    assert keys == {poi_photo_key(_POI, row.id)}
+    db_session.refresh(row)
+    assert row.keyed_by_id is True
+    [entry] = _gallery(client)
+    assert hiker.id not in entry["url"]
+
+
+def test_sharing_again_before_uploading_still_takes_the_legacy_object_out(client, db_session, r2, no_cooling_off):
+    """The app's own order: POST the share, then PUT its bytes. The POST
+    clears `uploaded_at`, and the upload used to read that as "nothing at the
+    old key", so the old photo stayed in the bucket under the hiker's account
+    id, past the withdrawal that promises OurHike stops holding it."""
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    row = _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    _share(client, hiker)
+    assert _upload(client, hiker, body=_JPEG + b"different bytes").status_code == 200
+
+    listed = r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+    assert {obj["Key"] for obj in listed.get("Contents", [])} == {poi_photo_key(_POI, row.id)}
+
+
+def test_withdrawing_a_legacy_photo_takes_its_object_out(client, db_session, r2, no_cooling_off):
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    _back_onto_the_legacy_key(db_session, r2, hiker)
+
+    assert client.delete(f"/waypoints/{_POI}/photos/mine", headers=auth_headers(hiker.id)).status_code == 204
+
+    assert "Contents" not in r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+
+
+def test_replacing_a_pinned_legacy_photo_clears_the_pin_and_moves_the_photo(client, db_session, r2, no_cooling_off):
+    """#1918 items 1 and 2 on one row. The new bytes land beside the legacy
+    object instead of over it, and the pin still has to go: the gallery now
+    serves a photograph no moderator has seen."""
+    moderator = _moderator(db_session)
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+    _upload(client, hiker)
+    row = _back_onto_the_legacy_key(db_session, r2, hiker)
+    client.post(f"/moderation/poi-photos/{row.id}/pin", headers=auth_headers(moderator.id))
+    db_session.refresh(row)
+    assert row.pinned_at is not None
+
+    assert _upload(client, hiker, body=_JPEG + b"different bytes").status_code == 200
+
+    db_session.refresh(row)
+    assert (row.pinned_at, row.pinned_by, row.reviewed_at, row.reviewed_by) == (None, None, None, None)
+    assert row.keyed_by_id is True
+    listed = r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
+    assert {obj["Key"] for obj in listed.get("Contents", [])} == {poi_photo_key(_POI, row.id)}
 
 
 def test_gallery_is_empty_where_storage_is_not_configured(client, db_session, r2, no_cooling_off, monkeypatch):
@@ -275,7 +384,7 @@ def test_the_rolling_window_evicts_the_oldest_beyond_twelve(client, db_session, 
     assert db_session.query(PoiPhoto).filter_by(poi_id=_POI, contributor_id=hikers[0].id).one_or_none() is None
     listed = r2.list_objects_v2(Bucket=_BUCKET, Prefix=f"poi-photos/{_POI}/")
     keys = {obj["Key"] for obj in listed.get("Contents", [])}
-    assert poi_photo_key(_POI, hikers[0].id) not in keys
+    assert not any(hikers[0].id in key for key in keys)
     assert len(keys) == 12
 
 
@@ -594,6 +703,55 @@ def test_pinning_is_the_human_glance(client, db_session, r2, no_cooling_off):
     gallery = _gallery(client)
     assert len(gallery) == 1
     assert gallery[0]["pinned"] is True
+
+
+def test_new_bytes_under_a_pin_clear_the_pin_and_the_glance(client, db_session, r2, no_cooling_off):
+    """#1918 item 1: `PUT .../photos/mine` replaced the bytes under a
+    moderator's pin, and the pin stayed. Here the pin is also the human
+    glance that released a nudity-flagged photo, so keeping it would serve
+    unseen bytes publicly. New bytes clear both, and the photo is held again."""
+    moderator = _moderator(db_session)
+    hiker = _hiker(db_session)
+    client.post(f"/waypoints/{_POI}/photos", json={"flagged": "nudity"}, headers=auth_headers(hiker.id))
+    _upload(client, hiker)
+    queue = client.get("/moderation/poi-photos", headers=auth_headers(moderator.id)).json()
+    client.post(f"/moderation/poi-photos/{queue[0]['id']}/pin", headers=auth_headers(moderator.id))
+    assert _gallery(client)[0]["pinned"] is True
+
+    assert _upload(client, hiker, body=_JPEG + b"different bytes").status_code == 200
+
+    row = db_session.query(PoiPhoto).filter_by(poi_id=_POI, contributor_id=hiker.id).one()
+    db_session.refresh(row)
+    assert (row.pinned_at, row.pinned_by, row.reviewed_at, row.reviewed_by) == (None, None, None, None)
+    assert _gallery(client) == []
+
+
+def test_a_glance_before_a_shares_bytes_arrive_does_not_release_them(client, db_session, r2, no_cooling_off):
+    """The app shares again before it uploads, and a moderator can press
+    "Leave it in the twelve" in between, on a queue page drawn before the
+    second share. That glance was at the first picture."""
+    moderator = _moderator(db_session)
+    hiker = _hiker(db_session)
+    flagged = {"json": {"flagged": "nudity"}, "headers": auth_headers(hiker.id)}
+    client.post(f"/waypoints/{_POI}/photos", **flagged)
+    _upload(client, hiker)
+    [on_the_page] = client.get("/moderation/poi-photos", headers=auth_headers(moderator.id)).json()
+
+    client.post(f"/waypoints/{_POI}/photos", **flagged)
+    glance = client.post(f"/moderation/poi-photos/{on_the_page['id']}/review", headers=auth_headers(moderator.id))
+    uploaded = _upload(client, hiker, body=_JPEG + b"different bytes")
+
+    assert (glance.status_code, uploaded.status_code) == (200, 200)
+    assert _gallery(client) == []
+
+
+def test_the_first_bytes_of_an_unflagged_share_need_no_glance(client, db_session, r2, no_cooling_off):
+    hiker = _hiker(db_session)
+    _share(client, hiker)
+
+    assert _upload(client, hiker).status_code == 200
+
+    assert len(_gallery(client)) == 1
 
 
 def test_dismiss_takes_the_photo_down_and_deletes_the_bytes(client, db_session, r2, no_cooling_off):

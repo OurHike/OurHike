@@ -273,6 +273,10 @@ the fallback.
 `/survey/?org=<slug>`, the `?org=` convention `/my/tread` already uses. Screens inside it
 are app state, as everywhere else in the client, which has no router library by design.
 
+#2014 adds the fallback to production's assembly (`.github/scripts/spa_fallback.py`): a path
+under `/app/`, or under `/survey/` once a deploy holds the survey's shell, boots that shell at
+the same address. The query-string addressing stands; it no longer depends on the gap.
+
 ### Also checked, and clear
 
 - **New tables need row-level security in their own migration.** `RLS_TABLES` and
@@ -354,6 +358,8 @@ inventory_claims             a heads-up that a volunteer means to walk a section
   id, club_id, volunteer_id, section_id → org_sections, claimed_at
   walk_on (date), released_at?
   current = walk_on >= today and released_at is null; nothing expires a row, the query does
+  ("today" is the server's UTC date less one day, CLAIM_DAY_SLACK in
+  backend/app/routers/inventory_areas.py: the UTC date runs a day ahead of a US evening)
 
 inventory_club_settings      one row per club
   club_id (PK), waiver_text, waiver_version

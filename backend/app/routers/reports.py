@@ -646,7 +646,7 @@ async def read_capped_body(request: Request, limit: int) -> bytes:
     summary="Attach one of a report's photos, by its place in the set",
     responses={
         404: {"description": "No such report, or not one you filed."},
-        409: {"description": "That index is out of sequence, or past the cap."},
+        409: {"description": "That index is out of sequence or past the cap, or a moderator has already decided on the report."},
         413: {"description": "Photo is larger than the cap."},
         415: {"description": "Not a JPEG, by header or by magic bytes."},
         503: {"description": "This deployment has no photo bucket configured."},
@@ -751,8 +751,39 @@ def _upload_target(report: Report | None, index: int, uploader_id: str) -> Repor
     is in the bucket (`_record_stored_photo`).
     """
     report = _report_this_caller_may_upload_to(report, uploader_id)
+    refuse_a_photo_after_moderation(report)
     refuse_an_out_of_sequence_photo(index, report.photo_count, "report")
     return report
+
+
+def refuse_a_photo_after_moderation(report: Report) -> None:
+    """A report's photos are closed once a moderator has decided on it, or the 409 that says so.
+
+    A moderator verifies a report WITH the photos it held at that moment, and
+    `photo_url`'s key is derived, so a replacement overwrites the very object
+    they looked at. Without this, the reporter could wait for `verified`,
+    then replace photo 1 and add photo 2, and the verification stayed on bytes
+    nobody had reviewed; photo 2 was then served anonymously (#1918 —
+    Backend findings the 2026-10-27 pre-launch review filed together, item 1,
+    measured there). Any status but `submitted` closes the set: `dismissed`
+    as well, since adding to a dismissed report would put new bytes behind a
+    decision made without them.
+
+    Checked three times: before the body is read, again between the last byte
+    and the put (`_store_then_record_photo`), and on the locked row
+    (`_record_stored_photo`). The middle one is there because the put is what
+    overwrites, and how long the bytes take is the sender's choice: a reporter
+    who held an upload open until the report was verified replaced the photo
+    the moderator had seen, and still got a 409 (reproduced 2026-12-25;
+    tests/test_upload_releases_connection.py). One window is left, the put
+    itself. A decision landing while R2 stores the bytes is refused by the
+    last check, which cannot put the old bytes back.
+    """
+    if report.status != ReportStatus.submitted:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This report has been reviewed, so its photos can no longer change.",
+        )
 
 
 def refuse_an_out_of_sequence_photo(index: int, photo_count: int, holder: str) -> None:
@@ -848,9 +879,9 @@ async def _store_report_photo(
 def _store_then_record_photo(db: Session, report_id: str, index: int, body: bytes, uploader_id: str) -> tuple[Report, Profile]:
     """Put the photo in the bucket holding no database connection, then record it.
 
-    The put comes before any query, and that order is the point. It used to
-    run inside the transaction the re-check had just opened, so a slow R2 held
-    a pooled connection `idle in transaction` exactly as a slow phone had
+    The put runs outside any transaction, and that is the point. It used to
+    run inside the one the re-check had just opened, so a slow R2 held a
+    pooled connection `idle in transaction` exactly as a slow phone had
     before the release (#1915 - A photo upload holds a pooled database
     connection inside an open transaction while the phone sends the bytes, so
     fifteen slow uploads make every other read 500). With R2 slow instead of
@@ -858,7 +889,17 @@ def _store_then_record_photo(db: Session, report_id: str, index: int, body: byte
     the database connection back before a photo upload waits for its bytes -
     found it, and tests/test_upload_releases_connection.py now holds both
     waits.
+
+    THE CHECKS RUN ONCE MORE FIRST, now that the bytes are here, and the
+    connection is handed back again before the put.
+    `refuse_a_photo_after_moderation` says what that closes. An account
+    deleted while its bytes arrived is refused here too, before its photo can
+    overwrite one already recorded.
     """
+    still_signed_in(db, uploader_id)
+    _upload_target(db.get(Report, report_id, populate_existing=True), index, uploader_id)
+    release_before_waiting(db)
+
     try:
         key = store_photo(report_id, body, index)
     except PhotoStorageUnavailable as error:
@@ -878,13 +919,15 @@ def _record_stored_photo(db: Session, report_id: str, index: int, key: str, uplo
     commit that releases the lock. Nothing in it waits on anything but
     Postgres: the put is before it, and a refusal's delete after it.
 
-    What can really change in the meantime is the account. `DELETE
-    /profiles/me` sent while the photo is in flight keeps the report, so its
-    ownership still passes, and only `still_signed_in` stops a deleted
-    account's photo landing. Of what `_upload_target` reads, little can change
-    for a report - nothing in the API deletes one, and the count only rises,
-    so the index rule cannot newly fail - but a row gone by any means has to
-    be a 404 here, not an UPDATE of nothing.
+    What can really change in the meantime is the account and the decision.
+    `DELETE /profiles/me` sent while the photo is in flight keeps the report,
+    so its ownership still passes, and only `still_signed_in` stops a deleted
+    account's photo landing. A moderator deciding on the report closes its
+    photos (`refuse_a_photo_after_moderation`). Of the rest of what
+    `_upload_target` reads, little can change for a report - nothing in the
+    API deletes one, and the count only rises, so the index rule cannot newly
+    fail - but a row gone by any means has to be a 404 here, not an UPDATE of
+    nothing.
 
     WHY A LOCK AND NOT `GREATEST`. The count used to be computed from a copy
     of the row read before the put, so a slow put could shrink it: photo 2's

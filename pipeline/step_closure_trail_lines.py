@@ -43,8 +43,7 @@ every area would be left out rather than shaded. On UA that has not
 happened: 1,332 lines landed for 193 areas (Measured 2026-10-11, above).
 
 NO LINES IS AN ANSWER, NEVER A FAILURE. Before the weather job has prepared
-any release's lines (a first run, or an environment with no release, as
-production had on 2026-10-11), this lands an empty table, so no area row
+any release's lines (a first run, or an environment with no release), this lands an empty table, so no area row
 reaches conditions/trail_closures.json that run, neither crossed out nor
 shaded, since nothing then says which areas have a trail inside; it says so
 in a warning on the run's summary. Line and point closures, which need no
@@ -55,15 +54,17 @@ restores the newest prepared entry its branch can see, which is the leg's
 current release only once publish-weather.yml has prepared that release and
 nothing older of the branch's own is newer (that workflow's restore step says
 why). Given the leg (--leg, or CLOSURE_LINES_LEG, which the workflow sets)
-and DATA_BASE_URL, this asks the leg's latest.json which release is current,
-once and never again that run (LATEST_SECONDS), and when the lines landed are
+and DATA_BASE_URL, this asks the leg's channels.json which release its phones
+draw, or its latest.json when channels.json does not point the leg, each once
+and never again that run (LATEST_SECONDS), as prepare_closure_trail_lines.py
+picks the release it prepares, and when the lines landed are
 another release's it says so in a warning and on the run's summary, naming
 both: a trail the current release added or moved inside an area is then not
 crossed out, and a stretch it removed can still be. The cut still runs on the
 lines it has (Reasoned: they differ from the current release's only where a
 release moved a trail, while refusing them would land none, and no area
 closure at all would reach conditions/trail_closures.json that hour), and
-every closure still publishes. A latest.json that cannot be read is said on
+every closure still publishes. A pointer that cannot be read is said on
 the summary as not checked. Under --geojson nothing is asked.
 """
 
@@ -91,22 +92,28 @@ TABLE = "closure_trail_lines"
 AREAS = "intermediate.int_closures__trail_closure_areas"
 NO_LINES_TITLE = "No trail lines to cut area closures against"
 OTHER_RELEASE_TITLE = "Area closures cut against another release's trail lines"
-#: The leg whose latest.json names the release the lines should be: publish-conditions.yml's build step sets it.
+#: The leg whose channels.json names the release the lines should be: publish-conditions.yml's build step sets it.
 LEG_VARIABLE = "CLOSURE_LINES_LEG"
-#: One read of latest.json, never retried, its connect and each of its reads given this long (requests' timeout, which
+#: One read of channels.json, or of it and then latest.json, never retried, each one's connect and each of its reads given this long (requests' timeout, which
 #: bounds a stalled server, not a slow whole body): an answer the build can do without (the docstring's "ANOTHER
-#: RELEASE'S LINES ARE SAID"). @unvalidated, picked: UA's latest.json is 1,004,519 bytes and came back whole in 1.26
+#: RELEASE'S LINES ARE SAID"). @unvalidated, picked for the larger, latest.json: UA's latest.json is 1,004,519 bytes and came back whole in 1.26
 #: to 2.29 s through a sandbox's proxy (Measured 2026-10-15, three reads); a runner's figure is this step's own.
 LATEST_SECONDS = 10
 
 
 def leg_release(base: str, leg: str) -> tuple[str | None, str]:
-    """The release `leg`'s latest.json names, with the URL it was read from; or None, with why it is not known."""
+    """The release `leg`'s phones draw, with the URL it was read from: its channels.json, or its latest.json when that
+    does not point it (prepare_closure_trail_lines.py's rule); or None, with why it is not known."""
     try:
-        url = f"{data_env.resolve_base(base, leg)}/latest.json"
+        root = data_env.resolve_base(base, leg)
     except data_env.UnknownEnvironment as unknown:
         return None, str(unknown)
+    url = f"{root}/{prepare_closure_trail_lines.CHANNELS_KEY}"
     try:
+        release = prepare_closure_trail_lines.pointed_release(root, leg, timeout=LATEST_SECONDS, backoff=())
+        if release is not None:
+            return release, url
+        url = f"{root}/latest.json"
         response = request_with_retry(
             url, timeout=LATEST_SECONDS, backoff=(), label="latest.json", headers={"User-Agent": USER_AGENT}
         )
@@ -197,9 +204,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--leg",
         default=os.environ.get(LEG_VARIABLE) or None,
-        help=f"the leg whose latest.json names its current release (default ${LEG_VARIABLE}); unset, nothing is asked",
+        help=f"the leg whose channels.json names its current release (default ${LEG_VARIABLE}); unset, nothing is asked",
     )
-    parser.add_argument("--base", help="data base URL for --leg's latest.json; defaults to $DATA_BASE_URL")
+    parser.add_argument("--base", help="data base URL for --leg's channels.json; defaults to $DATA_BASE_URL")
     args = parser.parse_args(argv)
     if args.at_geojson is not None and args.geojson is None:
         parser.error("--at-geojson needs --geojson")

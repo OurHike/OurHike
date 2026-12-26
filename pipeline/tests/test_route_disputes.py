@@ -52,6 +52,8 @@ def _dispute(poi_id: str, accounts=2, latest="2026-08-19T12:00:00Z", maintainer=
 
 
 def _publish(mock, artifacts, objects=None):
+    # No channels.json, so the root manifest is read, as it was before the 2026-10-02 bucket swap.
+    mock.get(f"{BASE}/channels.json", status_code=404)
     mock.get(f"{BASE}/latest.json", json={"artifacts": {key: {} for key in artifacts}})
     for key, payload in (objects or {}).items():
         mock.get(f"{BASE}/{key}", json=payload)
@@ -241,6 +243,70 @@ def test_the_manifest_naming_no_poi_files_is_a_failure(requests_mock):
 
     assert verdict["routable"] is False
     assert verdict["failed"][0]["key"] == "latest.json"
+
+
+RELEASE = "2026-10-17-2"
+
+
+def _promoted_production(mock, *places: dict, disputes=(), release_manifest=True):
+    """Production since the 2026-10-02 bucket swap (#2124, item 1): the root latest.json names conditions files alone,
+    the poi files sit in the release folder channels.json names, and disputes stay at the root."""
+    folder = f"{BASE}/releases/{RELEASE}"
+    mock.get(f"{BASE}/latest.json", json={"artifacts": {DISPUTES_KEY: {}}})
+    mock.get(f"{BASE}/channels.json", json={"production": {"v1": RELEASE}})
+    mock.get(f"{BASE}/{DISPUTES_KEY}", json={"disputes": list(disputes)})
+    if release_manifest:
+        mock.get(f"{folder}/manifest.json", json={"artifacts": {"poi_water.geojson": {}}})
+        mock.get(f"{folder}/poi_water.geojson", json=_poi_file(*places))
+    else:
+        mock.get(f"{folder}/manifest.json", status_code=404)
+
+
+def test_a_spring_reported_gone_is_located_in_the_release_channels_json_names(requests_mock):
+    spring = _place("osm_water:9", name="Rocky Spring")
+    _promoted_production(requests_mock, spring, disputes=[_dispute("osm_water:9")])
+
+    verdict = route(BASE, REGISTRY)
+
+    assert verdict["routable"], verdict["failed"] + verdict["unreachable"]
+    assert [record["name"] for record in _source(verdict, "osm_water")["to_file"]] == ["Rocky Spring"]
+
+
+def test_a_place_missing_from_the_named_release_is_already_gone(requests_mock):
+    _promoted_production(requests_mock, _place("osm_water:9"), disputes=[_dispute("osm_water:gone")])
+
+    water = _source(route(BASE, REGISTRY), "osm_water")
+
+    assert [record["poi_id"] for record in water["already_gone"]] == ["osm_water:gone"]
+    assert water["to_file"] == []
+
+
+def test_a_named_release_with_no_manifest_routes_nothing_rather_than_calling_every_place_gone(requests_mock):
+    _promoted_production(requests_mock, disputes=[_dispute("osm_water:9")], release_manifest=False)
+
+    verdict = route(BASE, REGISTRY)
+
+    assert verdict["routable"] is False
+    assert [problem["key"] for problem in verdict["failed"]] == [f"channels.json -> {RELEASE}"]
+    assert not any(source["healthy"] or source["already_gone"] for source in verdict["sources"])
+
+
+def test_production_with_channels_json_down_routes_nothing(requests_mock):
+    """The root manifest it falls back to names no poi file there, so an outage closes no steward's issue."""
+    _promoted_production(requests_mock, _place("osm_water:9"), disputes=[_dispute("osm_water:9")])
+    requests_mock.get(f"{BASE}/channels.json", status_code=503)
+
+    verdict = route(BASE, REGISTRY)
+
+    assert verdict["routable"] is False
+    assert not any(source["healthy"] for source in verdict["sources"])
+
+
+def test_a_release_that_names_no_poi_file_is_reported_under_its_own_manifest(requests_mock):
+    _promoted_production(requests_mock)
+    requests_mock.get(f"{BASE}/releases/{RELEASE}/manifest.json", json={"artifacts": {}})
+
+    assert [problem["key"] for problem in route(BASE, REGISTRY)["failed"]] == [f"releases/{RELEASE}/manifest.json"]
 
 
 def test_published_places_keeps_every_poi_file_the_manifest_names(requests_mock):

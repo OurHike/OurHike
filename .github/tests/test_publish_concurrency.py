@@ -15,6 +15,12 @@ question. The race is never between one workflow's jobs; it is between
 workflows, over the shared manifest. A new workflow that invokes publish.py
 either joins `publish-data` or fails here by name.
 
+And every holder carries `queue: max`. GitHub's default keeps one waiting entry
+per group and cancels it when a newer one arrives, with nothing red: two DEM
+publishes were lost that way on 2026-09-16 (#1513 - A queued publish is
+silently cancelled when another one joins publish-data, and it looks like a
+green build).
+
 One kind of job is named here instead: one that runs publish.py only as
 `python publish.py --sidecar <key>` (publish_sidecar()), which reads and
 writes no latest.json and so is outside the race above. SIDECAR_ONLY names
@@ -37,9 +43,8 @@ PUBLISH_GROUP = "publish-data"
 #: involve it, and each holds a group of its own instead, named here with why.
 SIDECAR_ONLY = {
     # The hourly lane's checks put conditions/data_quality.json in place after the build has published,
-    # holding conditions-checks-<leg>, a group no publisher holds. In publish-data, or in any group a publisher holds,
-    # every checks run would be an entrant that cancels a publisher queued there (#1513 - A queued publish is silently
-    # cancelled when another one joins publish-data, and it looks like a green build).
+    # holding conditions-checks-<leg>, a group no publisher holds. In publish-data every checks run would keep the next
+    # publisher waiting for as long as the checks take.
     ("check-conditions.yml", "check"),
 }
 
@@ -105,6 +110,36 @@ def test_every_publisher_shares_the_group():
         )
 
 
+def _publish_data_blocks() -> dict[str, dict]:
+    """Every `concurrency:` naming publish-data, by "file" for a workflow's own and "file:job" for a job's. One written
+    as a bare string is returned as the mapping it stands for, which has no `queue`."""
+    blocks = {}
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        holders = {path.name: workflow} | {f"{path.name}:{job_id}": job for job_id, job in (workflow.get("jobs") or {}).items()}
+        for where, holder in holders.items():
+            concurrency = holder.get("concurrency")
+            block = {"group": concurrency} if isinstance(concurrency, str) else concurrency or {}
+            # GitHub reads group names without regard to case.
+            if str(block.get("group", "")).lower() == PUBLISH_GROUP:
+                blocks[where] = block
+    return blocks
+
+
+def test_every_block_naming_publish_data_queues_instead_of_cancelling_what_waits():
+    """All of them or none: a holder left on GitHub's default would still cancel whatever is waiting when it arrives.
+    `queue: max` beside `cancel-in-progress: true` is a workflow GitHub refuses, so both keys are held."""
+    blocks = _publish_data_blocks()
+    assert {where.split(":")[0] for where in blocks} >= {
+        name for name, job_id, *_ in publishing_jobs() if (name, job_id) not in SIDECAR_ONLY
+    }
+    for where, block in blocks.items():
+        assert block.get("queue") == "max", (
+            f"{where} joins {PUBLISH_GROUP!r} without `queue: max`, so it cancels the publish already waiting there (#1513)"
+        )
+        assert block.get("cancel-in-progress") is False, f"{where} would cancel a publish that is running"
+
+
 def test_a_sidecar_only_job_runs_publish_py_with_sidecar_alone_and_holds_no_publish_data():
     """Each SIDECAR_ONLY job exists and runs publish.py only to put a sidecar in place, so one that grew a full publish
     would fall back under the rule above by failing here. And it holds no publish-data at either level, the reason it
@@ -119,7 +154,7 @@ def test_a_sidecar_only_job_runs_publish_py_with_sidecar_alone_and_holds_no_publ
 
 
 def test_no_publisher_shares_any_concurrency_group_with_a_sidecar_only_job():
-    """#1513's cancellation is not publish-data's alone: GitHub keeps one pending run per group, so a SIDECAR_ONLY job
+    """#1513's cancellation is any group's without `queue: max`: GitHub keeps one pending run in it, so a SIDECAR_ONLY job
     in any group a publisher also holds can take the slot that publisher waits in and cancel it, with nothing red.
     check-conditions.yml's legs shared conditions-history-<leg> with publish-conditions.yml's until the review of
     PR #1805 found exactly that (finding 3)."""

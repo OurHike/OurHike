@@ -27,11 +27,11 @@ four buttons and one phone:
 
 1. **Approve** each production-environment run the train queues - the data
    publish, and the migration if there is one. **Within the hour of being
-   told**: a pending approval is cancelled by the next hourly conditions
-   bake (measured, 2026-08-19, in `publish-vector-data.yml`'s header and
-   [#838 — v3: shipping anything takes thirty workflows and a maintainer who
-   remembers all of them](https://github.com/OurHike/OurHike/issues/838)).
-   If one dies unapproved, the train re-dispatches it - annoying, not fatal.
+   told**: a data publish waiting for its approval holds the `publish-data`
+   group, so the hourly closures bake waits behind it for as long as it sits
+   there (92 minutes, measured 2026-09-08, in `publish-vector-data.yml`'s
+   header). If one dies unapproved, the train re-dispatches it - annoying,
+   not fatal.
 2. **The UA smoke** (gate 7): install the PWA from UA, download the smallest
    archive, go offline, confirm the map still draws. The one gate no
    workflow answers.

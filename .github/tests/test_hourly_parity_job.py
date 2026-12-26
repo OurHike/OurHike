@@ -6,8 +6,8 @@ held here is what keeps that comparison out of a hiker's way and honest about wh
   history store first, under a ceiling of their own and without touching the step's status, and the warehouse after
   them with what the job has left, so neither can starve the other (while it came second, none of the eight soak runs 666 to 676 put one);
 - the comparison runs in check-conditions.yml, beside the checks and on exactly their legs, and in no job of
-  publish-conditions.yml, every one of which holds publish-data until its run ends (#1513 - A queued publish is
-  silently cancelled when another one joins publish-data, and it looks like a green build);
+  publish-conditions.yml, every one of which holds publish-data, and keeps the next publisher waiting, until its run
+  ends;
 - it takes the bundle of its build run and this commit alone, and a bundle that does not come is an hour not compared,
   never a red run;
 - the one artifact either workflow uploads is the comparison's result, keys and changed fields only, never the bundle;
@@ -57,8 +57,8 @@ def _step(path: Path, job: str, name: str) -> dict:
 
 
 def test_the_comparison_runs_beside_the_checks_and_in_no_job_that_holds_publish_data():
-    """Every job of publish-conditions.yml keeps publish-data held until its run ends, and a publisher queued behind it
-    is the one a third entrant cancels with nothing red (#1513). Beside `check`, never after it, so neither waits on
+    """Every job of publish-conditions.yml keeps publish-data held until its run ends, and the next publisher waits all
+    that time. Beside `check`, never after it, so neither waits on
     the other, and with no group of its own: two runs of a leg take two builds' bundles and share nothing they write."""
     parity, checks, bake = _job(CHECKS, "parity"), _workflow(CHECKS), _workflow(BAKE)
 

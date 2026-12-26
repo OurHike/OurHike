@@ -29,10 +29,9 @@
 # 19 s to bake), and putting that inside the closures job is putting a new
 # way to be slow in front of the safety data.
 #
-# WHY TWO JOBS. Every writer of latest.json shares `publish-data`, and a
-# group coalesces rather than queues - one pending entrant, and a newer one
-# cancels it (publish-conditions.yml's header, #645). So the less time
-# weather holds the group, the less often a closures bake finds it held. The
+# WHY TWO JOBS. Every writer of latest.json shares `publish-data` and waits
+# its turn in it (publish-conditions.yml's `concurrency:` comment). So the
+# less time weather holds the group, the less a closures bake waits. The
 # `build` job downloads and bakes outside the group; only `publish` joins
 # it, for as long as publish.py takes to upload ~440 small files. The same
 # split publish-vector-data.yml made in #1265, for the same reason.
@@ -227,6 +226,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: pipeline

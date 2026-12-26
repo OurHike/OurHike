@@ -50,8 +50,7 @@
 # the leg's private history store with what the build read and wrote. Here,
 # nothing more: the comparison runs in no job of this file, so it can
 # neither hold back a hiker's files nor keep this run holding publish-data
-# any longer (#1513 - A queued publish is silently cancelled when another
-# one joins publish-data, and it looks like a green build).
+# any longer.
 #
 # HOURLY since 2026-08-15 (#720), where this used to be daily on the
 # maintainer's "a closure can be latent by a day" from 2026-08-08. What
@@ -210,16 +209,22 @@ name: Publish conditions
 # disjoint keys, which was true and answered a different question.
 #
 # At the WORKFLOW level, not on the job, and that placement is load-bearing:
-# concurrency groups coalesce rather than queue (one pending entrant; a newer
-# pending run cancels the older), so a job-level group would let the ua leg's
-# arrival cancel the production leg's pending slot whenever another publish
-# held the group - production's closures silently a day older, with no red
-# run. One run taking the group once means both legs publish or the whole
-# run visibly waits/cancels together, and a cancelled daily run is healed by
-# tomorrow's cron.
+# one run takes the group once, so both legs publish in one turn or the whole
+# run visibly waits together. A job-level group would make each leg wait for
+# a turn of its own, one behind the other.
+#
+# `queue: max` lets up to 100 runs wait in the group and take turns. Without
+# it GitHub keeps one waiting run and a newer arrival cancels it, with
+# nothing red: that is how two DEM publishes were lost on 2026-09-16 (#1513 -
+# A queued publish is silently cancelled when another one joins publish-data,
+# and it looks like a green build). Every holder of publish-data needs the
+# line, because one left on the default would still cancel whatever is
+# waiting when it arrives (Reasoned from GitHub's docs; nobody has tried a
+# mixed group). .github/tests/test_publish_concurrency.py holds all of them.
 concurrency:
   group: publish-data
   cancel-in-progress: false
+  queue: max
 
 on:
   schedule:
@@ -330,8 +335,8 @@ jobs:
     # NO GROUP OF THE LEG'S OWN beside the workflow's publish-data, which
     # holds the whole run. Each leg once held
     # conditions-history-<leg> with check-conditions.yml's leg, so a build
-    # waited for the last build's checks; but GitHub keeps one pending run per
-    # group, so a checks run arriving while a leg waited there took its slot
+    # waited for the last build's checks; but by default GitHub keeps one
+    # pending run per group, so a checks run arriving while a leg waited took its slot
     # and cancelled that hour's publish with nothing red, and this run held
     # publish-data all the while it waited (#1513 - A queued publish is
     # silently cancelled when another one joins publish-data, and it looks

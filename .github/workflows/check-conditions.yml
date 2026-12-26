@@ -60,11 +60,13 @@
 #
 # EACH LEG HOLDS A CONCURRENCY GROUP OF ITS OWN, conditions-checks-<leg>,
 # which no publisher holds (.github/tests/test_publish_concurrency.py).
-# GitHub keeps one pending run per group and cancels it for a newer one, so a
-# group shared with a publisher lets a checks run cancel a queued publish
-# with nothing red (#1513 - A queued publish is silently cancelled when
-# another one joins publish-data, and it looks like a green build). That is
-# why this is not publish-data, and why it is no longer the
+# Without `queue: max`, which this group does not set, GitHub keeps one
+# pending run per group and cancels it for a newer one, so a group shared
+# with a publisher lets a checks run cancel a queued publish with nothing red
+# (#1513 - A queued publish is silently cancelled when another one joins
+# publish-data, and it looks like a green build). publish-data does queue,
+# but a checks run in it would keep the next publisher waiting for up to 25
+# minutes. That is why this is not publish-data, and why it is no longer the
 # conditions-history-<leg> group publish-conditions.yml's legs held with it:
 # a checks run dispatched while a leg waited there cancelled that hour's
 # publish, and the bake held publish-data all the while it waited (review of
@@ -106,10 +108,7 @@
 #
 # HERE, NOT IN publish-conditions.yml, because every job of that file holds
 # publish-data until its run ends: a comparison there would keep the next
-# publisher queued longer each hour, and a queued publisher is what a third
-# entrant cancels with nothing red (#1513 - A queued publish is silently
-# cancelled when another one joins publish-data, and it looks like a green
-# build). A JOB OF ITS OWN
+# publisher queued longer each hour. A JOB OF ITS OWN
 # beside `check`, not a step of it, so the checks keep every minute of their
 # 25, a difference and a failed check each go red under their own name, and
 # its 10-minute cap, under `check`'s beside it, leaves the sum above as it

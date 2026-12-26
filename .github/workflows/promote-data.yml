@@ -69,6 +69,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     # @unvalidated: one server-side copy and one HEAD per object, sixteen at a
     # time (publish.PUBLISH_CONCURRENCY), for a release of about 4,449
     # objects (2026-10-10-2 in UA, Measured 2026-10-15). Nobody has timed a

@@ -74,9 +74,9 @@ def test_every_fixture_file_with_a_resource_lands_whole(fixtures):
         | PagePoints
     )
     fetched = [r for r in resources if not isinstance(r, answered) and not isinstance(r, JSON_API_KINDS)]
-    assert len(fetched) == 430, (
-        "61 monthly layers and OPRHP's temporary closures on the hourly lane, and the club notices' 76 ArcGIS "
-        "closure and warning layers: 70 hourly, 3 daily, 3 monthly, and the layer survey's 83 places layers, all "
+    assert len(fetched) == 429, (
+        "61 monthly layers and OPRHP's temporary closures on the hourly lane, and the club notices' 75 ArcGIS "
+        "closure and warning layers: 69 hourly, 3 daily, 3 monthly, and the layer survey's 83 places layers, all "
         "monthly, its 100 trail-line layers, all monthly (with the Empire State Trail's two, "
         "oprhp_est_segments and oprhp_est_connectors), and its 70 point layers, all monthly (with "
         "the Empire State Trail's, oprhp_est_trail_features), and the Empire State Trail's 2 hourly closure layers "

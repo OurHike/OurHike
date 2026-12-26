@@ -31,6 +31,7 @@ from app.routers import (
     inventory,
     inventory_areas,
     inventory_export,
+    inventory_review,
     maintainer_assignments,
     moderation,
     nominations,
@@ -292,6 +293,7 @@ app.include_router(ridge_runner.router)
 app.include_router(inventory.router)
 app.include_router(inventory_areas.router)
 app.include_router(inventory_export.router)
+app.include_router(inventory_review.router)
 app.include_router(console.router)
 app.include_router(assist.router)
 app.include_router(nominations.router)

@@ -20,13 +20,14 @@ the whole run; under `pytest -n` it is one each, for the reason
 
 import os
 
-# app.config.Settings requires SUPABASE_JWT_SECRET/SUPABASE_URL/SUPABASE_ANON_KEY
-# (no default - see app/config.py) so a missing real credential fails loudly
-# in any real environment. Tests aren't a real environment and don't
-# exercise Supabase-backed auth yet, so setdefault here supplies harmless
-# placeholder values - only if the real environment hasn't already set them
-# - purely so importing app.main below doesn't require live Supabase
-# credentials just to run `pytest`. This must run before the `from app...`
+# app.config.Settings requires SUPABASE_URL (no default - see app/config.py) so
+# a missing one fails loudly in any real environment. SUPABASE_JWT_SECRET and
+# SUPABASE_ANON_KEY default to empty, which switches off what reads them:
+# HS256 tokens, which tests/tokens.py signs, the console embed's own tokens
+# (app/core/console_tokens.py), and the call that asks Supabase for a GitHub
+# login. setdefault here supplies harmless placeholders for all
+# three - only if the real environment hasn't already set them - so `pytest`
+# needs no live Supabase credentials. This must run before the `from app...`
 # imports below, which is why it's at the top of this file ahead of them.
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-only-placeholder-secret")
 os.environ.setdefault("SUPABASE_URL", "https://test-only-placeholder.supabase.co")
@@ -39,6 +40,7 @@ os.environ.setdefault("SUPABASE_ANON_KEY", "test-only-placeholder-anon-key")
 # container and that always wins.
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://ourhike:ourhike@localhost:5432/ourhike_test")
 
+import jwt  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import MetaData, create_engine, text  # noqa: E402
@@ -185,6 +187,21 @@ def db_engine():
     finally:
         _reset_schema(engine)
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _supabase_identities_from_the_test_token(monkeypatch):
+    """Stands in for Supabase's `GET /auth/v1/user` (#1765): answers with the
+    GitHub identity `make_token(github_login=...)` recorded as the provider's
+    own, ignoring `user_metadata`, which the real endpoint's identities do not
+    read from. A test that wants the call to fail patches the seam itself."""
+
+    def identities(token):
+        app_metadata = jwt.decode(token, options={"verify_signature": False}).get("app_metadata") or {}
+        login = app_metadata.get("test_identity")
+        return [{"provider": "github", "identity_data": {"user_name": login}}] if login else []
+
+    monkeypatch.setattr("app.core.auth.fetch_supabase_identities", identities)
 
 
 @pytest.fixture(autouse=True)

@@ -35,6 +35,7 @@ def make_token(
     audience: str | None | object = _CONFIGURED,
     email: str | None = None,
     github_login: str | None = None,
+    user_metadata_login: str | None = None,
 ) -> str:
     """A signed JWT for `user_id`, carrying the claims Supabase really sends.
 
@@ -49,13 +50,15 @@ def make_token(
     The org tests that need a verified address pass it explicitly, which keeps
     "this path needs an email claim" visible at each call site.
 
-    `github_login` is the same bargain one provider further out, and is
-    **@unvalidated for a second reason**: it goes in `user_metadata` as
-    `user_name`, which is where Supabase is documented to put a GitHub
-    OAuth login, but the provider is not enabled on this project so nobody
-    has seen a real one. `app/core/auth.py` reads `preferred_username` as
-    well for that reason. What would settle it is one real token from a
-    GitHub sign-in, printed once.
+    `github_login` marks the token as a GitHub sign-in and is what the
+    stand-in for Supabase's `/auth/v1/user` answers with (conftest.py's
+    `_supabase_identities_from_the_test_token`), which is where the app reads
+    a login. The shape of that answer is **@unvalidated**, for the reason
+    `fetch_supabase_identities` gives: the provider is not enabled on this
+    project, so nobody has seen a real one.
+
+    `user_metadata_login` is what the user-writable `user_metadata` claims
+    when it disagrees with the provider (#1765).
     """
     payload: dict = {
         "sub": user_id,
@@ -66,8 +69,11 @@ def make_token(
     if email is not None:
         payload["email"] = email
     if github_login is not None:
-        payload["app_metadata"] = {"provider": "github"}
-        payload["user_metadata"] = {"user_name": github_login}
+        # `test_identity` is what the stand-in for Supabase's /auth/v1/user
+        # answers with (conftest.py); no real token carries it. The user-
+        # writable `user_metadata` says the same unless a test makes it lie.
+        payload["app_metadata"] = {"provider": "github", "providers": ["github"], "test_identity": github_login}
+        payload["user_metadata"] = {"user_name": user_metadata_login or github_login}
 
     resolved = settings.supabase_jwt_audience if audience is _CONFIGURED else audience
     if resolved:
@@ -76,9 +82,17 @@ def make_token(
     return jwt.encode(payload, secret if secret is not None else settings.supabase_jwt_secret, algorithm="HS256")
 
 
-def auth_headers(user_id: str, *, email: str | None = None, github_login: str | None = None) -> dict[str, str]:
+def auth_headers(
+    user_id: str,
+    *,
+    email: str | None = None,
+    github_login: str | None = None,
+    user_metadata_login: str | None = None,
+) -> dict[str, str]:
     """The Authorization header a signed-in client would send."""
-    return {"Authorization": f"Bearer {make_token(user_id, email=email, github_login=github_login)}"}
+    return {
+        "Authorization": f"Bearer {make_token(user_id, email=email, github_login=github_login, user_metadata_login=user_metadata_login)}"
+    }
 
 
 # The shape a *hosted* Supabase project actually issues: ES256, with a `kid`

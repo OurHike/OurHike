@@ -178,6 +178,34 @@ def test_one_human_glance_releases_the_hold(client, db_session, r2):
     assert _public_note(client, note_id)["photo_url"] is not None
 
 
+def test_a_photo_replaced_after_the_glance_is_held_again(client, db_session, r2):
+    """The moderator cleared a picture, not whatever its author sends next."""
+    author = str(uuid.uuid4())
+    note_id = _file_note(client, author, flagged="nudity")
+    _upload(client, note_id, author)
+    moderator = make_profile(db_session, Role.maintainer)
+    client.post(f"/field-notes/{note_id}/photo/review", headers=auth_headers(moderator.id))
+
+    response = _upload(client, note_id, author, _JPEG + b"another picture")
+
+    assert response.status_code == 200
+    assert _public_note(client, note_id)["photo_url"] is None
+    note = db_session.get(FieldNote, note_id, populate_existing=True)
+    assert (note.photo_reviewed_at, note.photo_reviewed_by) == (None, None)
+
+
+def test_a_glance_before_the_photo_arrives_does_not_release_it(client, db_session, r2):
+    author = str(uuid.uuid4())
+    note_id = _file_note(client, author, flagged="nudity")
+    moderator = make_profile(db_session, Role.maintainer)
+    client.post(f"/field-notes/{note_id}/photo/review", headers=auth_headers(moderator.id))
+
+    response = _upload(client, note_id, author)
+
+    assert response.status_code == 200
+    assert _public_note(client, note_id)["photo_url"] is None
+
+
 def test_reviewing_twice_keeps_who_looked_first(client, db_session, r2):
     author = str(uuid.uuid4())
     note_id = _file_note(client, author, flagged="nudity")

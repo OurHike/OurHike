@@ -63,13 +63,31 @@ python -m pytest tests/test_pooler.py -v
 
 pgbouncer is not Supavisor. What it reproduces is the constraint they share - a transaction may land anywhere - which is the part the driver has to be configured for. Whether the *real* pooler behaves identically is still unverified, and needs the production connection string (see the open half of [#95](https://github.com/OurHike/OurHike/issues/95)).
 
+## Sizing the connection pool
+
+Each API process keeps its own SQLAlchemy pool of connections *to the pooler*, and three settings size it ([#1764](https://github.com/OurHike/OurHike/issues/1764)):
+
+| setting | default | what it is |
+|---|---|---|
+| `DATABASE_POOL_SIZE` | 5 | connections the process keeps open |
+| `DATABASE_MAX_OVERFLOW` | 10 | extra connections it may open under load, and close afterwards |
+| `DATABASE_POOL_TIMEOUT_SECONDS` | 5 | how long a request waits for a free connection before it is answered **503** |
+
+The first two are SQLAlchemy's own defaults, so leaving them unset changes nothing. The timeout was SQLAlchemy's 30 s until #1764; a request that waits it out is now answered 503 by `app/main.py`'s `_pool_exhausted` rather than 500, and the phone's outbox retries a 503 rather than marking the report failed.
+
+**Why the pool is smaller than the request pool (reasoned from the defaults, not observed).** FastAPI runs every `def` route on anyio's thread pool, 40 threads by default, so up to 40 requests can be in flight against at most `DATABASE_POOL_SIZE + DATABASE_MAX_OVERFLOW` = 15 connections. The 16th concurrent database-bound request waits - the shape of a cold-start outbox burst, when every phone that queued reports overnight sends them at once.
+
+**Raise the two sizes together with the pooler's, never past it.** One process opens at most `DATABASE_POOL_SIZE + DATABASE_MAX_OVERFLOW` client connections to Supavisor, and every running instance opens its own. Supavisor has its own pool size and its own client-connection cap, set per project on Supabase's side, and a client connection past that cap is refused there rather than queued here. Nobody has recorded production's values for either in this repository, so check them before raising these.
+
+**Nobody has measured what a burst needs.** The defaults, including the 5 s timeout, are `@unvalidated`. What would settle them is a burst of concurrent requests through the pgbouncer rig above (`tests/test_pooler.py`), recording how long checkouts wait as concurrency passes the pool's size.
+
 ## Auth
 
 Supabase Auth issues the JWTs this backend verifies - see [../features/AUTHENTICATION.md](../features/AUTHENTICATION.md) for the full design and why Supabase specifically.
 
 **How they are signed depends on where Supabase runs, and both cases are handled.** A hosted project signs **ES256** and publishes the public half as a JWKS at `<SUPABASE_URL>/auth/v1/.well-known/jwks.json` - confirmed against a token a real project issued. A self-hosted one signs **HS256** against a shared secret. `verify_supabase_jwt` reads the algorithm off the token and picks the matching key, pinning one algorithm and one key source per branch; see the module docstring in `app/core/auth.py` for why that is not an algorithm-confusion hole, since reading `alg` off an unverified header is how those start.
 
-`SUPABASE_URL` and `SUPABASE_ANON_KEY` are **required** environment variables (or a local, gitignored `.env` file); `Settings()` raises a `pydantic.ValidationError` at import time if either is missing, rather than the app silently starting with an empty credential. `SUPABASE_JWT_SECRET` is the exception and defaults to empty, because a hosted project has no shared secret to supply and demanding one would stop a correctly configured deployment from starting. An HS256 token arriving with it unset is refused with a message naming the reason, rather than verified against an empty key - an empty HMAC key is a perfectly valid HMAC key, which would accept tokens anyone could mint.
+`SUPABASE_URL` is a **required** environment variable (or a local, gitignored `.env` file); `Settings()` raises a `pydantic.ValidationError` at import time if it is missing. `SUPABASE_ANON_KEY` is optional at startup and needed by one route: without it, `POST /profiles/me/github` answers 503, because the backend asks Supabase which GitHub account the caller holds and that request carries the key ([#1765](https://github.com/OurHike/OurHike/issues/1765)). `SUPABASE_JWT_SECRET` defaults to empty, because a hosted project has no shared secret to supply and demanding one would stop a correctly configured deployment from starting. An HS256 token arriving with it unset is refused with a message naming the reason, rather than verified against an empty key - an empty HMAC key is a perfectly valid HMAC key, which would accept tokens anyone could mint.
 
 `tests/conftest.py` sets harmless placeholder values (via `os.environ.setdefault`, so a real environment's values always win) so `pytest` needs no live credentials. The ES256 tests generate their own keypair and hand the public half to the `signing_key_for` seam, so the signature checking is real without touching the network.
 

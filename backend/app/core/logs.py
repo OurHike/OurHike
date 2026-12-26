@@ -163,6 +163,17 @@ def describe_failure(exc: BaseException) -> str:
     return " ".join(parts)
 
 
+def route_template(scope: Scope) -> str:
+    """The matched route's template (`/nominations/{token}`), for a log line.
+
+    Never the path the caller sent: a path can carry a capability
+    (`/nominations/{token}` is a vote that lasts `TOKEN_DAYS`, 45), and the
+    template is what a reader needs to find the handler. FastAPI leaves the
+    matched route in the scope; a request no route matched has none to name.
+    """
+    return getattr(scope.get("route"), "path", None) or "(no route)"
+
+
 class RequestIdMiddleware:
     """Mint a request id, answer it in `X-Request-Id`, log the failures.
 
@@ -215,11 +226,5 @@ class RequestIdMiddleware:
             raise
         finally:
             if status_code >= 400:
-                # The route's template, never the path the caller sent: a path
-                # can carry a capability (`/nominations/{token}` is a vote that
-                # lasts `TOKEN_DAYS`, 45), and the template is what a reader needs to
-                # find the handler. FastAPI leaves the matched route in the
-                # scope; a request no route matched has none to name.
-                route = getattr(scope.get("route"), "path", None) or "(no route)"
-                _request_logger.warning("%s %s -> %s", scope.get("method"), route, status_code)
+                _request_logger.warning("%s %s -> %s", scope.get("method"), route_template(scope), status_code)
             _request_id.reset(token)

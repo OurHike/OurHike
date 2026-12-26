@@ -19,7 +19,7 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.preferences import UserPreferences
 from app.models.profile import Profile
-from app.schemas.preferences import PreferencesIn, PreferencesOut, repair_stored_background
+from app.schemas.preferences import PreferencesIn, PreferencesOut, repair_stored_background, without_retired_keys
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ def get_my_preferences(
     # Repaired, not trusted: the row may predate a schema tightening (see
     # repair_stored_background), and a GET is the one place the affected
     # client cannot fix it first.
-    return PreferencesOut(**repair_stored_background(row.data), updated_at=row.updated_at)
+    return PreferencesOut(**repair_stored_background(without_retired_keys(row.data)), updated_at=row.updated_at)
 
 
 @router.put("/me", response_model=PreferencesOut)
@@ -92,7 +92,7 @@ def put_my_preferences(
         row.data = merged
         row.updated_at = now
         row = commit_and_refresh(db, row)
-    return PreferencesOut(**row.data, updated_at=row.updated_at)
+    return PreferencesOut(**without_retired_keys(row.data), updated_at=row.updated_at)
 
 
 def _usage_linked(data: dict | None) -> bool:
@@ -150,6 +150,12 @@ def _merged(*, existing: dict | None, incoming: PreferencesIn) -> dict:
     means for a build that has never dropped a field - still overwrites
     everything, because every one of those keys IS present, whatever value
     it carries; this only protects a key a client does not know exists.
+
+    A stored key THIS RELEASE does not declare is kept too, and only left out
+    of what is answered (`without_retired_keys`). It may be one a later
+    release dropped, or one a newer release saved before a rollback, and
+    nothing here can tell which. Keeping a dead key costs a few bytes until a
+    migration removes it; dropping a live one loses a hiker's setting.
 
     `existing=None` (the first sync for this profile) has nothing to merge
     onto, so every field defaults per PreferencesIn's own schema instead -

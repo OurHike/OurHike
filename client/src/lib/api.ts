@@ -587,13 +587,18 @@ function reportPhotos(item: OutboxItem): Blob[] {
  * durable lie in exchange for bytes the server will never accept. So the
  * photo is dropped and the item completes.
  *
- * That branch should be unreachable, and it is worth being exact about why,
- * because a swallowed failure is worth suspecting. Every permanent code this
- * endpoint returns is one lib/reportPhoto.ts has already made impossible:
- * 415 needs a content type other than JPEG, which is what the canvas encodes;
- * 413 needs more than 2 MB, which is the ladder's exit condition; 400 needs
- * an empty body, which an encoded canvas is not. It is a valve for a bug in
- * this app's own preparation step, not a path a working client takes.
+ * **One of those refusals is ordinary: a 409 because a moderator has already
+ * decided on the report** (#1918 item 1). It happens when the report was
+ * filed, its photo was still queued here, and the decision came first. The
+ * photo is dropped, the item completes, and nothing tells the hiker.
+ *
+ * The other codes should be unreachable, and it is worth being exact about
+ * why, because a swallowed failure is worth suspecting. lib/reportPhoto.ts
+ * has already made each impossible: 415 needs a content type other than JPEG,
+ * which is what the canvas encodes; 413 needs more than 2 MB, which is the
+ * ladder's exit condition; 400 needs an empty body, which an encoded canvas
+ * is not. For those three this is a valve for a bug in this app's own
+ * preparation step, not a path a working client takes.
  */
 async function sendReportPhoto(
   reportId: string,
@@ -617,8 +622,9 @@ async function sendReportPhoto(
  *  precisely the case worth waiting out.
  *
  *  409 joined them with the photo set (#1439): it is the server saying the
- *  index is out of sequence or past `MAX_REPORT_PHOTOS`, and neither becomes
- *  true by asking again. It is also the one that must not block the photos
+ *  index is out of sequence or past `MAX_REPORT_PHOTOS`, or that a moderator
+ *  has decided on the report (#1918 item 1), and none of those becomes
+ *  acceptable by asking again. It is also the one that must not block the photos
  *  behind it - a client capped higher than the server would otherwise queue a
  *  report forever over its seventh picture. */
 const PERMANENTLY_UNACCEPTABLE_PHOTO = new Set([400, 409, 413, 415])

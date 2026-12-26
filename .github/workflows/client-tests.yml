@@ -168,7 +168,14 @@ jobs:
   # on the job: a required check that reports nothing blocks a pull request
   # forever. A docs-only change finishes this job green having done nothing.
   flow:
-    runs-on: ubuntu-latest
+    # 24.04, NOT ubuntu-latest (#2106). The package names in "Install WebKit's
+    # system libraries" below are 24.04's. ubuntu-latest is ubuntu-26.04 now,
+    # where apt finds no libicu74, libvpx9, libxml2 or libx264-164, so this job
+    # stopped before one flow test ran: all five `main` runs of 2026-12-10, and
+    # `main` again on 2026-12-25. It can go back to ubuntu-latest once somebody
+    # has checked what 26.04 calls those packages. pipeline-tests.yml's pin has
+    # another cause (#2054) and the two need not move together.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: client

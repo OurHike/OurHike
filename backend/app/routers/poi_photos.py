@@ -47,6 +47,7 @@ from app.core.photos import (
     poi_photo_key,
     presigned_object_url,
     store_photo_object,
+    stored_poi_photo_key,
 )
 from app.core.time import utc_now
 from app.db.session import get_db
@@ -240,7 +241,7 @@ def _url_or_placeholder(photo: PoiPhoto) -> str:
     """
     if not photo_storage_configured():
         return ""
-    return presigned_object_url(poi_photo_key(photo.poi_id, photo.contributor_id))
+    return presigned_object_url(stored_poi_photo_key(photo))
 
 
 @router.put("/mine", response_model=PoiPhotoOut)
@@ -267,7 +268,7 @@ async def upload_shared_photo(
     # The checks, then the connection handed back before the wait for the
     # bytes (`release_before_waiting` says why). `_record_stored_share` looks
     # the share up again once the photo is in the bucket.
-    uploader_id = await run_in_threadpool(_share_checked_then_released, db, poi_id, current_user)
+    uploader_id, photo_id = await run_in_threadpool(_share_checked_then_released, db, poi_id, current_user)
 
     if request.headers.get("content-type", "").split(";")[0].strip() != ALLOWED_CONTENT_TYPE:
         raise HTTPException(
@@ -287,16 +288,19 @@ async def upload_shared_photo(
     # The R2 put, the commits and the eviction's deletes are all blocking, so
     # they run off the event loop; `read_capped_body` is the only awaited part
     # (#1753).
-    return await run_in_threadpool(_store_then_record, db, poi_id, body, uploader_id)
+    return await run_in_threadpool(_store_then_record, db, poi_id, body, uploader_id, photo_id)
 
 
-def _share_checked_then_released(db: Session, poi_id: str, current_user: Profile) -> str:
-    """The checks, then the connection handed back; the caller's id, as a
-    plain string for the reason `reports._checked_then_released` gives."""
+def _share_checked_then_released(db: Session, poi_id: str, current_user: Profile) -> tuple[str, str]:
+    """The checks, then the connection handed back; the caller's id and
+    their share's id, as plain strings for the reason
+    `reports._checked_then_released` gives. The share's id is what the
+    object is keyed by (core/photos.py `poi_photo_key`)."""
     uploader_id = current_user.id
-    _photo_this_caller_may_upload(_the_callers_share(db, poi_id, uploader_id))
+    photo = _photo_this_caller_may_upload(_the_callers_share(db, poi_id, uploader_id))
+    photo_id = photo.id
     release_before_waiting(db)
-    return uploader_id
+    return uploader_id, photo_id
 
 
 def _the_callers_share(db: Session, poi_id: str, uploader_id: str, *, lock: bool = False) -> PoiPhoto | None:
@@ -323,10 +327,24 @@ def _photo_this_caller_may_upload(photo: PoiPhoto | None) -> PoiPhoto:
     return photo
 
 
-def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str) -> PoiPhotoOut:
-    """The put, holding no database connection, then the record step - the
-    order `reports._store_then_record_photo` explains."""
-    key = poi_photo_key(poi_id, uploader_id)
+def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str, photo_id: str) -> PoiPhotoOut:
+    """The checks again now that the bytes are here, the put, holding no
+    database connection, then the record step - the order
+    `reports._store_then_record_photo` explains.
+
+    The account is checked because the put overwrites, and how long the bytes
+    took was the sender's choice: deletion keeps a shared photo and its pin,
+    so a deleted account's bytes would otherwise be served as pinned
+    (reproduced 2026-12-25; tests/test_upload_releases_connection.py). The
+    share is checked because a photo withdrawn while its bytes arrive is
+    better never stored than stored and taken back out, which R2 can fail to
+    do."""
+    photo = _the_callers_share(db, poi_id, uploader_id, lock=True)
+    still_signed_in(db, uploader_id)
+    _forget_the_pin_and_the_glance(_share_this_upload_began_on(photo, photo_id))
+    release_before_waiting(db)
+
+    key = poi_photo_key(poi_id, photo_id)
     try:
         store_photo_object(key, body)
     except PhotoStorageUnavailable as error:
@@ -334,14 +352,45 @@ def _store_then_record(db: Session, poi_id: str, body: bytes, uploader_id: str) 
         # and the endpoint names the account (app/core/photos.py).
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.detail) from error
 
-    photo = _record_stored_share(db, poi_id, key, uploader_id)
+    answer = _record_stored_share(db, poi_id, key, uploader_id, photo_id)
 
     _evict_beyond_rolling_window(db, poi_id)
 
-    return PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    return answer
 
 
-def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str) -> PoiPhoto:
+def _share_this_upload_began_on(photo: PoiPhoto | None, photo_id: str) -> PoiPhoto:
+    """The share this upload began on, or the 404. A share withdrawn and made
+    again while the bytes travelled is a new row with a new id."""
+    return _photo_this_caller_may_upload(photo if photo is None or photo.id == photo_id else None)
+
+
+def _forget_the_pin_and_the_glance(photo: PoiPhoto) -> None:
+    """New bytes are a different picture from the one a moderator pinned or
+    glanced at, so neither judgement carries. Without this the pin stayed on
+    a photograph nobody had seen (#1918 — Backend findings the 2026-10-27
+    pre-launch review filed together, item 1, measured there).
+
+    Called on both sides of the put. Before it, because the put overwrites
+    the picture they were about and the record step can still fail: the
+    connection pool can be full, or the account deleted meanwhile. After it,
+    because a click can land during the put, from a queue page drawn before
+    it.
+
+    A dismissal is left standing: it hides the photo, and new bytes do not
+    earn it back. A retry of the same bytes clears a pin as well, and so does
+    a put that then fails. That costs a moderator one more pin, or the photo
+    itself where twelve newer ones have been shared since: without its pin,
+    `_evict_beyond_rolling_window` counts it with the rest. The app never
+    sends that bare retry. It shares again first.
+    """
+    photo.pinned_at = None
+    photo.pinned_by = None
+    photo.reviewed_at = None
+    photo.reviewed_by = None
+
+
+def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str, photo_id: str) -> PoiPhotoOut:
     """Record a photo already in the bucket, in one short transaction on the
     locked share row, or refuse it and take the object back out.
 
@@ -361,22 +410,51 @@ def _record_stored_share(db: Session, poi_id: str, key: str, uploader_id: str) -
     its cooling-off window ended.
 
     The object stays only where a recorded photo is still using it: one key
-    per hiker per waypoint, so a refused upload to a share whose bytes
-    already landed has overwritten them.
+    per share, so a refused upload to a share whose bytes already landed
+    under that same key has overwritten them. A share withdrawn and made
+    again while the bytes travelled is a new row with a new id, so this
+    upload's key is nobody's, and the same 404 and discard apply.
+
+    MOVING A PHOTO OFF THE LEGACY KEY (#1918 item 2). A row uploaded before
+    the row-id key reads at the legacy key, which names its contributor.
+    Recording this upload flips `keyed_by_id`, and the legacy object is then
+    deleted, so a hiker's next upload is what takes their account id out of
+    the bucket. A failed delete leaves it orphaned and unserved, the same as
+    every other delete here.
+
+    `keyed_by_id` alone decides that delete, never `uploaded_at`: the app
+    shares again before it uploads, and that share clears `uploaded_at` while
+    the old photo is still at the legacy key. The cost is one delete of a key
+    that holds nothing, on the first upload of every new share.
+
+    That delete comes straight after the commit and before anything that can
+    fail, because no later upload would try it again. The commit has handed
+    the connection back, so R2 is waited on with none held, and the answer is
+    built before it, because a withdrawal can remove the row meanwhile.
     """
     photo = _the_callers_share(db, poi_id, uploader_id, lock=True)
     try:
         still_signed_in(db, uploader_id)
-        _photo_this_caller_may_upload(photo)
+        _share_this_upload_began_on(photo, photo_id)
     except HTTPException:
-        unrecorded = photo is None or photo.uploaded_at is None
+        in_use = photo is not None and photo.id == photo_id and photo.keyed_by_id and photo.uploaded_at is not None
         db.rollback()
-        if unrecorded:
+        if not in_use:
             discard_refused_upload(key)
         raise
 
+    _forget_the_pin_and_the_glance(photo)
+    legacy_key = None if photo.keyed_by_id else stored_poi_photo_key(photo)
     photo.uploaded_at = utc_now()
-    return commit_and_refresh(db, photo)
+    photo.keyed_by_id = True
+    answer = PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    db.commit()
+    if legacy_key is not None:
+        try:
+            delete_photo_object(legacy_key)
+        except PhotoStorageUnavailable:
+            pass
+    return answer
 
 
 def _evict_beyond_rolling_window(db: Session, poi_id: str) -> None:
@@ -412,7 +490,7 @@ def _evict_beyond_rolling_window(db: Session, poi_id: str) -> None:
     if not excess:
         return
 
-    keys = [poi_photo_key(photo.poi_id, photo.contributor_id) for photo in excess]
+    keys = [stored_poi_photo_key(photo) for photo in excess]
     for photo in excess:
         db.delete(photo)
     db.commit()
@@ -472,10 +550,7 @@ def list_photos(poi_id: str, db: Session = Depends(get_db)):
         .all()
     )
 
-    return [
-        PoiPhotoOut.from_row(photo, url=presigned_object_url(poi_photo_key(photo.poi_id, photo.contributor_id)))
-        for photo in [*pinned, *rolling]
-    ]
+    return [PoiPhotoOut.from_row(photo, url=presigned_object_url(stored_poi_photo_key(photo))) for photo in [*pinned, *rolling]]
 
 
 @router.delete("/mine", status_code=status.HTTP_204_NO_CONTENT)
@@ -497,18 +572,23 @@ def withdraw_photo(
     holding would be the archive by another name. Idempotent - withdrawing
     a photo that is not there is a wish already granted, and the retrying
     outbox must be able to say it twice.
+
+    The share is read under its lock, so a withdrawal that arrives while an
+    upload is being recorded waits, and then deletes the key the photo has
+    and not the one it had before.
     """
     poi_id = _checked_poi_id(poi_id)
 
-    photo = db.query(PoiPhoto).filter(PoiPhoto.poi_id == poi_id, PoiPhoto.contributor_id == current_user.id).one_or_none()
+    photo = _the_callers_share(db, poi_id, current_user.id, lock=True)
     if photo is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    key = stored_poi_photo_key(photo)
     db.delete(photo)
     db.commit()
 
     try:
-        delete_photo_object(poi_photo_key(poi_id, current_user.id))
+        delete_photo_object(key)
     except PhotoStorageUnavailable:
         # Row gone, object orphaned. Half the promise is kept: "no longer
         # served" is true the moment the row is gone. "No longer held" is

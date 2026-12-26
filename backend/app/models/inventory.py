@@ -410,9 +410,11 @@ class InventoryClaim(Base):
     """A heads-up that a volunteer means to walk a section on a day.
 
     Modelled on `ridge_runner_commitments`: a window, a cap, and **no column
-    for what was expected.** A claim is current while `walk_on` is today or
-    later and it has not been released; nothing expires a row, the query
-    does. Nobody is told a claim lapsed, because a claim is not a promise.
+    for what was expected.** A claim is current until it is released or its
+    `walk_on` is past; nothing expires a row, the query does, and it allows a
+    day's slack for time zones (`CLAIM_DAY_SLACK` in
+    `app/routers/inventory_areas.py`). Nobody is told a claim lapsed, because
+    a claim is not a promise.
     """
 
     __tablename__ = "inventory_claims"

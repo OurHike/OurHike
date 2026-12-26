@@ -99,7 +99,9 @@ class Profile(Base):
     # **ONLY THE PROVIDER MAY SET IT.** A typed username proves nothing, and
     # a CODEOWNERS entry naming the wrong account hands somebody else
     # approval over an organization's registry - so `routers/profiles.py`
-    # reads it from the verified token and never from a request body.
+    # takes the login Supabase holds for the caller
+    # (`core/auth.py`'s `get_current_github_login`), never a request body and
+    # never the token's `user_metadata`, which the caller can write.
     #
     # Unique because a CODEOWNERS entry has to stand for one seat. Two
     # profiles claiming one account would make it ambiguous which, and
@@ -124,8 +126,9 @@ class Profile(Base):
     # either taking those with it or leaving a dangling key.
     #
     # Nulling the links instead was tried on paper and does not survive
-    # contact with `poi_photos`: its R2 object key is DERIVED from
-    # `contributor_id` (core/photos.py `poi_photo_key`), so a null there
+    # contact with `poi_photos`: a photo uploaded before #1918 still has its
+    # R2 object key DERIVED from `contributor_id` (core/photos.py
+    # `stored_poi_photo_key`), so a null there
     # makes the photograph we just promised to keep unreachable, and its
     # `uq_poi_photos_poi_contributor` unique constraint means a shared
     # "deleted hiker" sentinel row would collide the moment two deleted

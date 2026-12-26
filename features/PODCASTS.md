@@ -178,10 +178,11 @@ everything OurHike publishes: for each new show, on each weekly run, and again a
 2. After the merge, dispatch `publish-podcasts.yml` with `publish: true` and
    `data_environment: ua`, check it on UA, then again with `production`.
 
-`scripts/pipelines.sh` does not know this path yet ([#1685 — scripts/pipelines.sh reads an edit to the podcast list as staling all six publishes, and never names the one that publishes it](https://github.com/OurHike/OurHike/issues/1685)): it reports every publishing workflow as
-stale for an edit to the list, because `pipeline/reference/` is one of its shared roots, and
-it never names `publish-podcasts.yml`, which does not run `publish.py`. The only workflow an
-edit to the list stales is `publish-podcasts.yml`.
+For an edit to the list, `scripts/pipelines.sh` marks five workflows `STALE`, and
+`publish-podcasts.yml` is the only one to dispatch. The other four (`build-reference.yml`,
+`refresh-reference.yml`, `publish-conditions.yml` and `check-conditions.yml`) run dbt, which
+stages the list too, and a schedule reruns each of them. The five are named in
+`REFERENCE_READERS` in `scripts/pipeline_scopes.py`.
 
 ## Where the code is
 

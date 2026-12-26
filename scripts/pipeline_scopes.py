@@ -59,7 +59,8 @@ scripts/suite_scopes.py - a hand copy is exactly the half that goes stale):
    minutes on a change to pipeline/lib/work_projects.py, a module neither
    build imports.
 4. Plus the workflow file itself, and the SHARED_ROOTS below that feed every
-   exporter at once regardless of what imports what.
+   exporter at once regardless of what imports what. One file under them is
+   held to the paths that read it, in REFERENCE_READERS.
 
 AN EXTRACT PATH FEEDS A PUBLISH WITHOUT BEING ONE. A workflow that runs
 `python -m extract._run` and no publish.py lands raw tables a publishing
@@ -148,6 +149,26 @@ SHARED_ROOTS = (
     "pipeline/requirements-dbt-build.txt",
     "pipeline/requirements-dbt-build.in",
 )
+
+#: Files under a shared root that stale only the paths named here. One entry, by name, and the maintainer's to overturn
+#: (#1685 - scripts/pipelines.sh reads an edit to the podcast list as staling all six publishes, and never names the
+#: one that publishes it, decided 2026-12-25). The podcast list is edited often, and as a shared root each edit asked
+#: for a basemap, two DEM and a vector dispatch that read nothing from it. publish-podcasts.yml exports it; the other
+#: four run dbt, or dispatch or feed a run that does, and dbt stages it in base_podcasts__podcast_episodes.
+#: NOT A RULE THAT SEARCHES FOR FILE NAMES, because that would miss a file read through a path built in code, and a
+#: publish nobody is told to rerun is the worse mistake. test_pipeline_scopes.py searches instead, so another path
+#: whose code starts to name the file fails there. Deleting the entry makes the file shared again.
+REFERENCE_READERS = {
+    "pipeline/reference/podcast_episodes.json": frozenset(
+        {
+            "publish-podcasts.yml",
+            "build-reference.yml",
+            "refresh-reference.yml",
+            "publish-conditions.yml",
+            "check-conditions.yml",
+        }
+    ),
+}
 
 #: Changed files that are never evidence of a stale publish, whatever scope
 #: they land in: tests assert behaviour rather than produce artifacts, and
@@ -407,16 +428,23 @@ def print_scopes() -> None:
     for workflow in extract_paths():
         print(f"extract-path {workflow.name} {' '.join(sorted(extract_scope_for(workflow) | set(EXTRACT_ROOTS)))}")
     print(f"every-path {' '.join(SHARED_ROOTS)}")
+    for path, readers in REFERENCE_READERS.items():
+        print(f"only-readers {path} {' '.join(sorted(readers))}")
 
 
 def print_verdict(changed: list[str]) -> None:
     relevant = [f for f in changed if not NEVER_STALE_RE.search(f)]
-    shared_hits = sorted(f for f in relevant if any(f == root.rstrip("/") or f.startswith(root) for root in SHARED_ROOTS))
+    shared_hits = sorted(
+        f
+        for f in relevant
+        if f not in REFERENCE_READERS and any(f == root.rstrip("/") or f.startswith(root) for root in SHARED_ROOTS)
+    )
     claimed: set[str] = set(shared_hits)
 
     for workflow in publishing_workflows():
         scope = scope_for(workflow)
-        hits = sorted(set(f for f in relevant if f in scope) | set(shared_hits))
+        named = {f for f in relevant if workflow.name in REFERENCE_READERS.get(f, ())}
+        hits = sorted(set(f for f in relevant if f in scope) | named | set(shared_hits))
         claimed.update(hits)
         if hits:
             print(f"STALE  {workflow.name}  <- {', '.join(hits)}")

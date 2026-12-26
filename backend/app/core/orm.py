@@ -44,8 +44,9 @@ def release_before_waiting(db: Session) -> None:
     at 1. So whatever the route needs later is taken as a plain value first
     (the upload routes' check steps return the caller's id).
 
-    A commit and not a rollback, because nothing done by then is meant to be
-    thrown away (`get_current_user` commits its own writes, and nothing else
-    writes before the wait).
+    A commit and not a rollback, because what was written by then is meant to
+    stay. A photo upload takes back a moderator's pin or glance before R2
+    overwrites the picture it was about
+    (`poi_photos._forget_the_pin_and_the_glance`).
     """
     db.commit()

@@ -1,6 +1,6 @@
 """`/clubs/{slug}/inventory` - a club's structure survey (features/STRUCTURE_INVENTORY.md).
 
-Three issues land the front of it, on the access rules in
+Four issues land here, on the access rules in
 `app/core/inventory_access.py`:
 
 - #1984 — A club's enrolment, settings and waiver have endpoints, and an
@@ -12,11 +12,14 @@ Three issues land the front of it, on the access rules in
   given: the record itself.
 - #1986 — Observation photos use the report pipeline with a key of their own
   and no table: the record's photos.
+- #1991 — A survey pass records where a walk really started and ended,
+  including when it ended early: a walk's start and its finish.
 
-The review queue and its four verbs are `app/routers/inventory_review.py`
-(#1989 — The club's chain reviews: accept, send back, merge, not ours, each
-with a note and an audit column, and a section supervisor sees only their
-sections). Areas, claims, walks and exports arrive with their own issues.
+Areas and claims are `inventory_areas.py`, the exports are
+`inventory_export.py`, and the review queue and its four verbs are
+`inventory_review.py` (#1989 — The club's chain reviews: accept, send back,
+merge, not ours, each with a note and an audit column, and a section
+supervisor sees only their sections).
 
 **Nothing here notifies anybody.** OurHike sends no notifications at all
 (client/src/test/noNotifications.test.ts); enrolling is a row, not an
@@ -64,8 +67,10 @@ from app.models.inventory import (
     InventoryObservation,
     InventoryPass,
     InventoryStructure,
+    PassState,
     StructureStatus,
 )
+from app.models.org_registry import OrgPark, OrgTrail
 from app.routers.reports import read_capped_body, refuse_an_out_of_sequence_photo
 from app.schemas.inventory import (
     EnrollmentCreate,
@@ -76,6 +81,9 @@ from app.schemas.inventory import (
     InventorySettingsOut,
     ObservationCreate,
     ObservationReceipt,
+    PassCreate,
+    PassFinish,
+    PassOut,
 )
 from app.schemas.report import ReportPhotoLink
 
@@ -465,13 +473,16 @@ def upload_inventory_observation(
     structure = _structure_for(db, payload, enrollment, lat, lon)
 
     pass_id = str(payload.pass_id) if payload.pass_id is not None else None
-    if pass_id is not None:
-        walk = db.get(InventoryPass, pass_id)
-        if walk is None or walk.club_id != enrollment.club_id or walk.volunteer_id != enrollment.person_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="That walk is not one of yours at this organization",
-            )
+    if pass_id is not None and _own_pass_or_none(db, pass_id, enrollment) is None:
+        # 404 and not 422, because the walk may simply not be here yet. The
+        # phone's outbox carries on past an item that failed to send, so a
+        # record can arrive before its walk's start. The outbox tries a 404
+        # again, but holds a 422 back until the app is next updated
+        # (client/src/lib/api.ts's `permanentFailureReason`), and the record
+        # stays on the volunteer's phone. Where the start itself was refused
+        # for good this answers 404 for ever, so whatever sends these records
+        # has to send them without `pass_id` then. No app sends them yet.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No walk of yours with that id here")
 
     same_as = str(payload.same_as_structure_id) if payload.same_as_structure_id is not None else None
     if same_as is not None:
@@ -530,14 +541,176 @@ def upload_inventory_observation(
     return _receipt(row)
 
 
+# --- A survey pass: one walk of one stretch ----------------------------------
+#
+# #1991 - A survey pass records where a walk really started and ended,
+# including when it ended early. The `SurveyPass` features/INVASIVE_SPECIES.md
+# sketched, on the `inventory_passes` table the structure-inventory migration
+# already made. Both routes are the outbox's: the start and the finish may
+# each arrive long after the fact, more than once, and a retry is the same
+# write rather than a second one.
+
+
+def _own_pass_or_none(
+    db: Session, pass_id: str, enrollment: InventoryEnrollment, *, lock: bool | None = None
+) -> InventoryPass | None:
+    """This volunteer's walk at this club, or None.
+
+    Somebody else's walk and no walk at all look the same from outside, for
+    `_already_uploaded`'s reason: a walk id is a client's UUID, and nobody
+    should learn anything by guessing one.
+
+    `lock=True` holds the row until the transaction ends, for a caller about
+    to write what it just read."""
+    walk = db.get(InventoryPass, pass_id, with_for_update=lock, populate_existing=bool(lock))
+    if walk is None or walk.club_id != enrollment.club_id or walk.volunteer_id != enrollment.person_id:
+        return None
+    return walk
+
+
+def _trail_is_the_clubs(db: Session, trail_id: str, club_id: str) -> bool:
+    return (
+        db.query(OrgTrail.id)
+        .join(OrgPark, OrgPark.id == OrgTrail.park_id)
+        .filter(OrgTrail.id == trail_id, OrgPark.club_id == club_id)
+        .first()
+        is not None
+    )
+
+
+@router.post("/clubs/{slug}/inventory/passes", response_model=PassOut, status_code=status.HTTP_201_CREATED)
+def start_inventory_pass(
+    payload: PassCreate,
+    response: Response,
+    enrollment: InventoryEnrollment = Depends(require_inventory_volunteer),
+    db: Session = Depends(get_db),
+) -> InventoryPass:
+    """Start a walk of one of this club's trails. Idempotent on its id.
+
+    A second POST with the same id answers the walk as it stands, with 200,
+    and changes nothing - including a walk that has since been finished, so
+    a late retry of the start cannot reopen it. An id already used by
+    somebody else is a 409 that says nothing about whose it is.
+    """
+    pass_id = str(payload.id)
+
+    def answered_again() -> InventoryPass | None:
+        existing = db.get(InventoryPass, pass_id)
+        if existing is None:
+            return None
+        if _own_pass_or_none(db, pass_id, enrollment) is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That walk id is already taken")
+        response.status_code = status.HTTP_200_OK
+        return existing
+
+    existing = answered_again()
+    if existing is not None:
+        return existing
+
+    if not _trail_is_the_clubs(db, payload.trail_id, enrollment.club_id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="That trail is not one of this organization's",
+        )
+
+    walk = InventoryPass(
+        id=pass_id,
+        club_id=enrollment.club_id,
+        volunteer_id=enrollment.person_id,
+        trail_id=payload.trail_id,
+        started_at=to_naive_utc(payload.started_at),
+        from_lat=payload.from_lat,
+        from_lon=payload.from_lon,
+        note=payload.note,
+        state=PassState.in_progress,
+    )
+    db.add(walk)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two sends of one start racing past the read above (the observation
+        # route's case, and its answer).
+        db.rollback()
+        existing = answered_again()
+        if existing is None:
+            raise
+        return existing
+    db.refresh(walk)
+    return walk
+
+
+def _the_same_finish(walk: InventoryPass, payload: PassFinish) -> bool:
+    return (
+        walk.finished_at == to_naive_utc(payload.finished_at)
+        and walk.to_lat == payload.to_lat
+        and walk.to_lon == payload.to_lon
+        and walk.ended_early == payload.ended_early
+        # No note changes nothing on the walk, so it matches whatever is there.
+        and (payload.note is None or walk.note == payload.note)
+    )
+
+
+@router.patch("/clubs/{slug}/inventory/passes/{pass_id}", response_model=PassOut)
+def finish_inventory_pass(
+    pass_id: str,
+    payload: PassFinish,
+    enrollment: InventoryEnrollment = Depends(require_inventory_volunteer),
+    db: Session = Depends(get_db),
+) -> InventoryPass:
+    """Finish a walk, with where it really ended, and whether that was early.
+
+    **Once.** The same finish sent again answers the walk unchanged, because
+    the outbox retries until it hears back. A different finish of a walk
+    already finished is a 409: the first one is what the volunteer said when
+    they stopped, and a later copy on a phone must not rewrite it.
+
+    The walk is locked while it is read and written. Two different finishes
+    sent at once both found it open and both answered 200, and one stored
+    walk held one finish's end point beside the other's `ended_early` (14 of
+    20 pairs, 2026-12-25).
+
+    A finish before the start is refused. Both times are one phone's clock,
+    so they cross only when it was set back during the walk. That walk then
+    stays open and where it ended never arrives, because sending the same
+    finish again gets the same 422. What to store instead is undecided, and
+    no app calls this route yet.
+    """
+    walk = _own_pass_or_none(db, pass_id, enrollment, lock=True)
+    if walk is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No walk of yours with that id here")
+
+    if walk.state is not PassState.in_progress:
+        if _the_same_finish(walk, payload):
+            return walk
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That walk is already finished")
+
+    finished_at = to_naive_utc(payload.finished_at)
+    if finished_at < walk.started_at:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A walk cannot finish before it started",
+        )
+
+    walk.finished_at = finished_at
+    walk.to_lat = payload.to_lat
+    walk.to_lon = payload.to_lon
+    walk.ended_early = payload.ended_early
+    if payload.note is not None:
+        walk.note = payload.note
+    walk.state = PassState.completed
+    db.commit()
+    db.refresh(walk)
+    return walk
+
+
 # --- A record's photos ------------------------------------------------------
 #
 # #1986 — Observation photos use the report pipeline with a key of their own and no table.
 #
 # The report pipeline's, with a key of its own and no table: the same caps,
 # the same JPEG check by header and by magic bytes, the same order - check,
-# hand the database connection back, read the bytes, put them, then record
-# them in one short transaction on the locked row - for the same reasons
+# hand the database connection back, read the bytes, check again, put them,
+# then record them in one short transaction on the locked row - for the reasons
 # app/routers/reports.py argues at `_record_stored_photo`: #1915 — A photo upload holds a pooled database connection inside an open transaction while the phone sends the bytes, so fifteen slow uploads make every other read 500,
 # and #1925 — Hand the database connection back before a photo upload waits for its bytes.
 # Photos are numbered from FIRST_PHOTO_INDEX and the set is dense: an upload
@@ -577,13 +750,21 @@ def _photo_checked_then_released(
 def _store_then_record_photo(
     db: Session, observation_id: str, index: int, body: bytes, club_id: str, person_id: str
 ) -> InventoryPhotoReceipt:
-    """The put, holding no connection, then the record on the locked row.
+    """The checks again now that the bytes are here, the put, holding no
+    connection, then the record on the locked row.
+
+    The put overwrites, so it waits for the second check: an account deleted
+    while its bytes arrived must not replace a photo the club already has.
 
     A refusal at the record step takes the object back out, unless a
     recorded photo is still using that key: a refused upload at an index
     already in the set has overwritten that photo, and deleting it would
     leave the count pointing at nothing.
     """
+    still_signed_in(db, person_id)
+    _photo_target(db.get(InventoryObservation, observation_id, populate_existing=True), index, club_id, person_id)
+    release_before_waiting(db)
+
     key = inventory_photo_key(observation_id, index)
     try:
         store_photo_object(key, body)

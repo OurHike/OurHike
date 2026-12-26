@@ -303,8 +303,28 @@ def list_disputes(db: Session = Depends(get_db)) -> list[DisputeOut]:
     # verdict - `test_core_disputes.py` pins the rule - and keeps the scan from
     # growing with every note ever written.
     window_start = now - timedelta(days=DISPUTE_DECAY_DAYS)
-    hidden_excluded = db.query(FieldNote).filter(FieldNote.hidden_at.is_(None), FieldNote.poi_id.isnot(None))
-    notes = hidden_excluded.filter(FieldNote.observation.isnot(None), FieldNote.observed_at >= window_start).all()
+    #
+    # Only the five columns the rule reads, as plain rows rather than ORM
+    # objects (#1918 — Backend findings the 2026-10-27 pre-launch review filed
+    # together, item 11): a full FieldNote carries its text, photo key and
+    # moderation columns, none of which a verdict reads, and building one per
+    # note was most of this read's time and memory.
+    notes = (
+        db.query(
+            FieldNote.poi_id,
+            FieldNote.observation,
+            FieldNote.reporter_id,
+            FieldNote.observed_at,
+            FieldNote.mile,
+        )
+        .filter(
+            FieldNote.hidden_at.is_(None),
+            FieldNote.poi_id.isnot(None),
+            FieldNote.observation.isnot(None),
+            FieldNote.observed_at >= window_start,
+        )
+        .all()
+    )
 
     # Every current assignment, once, rather than a query per note: a
     # maintainer's word outweighs the count and the covering test is a range
@@ -315,9 +335,14 @@ def list_disputes(db: Session = Depends(get_db)) -> list[DisputeOut]:
     # stands behind (`core/assignments.py`'s `stood_behind`, #1635): one
     # note from a covering maintainer is enough to put "reported missing" on
     # a pin, so a self-registered organization's own row must not buy it.
+    #
+    # Grouped by maintainer, so `covers` reads only the reporter's own
+    # stretches rather than every assignment for every note (#1918 item 11):
+    # the answer is the same, since an assignment of anybody else's never
+    # covered this reporter.
     today = utc_now().date()
     assignments = (
-        db.query(MaintainerAssignment)
+        db.query(MaintainerAssignment.maintainer_id, MaintainerAssignment.start_mile, MaintainerAssignment.end_mile)
         .join(Club, Club.id == MaintainerAssignment.club_id)
         .filter(
             stood_behind(),
@@ -326,6 +351,9 @@ def list_disputes(db: Session = Depends(get_db)) -> list[DisputeOut]:
         )
         .all()
     )
+    stretches_by_maintainer: dict[str, list[tuple[float, float]]] = {}
+    for maintainer_id, start_mile, end_mile in assignments:
+        stretches_by_maintainer.setdefault(maintainer_id, []).append((start_mile, end_mile))
 
     # WHERE EACH WAYPOINT IS, not where its notes say they were written
     # (#1917 - A maintainer's note settles a water dispute anywhere on the
@@ -356,10 +384,7 @@ def list_disputes(db: Session = Depends(get_db)) -> list[DisputeOut]:
         """
         if mile is None:
             return False
-        return any(
-            assignment.maintainer_id == reporter_id and assignment.start_mile <= mile <= assignment.end_mile
-            for assignment in assignments
-        )
+        return any(start_mile <= mile <= end_mile for start_mile, end_mile in stretches_by_maintainer.get(reporter_id, ()))
 
     by_poi: dict[str, list[DisputeInput]] = {}
     for note in notes:
@@ -484,8 +509,14 @@ def _note_this_caller_may_upload_to(note: FieldNote | None, uploader_id: str) ->
 
 
 def _store_then_record_note_photo(db: Session, note_id: str, body: bytes, uploader_id: str) -> FieldNoteOut:
-    """The put, holding no database connection, then the record step - the
-    order `reports._store_then_record_photo` explains."""
+    """The checks again now that the bytes are here, the put, holding no
+    database connection, then the record step - the order
+    `reports._store_then_record_photo` explains."""
+    note = db.get(FieldNote, note_id, with_for_update=True, populate_existing=True)
+    still_signed_in(db, uploader_id)
+    _forget_the_glance(_note_this_caller_may_upload_to(note, uploader_id))
+    release_before_waiting(db)
+
     key = note_photo_key(note_id)
     try:
         store_photo_object(key, body)
@@ -495,6 +526,20 @@ def _store_then_record_note_photo(db: Session, note_id: str, body: bytes, upload
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.detail) from error
 
     return _record_stored_note_photo(db, note_id, key, uploader_id)
+
+
+def _forget_the_glance(note: FieldNote) -> None:
+    """New bytes are a different picture from the one a moderator cleared, so
+    a flagged note's photo is held until somebody looks again.
+
+    Called on both sides of the put, for the reasons
+    `poi_photos._forget_the_pin_and_the_glance` gives. The cost: the same
+    photo sent twice is held again, and so is the old one after a put that
+    fails. `read_note_queue` lists a note only once a hiker has flagged it or
+    a moderator has hidden it, so nobody is asked to look.
+    """
+    note.photo_reviewed_at = None
+    note.photo_reviewed_by = None
 
 
 def _record_stored_note_photo(db: Session, note_id: str, key: str, uploader_id: str) -> FieldNoteOut:
@@ -518,6 +563,7 @@ def _record_stored_note_photo(db: Session, note_id: str, key: str, uploader_id: 
             discard_refused_upload(key)
         raise
 
+    _forget_the_glance(note)
     note.photo_uploaded_at = utc_now()
     commit_and_refresh(db, note)
     return FieldNoteOut.for_viewer(note, uploader)
@@ -536,7 +582,8 @@ def review_note_photo(
     "held" has to mean "held until somebody looks" rather than "refused by a
     model". Same verb and same meaning as the waypoint queue's `review`.
 
-    Set once. Who FIRST cleared it is the fact an audit needs, and a second
+    Set once per picture: new bytes clear it (`_forget_the_glance`). Who FIRST
+    cleared the picture now showing is the fact an audit needs, and a second
     call is a no-op rather than a rewrite - moderation.py's rule for every
     grant in this codebase.
 

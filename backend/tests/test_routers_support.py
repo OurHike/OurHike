@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -938,11 +939,22 @@ def test_a_delivery_whose_handling_raises_is_kept_and_still_acknowledged(client,
     assert event.payload["subscription"] == "sub_777"
 
 
+@pytest.mark.parametrize(
+    "no_database",
+    [
+        OperationalError("SELECT 1", {}, Exception("connection refused")),
+        # The database is up and every pooled connection is taken. Answered
+        # 200, Stripe counted the payment as delivered and it stayed `pending`
+        # here until somebody resent it by hand (reproduced 2026-12-25).
+        PoolTimeoutError("QueuePool limit of size 5 overflow 10 reached, connection timed out"),
+    ],
+    ids=["the database is unreachable", "no pooled connection came free"],
+)
 def test_a_delivery_the_database_could_not_take_is_refused_so_stripe_sends_it_again(
-    client, configured, monkeypatch, db_session
+    client, configured, monkeypatch, db_session, no_database
 ):  # R3-B9
     def unreachable(*args, **kwargs):
-        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+        raise no_database
 
     monkeypatch.setattr(support_core, "apply_event", unreachable)
 

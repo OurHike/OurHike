@@ -86,6 +86,7 @@ not change when a Worker replaces the redirect behind it.
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 
 import boto3
 from botocore.config import Config
@@ -250,18 +251,49 @@ def photo_key(report_id: str, index: int = FIRST_PHOTO_INDEX) -> str:
     return f"reports/{report_id}/{index}.jpg"
 
 
-def poi_photo_key(poi_id: str, contributor_id: str) -> str:
-    """The object key for a community waypoint photo (#576). Pure, and the
-    only spelling of it, same rule as `photo_key` above.
+def poi_photo_key(poi_id: str, photo_id: str) -> str:
+    """The object key for a community waypoint photo (#576), keyed by the
+    photo row's own random `id`. Pure, and the only spelling of it, same rule
+    as `photo_key` above.
 
-    Per POI *and per contributor*, which is what makes the design's own
-    rules structural rather than enforced: a hiker's second photo of a
-    place overwrites their first (self-replacement is free), and
-    one-per-person-per-POI is a property of the key. The caller validates
-    `poi_id` before it reaches here - it is client-supplied text going into
-    an object key, see the router's guard.
+    WHY THE ROW'S ID AND NOT THE CONTRIBUTOR'S (#1918 item 2). The key used to
+    be `poi-photos/{poi_id}/{contributor_id}.jpg`, and the public gallery's
+    signed URL shows the key. A photo shared inside its hiker's anonymity
+    window carries `attribution: null`, and its URL still named the same
+    account id as that hiker's older, credited photos, so anyone could join
+    them. The row's id is a uuid4 minted per share and names nobody.
+
+    Still derived, never stored, for the module docstring's reasons, and
+    still one key per hiker per waypoint: the row is unique on (POI,
+    contributor) (`uq_poi_photos_poi_contributor`), a re-share updates that
+    row, so a hiker's second photo of a place still overwrites their first.
+    The caller validates `poi_id` before it reaches here - it is
+    client-supplied text going into an object key, see the router's guard.
+    """
+    return f"poi-photos/{poi_id}/{photo_id}.jpg"
+
+
+def legacy_poi_photo_key(poi_id: str, contributor_id: str) -> str:
+    """Where a waypoint photo uploaded before #1918 item 2 still lives.
+
+    Those objects were never moved, because moving them needs the private
+    bucket and this code only ever touches one key at a time. So a row whose
+    `keyed_by_id` is false reads here, and **its URL still names its
+    contributor** until either that hiker uploads again (which moves it,
+    `routers/poi_photos.py`) or somebody copies the bucket's legacy objects
+    to their row-id keys and sets the flag.
     """
     return f"poi-photos/{poi_id}/{contributor_id}.jpg"
+
+
+def stored_poi_photo_key(photo) -> str:
+    """The key this waypoint photo row's object is actually at: the row-id
+    key once its bytes were uploaded under it, the legacy one before.
+    Every reader and deleter goes through here, so the two schemes are
+    decided in one place."""
+    if photo.keyed_by_id:
+        return poi_photo_key(photo.poi_id, photo.id)
+    return legacy_poi_photo_key(photo.poi_id, photo.contributor_id)
 
 
 def inventory_photo_key(observation_id: str, index: int = FIRST_PHOTO_INDEX) -> str:
@@ -324,21 +356,41 @@ def photo_uploads_enabled() -> bool:
 
 
 def _client():
-    """A fresh S3 client for R2.
+    """The S3 client for R2 under today's four R2_PHOTO_* values.
 
-    Not cached: this is called once per upload, an upload is already a network
-    round trip, and a module-level client would capture credentials at import
-    time - which makes the settings above untestable and a rotated key
-    unnoticed until a restart.
+    Shared rather than built per call (#1918 item 12). Building one is the
+    expensive part of signing a URL: 4.7 ms a call with a fresh client against
+    0.24 ms with a shared one, measured by the 2026-10-27 review in a sandbox,
+    so a GET /field-notes carrying 500 photo notes spent about 2.4 s just
+    building clients. botocore documents a low-level client as safe to share
+    across threads, which every `def` route here needs it to be.
+
+    Keyed on the values, not built once at import, which is what the earlier
+    "not cached" answer was protecting: a client captured at import ignores a
+    setting changed afterwards, so tests could not reconfigure it and a
+    rotated key went unnoticed until a restart. Here a changed value is a
+    different key and gets a client of its own.
 
     Its timeouts and retries are the constants above, never botocore's
     defaults; tests/test_upload_releases_connection.py holds that.
     """
+    return _client_for(
+        settings.r2_photo_endpoint_url,
+        settings.r2_photo_access_key_id,
+        settings.r2_photo_secret_access_key,
+    )
+
+
+# Four, not one: a key rotation, or a test suite reconfiguring the settings,
+# keeps the previous client briefly reachable rather than thrashing. The
+# number is small because only one set of values is live at a time.
+@lru_cache(maxsize=4)
+def _client_for(endpoint_url: str | None, access_key_id: str | None, secret_access_key: str | None):
     return boto3.client(
         "s3",
-        endpoint_url=settings.r2_photo_endpoint_url,
-        aws_access_key_id=settings.r2_photo_access_key_id,
-        aws_secret_access_key=settings.r2_photo_secret_access_key,
+        endpoint_url=endpoint_url,
+        aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key,
         # R2 ignores the region but boto3 insists on one; `auto` is what
         # Cloudflare's own documentation uses.
         region_name="auto",

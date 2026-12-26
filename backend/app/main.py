@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+import logging
 import math
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,12 +10,14 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
+from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.config import settings
 from app.core.body_limit import MAX_REQUEST_BODY_BYTES, BodyLimitMiddleware
 from app.core.edge_cache import NoStoreByDefaultMiddleware
-from app.core.logs import RequestIdMiddleware, configure_logging
+from app.core.logs import RequestIdMiddleware, configure_logging, route_template
 from app.db.session import check_database, database_host
 from app.routers import (
     analytics,
@@ -26,6 +29,8 @@ from app.routers import (
     field_notes,
     hikes,
     inventory,
+    inventory_areas,
+    inventory_export,
     inventory_review,
     maintainer_assignments,
     moderation,
@@ -46,6 +51,8 @@ from app.routers import (
 )
 
 configure_logging()
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -71,7 +78,53 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="OurHike backend", lifespan=_lifespan)
+# FastAPI's own /docs and /redoc load their scripts from jsdelivr pinned only to
+# a major version (`swagger-ui-dist@5`, `redoc@2` in fastapi/openapi/docs.py),
+# so whatever either package publishes next runs on this API's origin without a
+# commit here (#1918 item 9). The same two pages are mounted below with exact
+# versions instead. Turning them off in production was the review's other
+# option; nothing in app/config.py says which environment this is, so it would
+# need a new setting on the host. /openapi.json is untouched: backend/HOSTING.md's
+# release check reads it.
+#
+# Both versions were each package's newest release in that major line more than
+# two weeks old on 2026-11-17, read from registry.npmjs.org: swagger-ui-dist
+# 5.34.1 (2026-10-30) and redoc 2.5.4 (2026-09-10). Moving either is a reviewed
+# one-line change, which is the point.
+SWAGGER_UI_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.1"
+REDOC_JS = "https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js"
+
+# No trailing-slash redirect (#1918 item 10). Starlette answers `GET /closures/`
+# with a 307 to `/closures`, and builds that URL from the scheme uvicorn sees.
+# Behind Render's TLS proxy that scheme is plain http, because the Dockerfile's
+# uvicorn trusts X-Forwarded-Proto only from 127.0.0.1 (its default), so the
+# redirect would send a caller to an `http://` address. Measured 2026-11-17: none
+# of this app's routes is declared with a trailing slash, and nothing in
+# client/src, pipeline/ or .github/scripts asks for one, so the redirect served
+# no caller. A slash form now answers 404.
+app = FastAPI(title="OurHike backend", lifespan=_lifespan, docs_url=None, redoc_url=None, redirect_slashes=False)
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_ui() -> HTMLResponse:
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=f"{app.title} - Swagger UI",
+        oauth2_redirect_url=app.swagger_ui_oauth2_redirect_url,
+        swagger_js_url=f"{SWAGGER_UI_DIST}/swagger-ui-bundle.js",
+        swagger_css_url=f"{SWAGGER_UI_DIST}/swagger-ui.css",
+    )
+
+
+@app.get(app.swagger_ui_oauth2_redirect_url, include_in_schema=False)
+def swagger_ui_oauth2_redirect() -> HTMLResponse:
+    return get_swagger_ui_oauth2_redirect_html()
+
+
+@app.get("/redoc", include_in_schema=False)
+def redoc() -> HTMLResponse:
+    return get_redoc_html(openapi_url=app.openapi_url, title=f"{app.title} - ReDoc", redoc_js_url=REDOC_JS)
+
 
 # The innermost two, added first for that reason: both act on what the routes
 # answer, and nothing outside them needs a body before it is compressed.
@@ -159,6 +212,37 @@ async def _validation_error_survives_its_own_payload(request: Request, exc: Requ
     )
 
 
+@app.exception_handler(PoolTimeoutError)
+async def _pool_exhausted(request: Request, exc: PoolTimeoutError) -> JSONResponse:
+    """503, not 500, when no pooled connection came free in time (#1764).
+
+    SQLAlchemy raises `sqlalchemy.exc.TimeoutError` when a checkout waits
+    `DATABASE_POOL_TIMEOUT_SECONDS` and the pool is still full - the server is
+    busy, not broken, and the same request a moment later is expected to
+    succeed. 503 says exactly that to the phone's outbox, which retries it
+    (client/src/lib/api.ts's `permanentFailureReason` lists no 503). The exception's own text names the
+    pool's sizes and nothing a hiker sent, but it is not echoed regardless:
+    the body is the one sentence a caller needs.
+
+    Logged as a warning, because this handler takes the traceback that used
+    to name the pool: without a line here a full pool leaves only
+    `app.request`'s 503, the same as a route this server has switched off.
+    By the route's template, as that line is (`route_template`): the paths
+    under `/nominations/` and `/support/mail/stop/` carry a link's whole
+    credential.
+    """
+    log.warning(
+        "no pooled database connection came free in %s s: %s %s answered 503",
+        settings.database_pool_timeout_seconds,
+        request.method,
+        route_template(request.scope),
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "The server is busy. Try again shortly."},
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -207,6 +291,8 @@ app.include_router(org_roles.router)
 app.include_router(work_projects.router)
 app.include_router(ridge_runner.router)
 app.include_router(inventory.router)
+app.include_router(inventory_areas.router)
+app.include_router(inventory_export.router)
 app.include_router(inventory_review.router)
 app.include_router(console.router)
 app.include_router(assist.router)

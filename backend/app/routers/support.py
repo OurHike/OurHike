@@ -15,6 +15,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_email, get_current_user
@@ -49,6 +50,11 @@ from app.schemas.support import (
 )
 
 log = logging.getLogger(__name__)
+
+# The ways a delivery can meet no database at all: it cannot be reached, or
+# every pooled connection was busy for DATABASE_POOL_TIMEOUT_SECONDS. Nothing
+# is recorded in either case, so neither may be acknowledged to the provider.
+_NO_DATABASE = (OperationalError, InterfaceError, PoolTimeoutError)
 
 router = APIRouter(prefix="/support", tags=["support"])
 
@@ -314,11 +320,11 @@ def provider_webhook(
 
     404 for a provider this server does not know, 503 with that provider not
     configured, 401 on a bad signature, 400 on a body that is not a JSON
-    object, 503 when the database itself is unreachable (so the provider
-    retries - Stripe does for three days), and 200 with a word for everything
-    else - including events this server ignores, and an event whose handling
-    raised, which is kept as `failed` to replay rather than refused into the
-    provider's retry loop.
+    object, 503 when the database is unreachable or has no connection free
+    (so the provider retries - Stripe does for three days), and 200 with a
+    word for everything else - including events this server ignores, and an
+    event whose handling raised, which is kept as `failed` to replay rather
+    than refused into the provider's retry loop.
 
     A plain `def`, so FastAPI runs it in a worker thread: the database calls
     and the mail below would otherwise block every other request on the loop.
@@ -342,7 +348,7 @@ def provider_webhook(
         try:
             result = apply_delivery(db, provider, envelope, mail_provider=mail_provider)
             db.commit()
-        except (OperationalError, InterfaceError):
+        except _NO_DATABASE:
             raise
         except Exception as exc:  # kept to replay; see the docstring
             db.rollback()
@@ -350,10 +356,10 @@ def provider_webhook(
             record_failed_delivery(db, provider, envelope, exc)
             db.commit()
             return WebhookAck(result="failed")
-    except (OperationalError, InterfaceError) as exc:
+    except _NO_DATABASE as exc:
         # Nothing was recorded, so acknowledging would lose the event.
         db.rollback()
-        log.error("support: database unreachable for a %s delivery: %s", provider.key, type(exc).__name__)
+        log.error("support: no database for a %s delivery, refused so it is sent again: %s", provider.key, type(exc).__name__)
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Try again.") from None
 
     try:

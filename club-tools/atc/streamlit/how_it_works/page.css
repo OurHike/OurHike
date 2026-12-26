@@ -1,0 +1,90 @@
+/* The "How it works" page (how_it_works/page.html). The screener's tokens (.claude/skills/screener-look/SKILL.md):
+   ink #1B2A22, muted #4A5751, forest #1F3A2E, accent #2F5D46, mint #9FD3B2, card white on #E2E1D9, highlight
+   #FCE3BF, flagged #9A5212, needs a look #2A5180, not flagged #8C958F. Inter for text, Space Grotesk for headings. */
+.hiw { font-family: Inter, sans-serif; color: #1B2A22; max-width: 900px; line-height: 1.5; font-size: 15px; }
+.hiw h3 { font-family: "Space Grotesk", Inter, sans-serif; font-size: 20px; font-weight: 700; margin: 30px 0 12px; }
+.hiw .lede { font-size: 16px; color: #2E3B34; margin: 0 0 10px; max-width: 760px; }
+.hiw .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.hiw .chip { display: inline-block; border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 600;
+  white-space: nowrap; }
+.hiw .chip.flag { background: #F6E7D8; color: #7A3E0C; }
+.hiw .chip.look { background: #E6EEF6; color: #2A5180; }
+.hiw .chip.not { background: #ECEDE8; color: #4A5751; }
+.hiw .w { display: inline-block; background: #FCE3BF; color: #5B3A12; border-radius: 6px; padding: 0 6px;
+  margin: 2px 3px 2px 0; font-size: 13px; }
+.hiw .w.x { background: #ECEDE8; color: #5A6660; text-decoration: line-through; }
+.hiw .ex { font-weight: 600; color: #2F5D46; }
+.hiw .card { background: #fff; border: 1px solid #E2E1D9; border-radius: 14px; padding: 18px 20px; }
+.hiw svg { width: 100%; height: auto; display: block; }
+
+/* the funnel: this export, counted */
+.hiw .funnel { background: #1F3A2E; color: #E8EFE9; border-radius: 14px; padding: 16px 20px 18px; margin: 18px 0 6px; }
+.hiw .funnel[hidden], .hiw .fn-empty[hidden] { display: none; }
+.hiw .fn-empty { font-size: 13px; color: #5A6660; margin: 10px 0 0; }
+.hiw .fn-head { font-size: 13px; color: #A9BDB1; letter-spacing: .02em; }
+.hiw .fn-head b { color: #E8EFE9; font-weight: 600; }
+.hiw .fn-steps { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+.hiw .fn-n { font-family: "Space Grotesk", Inter, sans-serif; font-size: 30px; font-weight: 700; color: #FFFFFF; }
+.hiw .fn-l { font-size: 13px; color: #C9D6CE; margin-right: 6px; }
+.hiw .fn-arrow { color: #6F8A7B; font-size: 18px; }
+.hiw .fn-row { display: grid; grid-template-columns: 250px 1fr 54px; align-items: center; gap: 10px; font-size: 13px;
+  margin: 3px 0; }
+.hiw .fn-name { color: #E8EFE9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hiw .fn-track { background: #2A4A3C; border-radius: 4px; height: 10px; overflow: hidden; }
+.hiw .fn-bar { height: 100%; border-radius: 4px; }
+.hiw .fn-count { text-align: right; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+
+/* the ladder */
+.hiw .ladder { list-style: none; margin: 0; padding: 0; position: relative; }
+.hiw .ladder::before { content: ""; position: absolute; left: 17px; top: 20px; bottom: 24px; width: 2px;
+  background: linear-gradient(#C7DCCD, #C7DCCD); }
+.hiw .rung { display: grid; grid-template-columns: 36px 1fr 200px; gap: 14px; align-items: start; background: #fff;
+  border: 1px solid #E2E1D9; border-radius: 12px; padding: 12px 14px 12px 0; margin: 0 0 8px 0; position: relative; }
+.hiw .rung .num { width: 36px; height: 36px; margin-left: -1px; border-radius: 50%; background: #2F5D46; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 700; font-size: 15px; box-shadow: 0 0 0 4px #F4F3EE; transform: translateX(-1px); }
+.hiw .rung.gate .num { background: #1F3A2E; }
+.hiw .rung.last { border-color: #E2C9AE; background: #FFFBF4; }
+.hiw .rung.last .num { background: #9A5212; }
+.hiw .rung .q { font-weight: 650; font-size: 15px; margin: 6px 0 3px; }
+.hiw .rung .d { color: #4A5751; font-size: 14px; }
+.hiw .rung .out { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 6px; }
+
+/* part 2: the spot */
+.hiw .spot .trail { fill: none; stroke: #8C958F; stroke-width: 5; stroke-linecap: round; }
+.hiw .spot .dir { font: 600 11px Inter, sans-serif; fill: #8C958F; letter-spacing: .08em; }
+.hiw .spot .tick line { stroke: #B9C2BC; stroke-width: 1.5; }
+.hiw .spot .tick text { font: 12px Inter, sans-serif; fill: #5A6660; text-anchor: middle; }
+.hiw .spot .ring { fill: rgba(47, 93, 70, .08); stroke: #2F5D46; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.hiw .spot .ringl { font: 600 12px Inter, sans-serif; fill: #2F5D46; text-anchor: middle; }
+.hiw .spot .bubble { fill: #fff; stroke: #D9D8CF; stroke-width: 1.2; }
+.hiw .spot .quote { font: italic 14px Inter, sans-serif; fill: #1B2A22; }
+.hiw .spot .hl { font-style: italic; fill: #8A4B0F; font-weight: 700; }
+.hiw .spot .hop { fill: none; stroke: #9A5212; stroke-width: 2.5; stroke-dasharray: 6 5; }
+.hiw .spot .hopl { font: 700 13px Inter, sans-serif; fill: #9A5212; text-anchor: middle; }
+.hiw .spot .star { font: 14px Inter, sans-serif; fill: #fff; text-anchor: middle; }
+.hiw .spot .verdict { font: 600 13px Inter, sans-serif; text-anchor: middle; fill: #7A3E0C; }
+.hiw .rules2, .hiw .notes3 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; margin-top: 14px;
+  font-size: 14px; color: #3D4A43; }
+.hiw .rules2 b, .hiw .notes3 b { color: #1B2A22; }
+
+/* part 3: the flow */
+.hiw .flow .s { fill: #F5F9F6; stroke: #C7DCCD; }
+.hiw .flow .s.you, .hiw .flow .c.you { fill: #EAF2EC; stroke: #2F5D46; }
+.hiw .flow .c { fill: #fff; stroke: #E2E1D9; }
+.hiw .flow .c.flag { fill: #FFFBF4; stroke: #E2C9AE; }
+.hiw .flow .st, .hiw .flow .ct { font: 650 14px Inter, sans-serif; fill: #1B2A22; }
+.hiw .flow .ss, .hiw .flow .cs { font: 12px Inter, sans-serif; fill: #5A6660; }
+.hiw .flow .links path, .hiw .flow .down { fill: none; stroke: #A9BDB1; stroke-width: 1.6; }
+.hiw .flow .hub { fill: #1F3A2E; }
+.hiw .flow .ht { font: 700 13px "Space Grotesk", Inter, sans-serif; fill: #9FD3B2; text-anchor: middle; letter-spacing: .1em; }
+.hiw .flow .hline { stroke: #9FD3B2; stroke-width: 3; stroke-linecap: round; }
+.hiw .flow .hticks line { stroke: #9FD3B2; stroke-width: 2; }
+.hiw .flow .hs { font: 12px Inter, sans-serif; fill: #E8EFE9; text-anchor: middle; }
+
+@media (max-width: 760px) {
+  .hiw .rung { grid-template-columns: 36px 1fr; }
+  .hiw .rung .out { grid-column: 2; align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+  .hiw .rules2, .hiw .notes3 { grid-template-columns: 1fr; }
+  .hiw .fn-row { grid-template-columns: 150px 1fr 48px; }
+}

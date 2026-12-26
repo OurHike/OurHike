@@ -13045,22 +13045,29 @@ confirmed = 2026-10-03
 summary = """
 Drawn from another folder's resource (2026-10-03).
 
-This club's warnings arrive through _shared/nifc/ `nifc_wfigs_current_perimeters`; _shared/odfw/
-`odfw_orham_alert_areas`, each extracted once in its steward's folder. Its portion is
-assigned in dbt.
+This club's warnings arrive through _shared/nifc/ `nifc_wfigs_current_perimeters`, extracted once
+in its steward's folder. Its portion is assigned in dbt.
+
+ODFW'S ALERT AREAS ARE GONE; DO NOT REGISTER THEM AGAIN UNREAD. The Oregon Department of Fish and
+Wildlife published 289 hunting-access alert areas on this club's ground as `ORHAM/ORHAM/MapServer`
+until about 2026-11-10, when its server began answering 404 Service not found. OurHike read layer 6
+as `odfw_orham_alert_areas` from 2026-10-03, never showed it to a hiker, because nobody had recorded
+what its `alert_enabled` values mean, and retired the registration on 2026-12-26 (#2077 - ODFW took
+its alert-areas ArcGIS service down (404 since about 2026-11-10), so publish-conditions is red on a
+held source that reaches no hiker). If it comes back, read what `alert_enabled`'s values mean first.
 
 Other sources still to wire (2026-10-03, has each one's
 robots.txt, terms and change check): https://onda.org/ (html_page)."""
 checked = [
-    "via _shared/nifc/ `nifc_wfigs_current_perimeters`; _shared/odfw/ `odfw_orham_alert_areas` (2026-10-03): `nifc_wfigs_current_perimeters` reads `WFIGS_Interagency_Perimeters_Current/FeatureServer/0`; `odfw_orham_alert_areas` reads `ORHAM/ORHAM/MapServer/6`",
-    "NIFC WFIGS (new to the plan): `services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0` (item `d1c32af3212341869b3c810f1a215824`, owner `NIFC_Authoritative`). 127 current perimeters nationwide, 4 in an ODT box (-121.4,41.9 to -117.0,44.2) today.; ODFW: `nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ORHAM/MapServer` has Alert Areas 289, Safety Areas (no hunting) 38 and Restricted Areas 28. WMU polygons are in `WMU_AandH_TMA_PubLand_view`. No layer carries hunting-season dates.; ONDA's own `slocum_creek(1)/FeatureServer/0` (item \"high …",
+    "via _shared/nifc/ `nifc_wfigs_current_perimeters` (2026-10-03): `nifc_wfigs_current_perimeters` reads `WFIGS_Interagency_Perimeters_Current/FeatureServer/0`",
+    "ODFW, read again 2026-12-26: `ORHAM/ORHAM/MapServer` answers 404 Service not found, and the `ORHAM` folder lists only Access_and_Habitat_Areas, ODFW_Eastern_Oregon_Deer_Hunt_Areas, ODFW_Wildlife_Areas and Travel_Management_Areas, none an alert-areas layer. On 2026-12-25 the server's Base, Compass, OCAMP, ODFW_Regs, PFA and Utilities folders and an ArcGIS Online search held none either (#2077). ODFW was not asked.",
+    "NIFC WFIGS (new to the plan): `services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0` (item `d1c32af3212341869b3c810f1a215824`, owner `NIFC_Authoritative`). 127 current perimeters nationwide, 4 in an ODT box (-121.4,41.9 to -117.0,44.2) today.; ODFW, as read 2026-10-03 and since gone (above): `nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ORHAM/MapServer` has Alert Areas 289, Safety Areas (no hunting) 38 and Restricted Areas 28. WMU polygons are in `WMU_AandH_TMA_PubLand_view`. No layer carries hunting-season dates.; ONDA's own `slocum_creek(1)/FeatureServer/0` (item \"high …",
 ]
 where = [
     "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0",
-    "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ORHAM/MapServer/6",
-    "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ORHAM/MapServer",
+    "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM",
 ]
-reason = "drawn from _shared/nifc/'s and _shared/odfw/'s resources, extracted once there; checked names the layers this org's data arrives in; the org's own non-ArcGIS sources are listed in the docstring, still to wire"
+reason = "drawn from _shared/nifc/'s resource, extracted once there; checked names the layers this org's data arrives in; the org's own non-ArcGIS sources are listed in the docstring, still to wire"
 
 [oprd.challenges]
 confirmed = 2026-10-01

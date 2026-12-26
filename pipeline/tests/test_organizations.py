@@ -327,7 +327,7 @@ def test_most_of_this_registry_ships_on_the_maintainers_own_word():
 
     assert counts == {
         "maintainer_authorisation": 250,
-        "public_gis": 304,
+        "public_gis": 303,
         "stated_by_org": 198,
         "unresolved": 32,
         "maintainer_clearinghouse": 13,

@@ -9606,36 +9606,6 @@
       "reaches_hikers_comment": "True by decision 63 (2026-10-04): stg_nifc__nifc_wfigs_current_perimeters reads it into int_closures__club_notices, whose phase C rules are unit-tested; a warning, never a closure; it states no end, so a row stands while the source lists it; its place is its own geometry; no prose column reaches a mart (int_warnings__wording_leaks)."
     },
     {
-      "key": "odfw_orham_alert_areas",
-      "title": "ODFW hunting access map: alert areas",
-      "provider": "ODFW",
-      "kind": "club_arcgis_layer",
-      "url": "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ORHAM/MapServer/6",
-      "trust": "authoritative",
-      "steward": "Oregon Department of Fish and Wildlife",
-      "steward_contact": "https://www.dfw.state.or.us/agency/contact.asp",
-      "licence": "PUBLIC GIS (decision 21a, 2026-10-01): a layer the organization publishes itself, anonymously, on a public ArcGIS endpoint, presumed reusable for rendering into OurHike's maps with attribution. The layer's copyrightText reads 'ODFW' and nothing else (coverage audit 2026-10-01: none_stated). This is the maintainer's presumption, NOT A LICENCE FROM THEM, and must never be rendered as one; dbt's int_sources__publication decides publication.",
-      "licence_basis": "public_gis",
-      "attribution": "Oregon Department of Fish and Wildlife",
-      "person_fields": [
-        "contact",
-        "created_user",
-        "last_edited_user"
-      ],
-      "person_fields_comment": "Read off the layer's live field list in the decision 53 phase A inventory (2026-10-03): each names or reaches a person (an editor account, an e-mail address, a phone number, a named team member), so the extract leaves it out of the fields it asks for and it never reaches the raw store (pipeline/ELT.md, 'Who may publish', rule 8).",
-      "freshness": {
-        "kind": "arcgis_max_field",
-        "field": "last_edited_date",
-        "notes": "An on-prem MapServer: its ETag hashes the body, so the change check is the statistics fingerprint, count, max(OBJECTID) and sum(Shape.STLength()) beside max(last_edited_date), the layer's Esri editor-tracking date, which the server sets on every edit (Reasoned from editor tracking's definition; @unvalidated on this server). The summed length is the polygon layer's system length field, as extract/_kinds.py's geometry_measure_field() names it from the field list the phase A inventory saved (2026-10-03), so a boundary redrawn under an unchanged date still reads as moved."
-      },
-      "id_field": "GlobalID",
-      "discovered_via": "pipeline/ELT.md decision 53 phase A inventory, batch 3, measured 2026-10-03; registered in phase B (ArcGIS).",
-      "discovered_date": "2026-10-03",
-      "notes": "289 alert areas across layers 6, 7, 9, 10 and 11 on 2026-10-03; this is layer 6. PERSON FIELDS LEFT OUT: contact, created_user, last_edited_user. Tables 8 (ORHAM_Contacts, people) and 13 are never read. Read by this step at 2026-10-03T16:08:55Z: returnCountOnly under the row's `where` answered 289, and `GlobalID` is distinct on 289 of them (returnDistinctValues), the key phase C builds on.",
-      "reaches_hikers": false,
-      "reaches_hikers_comment": "Held, decision 63's hold (2026-10-04): alert_enabled's values are recorded nowhere (not in its notes, not in the per-source seed decision 190 replaced), so a disabled alert would publish as current. Settled by reading them against the shared vocabulary that replaced it, seeds/notice_words.csv."
-    },
-    {
       "key": "cdpr_park_unit_status",
       "title": "California State Parks unit closure status",
       "provider": "California State Parks",
@@ -21451,10 +21421,6 @@
         "state": "not_asked",
         "note": "Not asked. Registered for its closures and warnings layers under decision 53 (2026-10-03), which publish as facts and a link; nothing of theirs reaches a hiker until dbt's int_sources__publication says so, and an org mark would be a separate ask the maintainer sends. Nothing has been sent."
       },
-      "ODFW": {
-        "state": "not_asked",
-        "note": "Not asked. Registered for its closures and warnings layers under decision 53 (2026-10-03), which publish as facts and a link; nothing of theirs reaches a hiker until dbt's int_sources__publication says so, and an org mark would be a separate ask the maintainer sends. Nothing has been sent."
-      },
       "California State Parks": {
         "state": "not_asked",
         "note": "Not asked. Registered for its closures and warnings layers under decision 53 (2026-10-03), which publish as facts and a link; nothing of theirs reaches a hiker until dbt's int_sources__publication says so, and an org mark would be a separate ask the maintainer sends. Nothing has been sent."
@@ -22480,11 +22446,6 @@
         "provider": "NIFC",
         "name": "National Interagency Fire Center",
         "note": "Publishes WFIGS, the interagency map of every current wildfire perimeter in the United States, which the western clubs' warnings draw on."
-      },
-      "org:odfw": {
-        "provider": "ODFW",
-        "name": "Oregon Department of Fish and Wildlife",
-        "note": "Publishes ORHAM, Oregon's hunting-access map; registered for its alert-areas layer, on ONDA's ground. Its contacts table holds people and is never read."
       },
       "org:cdpr": {
         "provider": "California State Parks",
@@ -25285,43 +25246,6 @@
         }
       },
       "NIFC": {
-        "probed_date": "2026-10-03",
-        "types": {
-          "shelter": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "campsite": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "water": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "resupply": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "viewpoint": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "parking": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "privy": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          },
-          "trailhead": {
-            "status": "unprobed",
-            "note": "Registered for its closure and warning layers under decision 53's phase B (2026-10-03). The phase A inventory read those layers and asked nothing about this organization's point data, so `unprobed` is the literal state, not a finding that it publishes none; decision 54's first wave, which reads every club's points of interest, is what would settle it."
-          }
-        }
-      },
-      "ODFW": {
         "probed_date": "2026-10-03",
         "types": {
           "shelter": {

@@ -4248,21 +4248,6 @@ NOTICE_LAYERS = {
             "GlobalID": "{fixture-nifc-wfigs-current-perimeters-1}",
         },
     ),
-    "odfw_orham_alert_areas": (
-        _polygon,
-        {
-            "OBJECTID": 1,
-            "WMU_Name": "Fixture WMU",
-            "tract": "Fixture Tract",
-            "access_period_text": "Fixture season",
-            "alert_enabled": 1,
-            "alert_title": "Fixture alert",
-            "alert_start": FIXTURE_DATE_MS,
-            "alert_end": None,
-            "GlobalID": "{fixture-odfw-orham-alert-areas-1}",
-            "last_edited_date": FIXTURE_DATE_MS,
-        },
-    ),
     "cdpr_park_unit_status": (
         _point,
         {

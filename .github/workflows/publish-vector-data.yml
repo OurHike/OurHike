@@ -1318,9 +1318,8 @@ jobs:
   #
   # WHAT THIS BUYS THE HOURLY CONDITIONS BAKE. This job, not the 120-minute
   # build above, is what now holds `concurrency: publish-data` - so
-  # `publish-conditions.yml`'s hourly firing waits behind (or risks losing
-  # its coalescing race against, per #838 finding 1) however long THIS job
-  # takes, not however long the whole build does. Minutes, not two hours -
+  # `publish-conditions.yml`'s hourly firing waits behind however long THIS
+  # job takes, not however long the whole build does. Minutes, not two hours -
   # the actual latency the investigation behind #1265 was answering.
   #
   # WHAT IT DOES NOT BUY: a dispatch nobody approves promptly. `environment:`
@@ -1366,6 +1365,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 30
     defaults:
       run:

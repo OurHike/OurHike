@@ -429,7 +429,7 @@ def test_the_publish_job_stages_the_dbt_writers_files_on_ua_inside_publish_data(
     assert step["env"]["OURHIKE_PHONE_FILES"] == "dbt" and step["env"]["OURHIKE_DATA_ENV"] == "ua"
     # The pin it was built from, which latest.json records and the retention step keeps.
     assert step["env"]["OURHIKE_RAW_RUN"] == "${{ inputs.raw_run }}"
-    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False}
+    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False, "queue": "max"}
     assert job["needs"] == "build"
 
 
@@ -828,7 +828,7 @@ def test_uas_pointer_is_moved_to_the_release_this_runs_publish_staged_and_to_no_
     step = next(step for step in job["steps"] if "channels.py" in str(step.get("run")))
 
     assert job["environment"] == "ua"
-    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False}
+    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False, "queue": "max"}
     assert step["run"].startswith('python channels.py move --environment ua --release "$RELEASE"')
     assert step["env"]["RELEASE"] == "${{ needs.publish.outputs.release }}"
     assert workflow["jobs"]["publish"]["outputs"]["release"] == "${{ steps.publish.outputs.release }}"

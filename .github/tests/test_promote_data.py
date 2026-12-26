@@ -72,7 +72,7 @@ def test_a_production_promotion_waits_on_the_production_environments_reviewer(wo
 def test_it_shares_publish_data_and_reads_only_its_own_inputs_through_env(workflow):
     (job,) = workflow["jobs"].values()
 
-    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False}
+    assert job["concurrency"] == {"group": "publish-data", "cancel-in-progress": False, "queue": "max"}
     assert workflow["permissions"] == {"contents": "read"}
     for step in job["steps"]:
         assert "inputs." not in str(step.get("run") or ""), step.get("name")

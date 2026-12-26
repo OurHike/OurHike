@@ -100,14 +100,15 @@ staleness boundary test in #32, green on the pull request and red on the merge.
 
 Every job that runs `publish.py` to write a version in the nine publishing
 paths shares `concurrency: publish-data`, so two of them can never
-interleave; `refresh-reference.yml` publishes through the `build-reference.yml`
+interleave, and each carries `queue: max`, so up to 100 wait their turn
+instead of the newest cancelling the one already waiting (#1513 — A queued
+publish is silently cancelled when another one joins publish-data, and it
+looks like a green build); `refresh-reference.yml` publishes through the `build-reference.yml`
 run it dispatches, whose `publish` job holds the group. The one exception is
 `check-conditions.yml`, whose `publish.py --sidecar` puts one object,
 `conditions/data_quality.json`, in place and touches no `latest.json`: each
 of its legs holds `conditions-checks-<leg>` instead, a group no publisher
-holds, so it never cancels a publisher queued anywhere (#1513 — A queued
-publish is silently cancelled when another one joins publish-data, and it
-looks like a green build). All
+holds, so it never keeps a publisher waiting. All
 are dispatch-only except `publish-conditions.yml`, `publish-weather.yml` and
 `refresh-reference.yml`, and of those only `publish-conditions.yml` writes
 production on its schedule.

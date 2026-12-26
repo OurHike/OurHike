@@ -558,6 +558,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 30
     defaults:
       run:
@@ -630,8 +631,10 @@ jobs:
     name: Confirm UA serves what the build wrote
     needs: [build, publish]
     # Also when publish was cancelled or skipped, the case this job exists
-    # for: #1513 - A queued publish is silently cancelled when another one
-    # joins publish-data, and it looks like a green build.
+    # for. `queue: max` stops a newer publish from cancelling this one while
+    # it waits (#1513 - A queued publish is silently cancelled when another
+    # one joins publish-data, and it looks like a green build), but a person
+    # still can cancel it, and so can a group whose 100 places are full.
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -710,6 +713,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 10
     defaults:
       run:

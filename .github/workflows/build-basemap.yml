@@ -394,6 +394,7 @@ jobs:
     concurrency:
       group: publish-data
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 30
     defaults:
       run:

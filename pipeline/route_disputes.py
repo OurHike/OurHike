@@ -13,8 +13,8 @@ WHAT THIS SCRIPT IS, IN ONE LINE
 
 The join between three things this repository already has and had never put
 in the same room: the published `conditions/disputes.json` (what hikers
-say), the published `poi_*.geojson` (which place they mean, by name and
-mile), and [`sources.json`](sources.json) (whose layer that place came from,
+say), the `poi_*.geojson` of the release `channels.json` names (which place
+they mean, by name and mile), and [`sources.json`](sources.json) (whose layer that place came from,
 via `lib/source_registry.py`'s `POI_SOURCE_KEYS`).
 
 OVER PUBLISHED ARTIFACTS, NOT THE DATABASE - `check_note_anchors.py`'s
@@ -84,6 +84,7 @@ from pathlib import Path
 
 from check_note_anchors import FAILED, POI_KEY_PATTERN, UNREACHABLE, fetch_json
 from lib.freshness_state import utc_today
+from lib.releases import RELEASE_MANIFEST_NAME, release_key
 from lib.source_registry import (
     POI_SOURCE_KEYS,
     UNREGISTERED_POI_SOURCES,
@@ -91,7 +92,8 @@ from lib.source_registry import (
     poi_source_entry,
     poi_source_steward,
 )
-from smoke_published import fetch_manifest
+from smoke_published import MANIFEST_KEY, fetch_manifest
+from verify_release import fetch_pointed_release
 
 #: The published object this routes. Pairs with `DISPUTES_OUT_PATH` in
 #: export_conditions.py and `PUBLISHED_DISPUTES_KEY` in the client.
@@ -100,7 +102,9 @@ DISPUTES_KEY = "conditions/disputes.json"
 REGISTRY_PATH = Path(__file__).resolve().parent / "sources.json"
 
 
-def published_places(base: str, manifest: dict, session=None) -> tuple[dict[str, dict], list[dict]]:
+def published_places(
+    base: str, manifest: dict, session=None, manifest_key: str = MANIFEST_KEY
+) -> tuple[dict[str, dict], list[dict]]:
     """Every published POI id -> the facts a steward needs to find it.
 
     Deliberately not `check_note_anchors.py`'s `published_poi_ids`, which
@@ -109,7 +113,8 @@ def published_places(base: str, manifest: dict, session=None) -> tuple[dict[str,
     actionable is the name and the mile, so this keeps the properties. The
     completeness rule is shared, and that half is not duplicated - a file
     that did not answer, or answered without ids, is a `problem`, and the
-    caller refuses to route on a run that has any.
+    caller refuses to route on a run that has any. `manifest_key` is where
+    `manifest` was read, for the problem that says it names no poi file.
     """
     places: dict[str, dict] = {}
     problems: list[dict] = []
@@ -117,7 +122,7 @@ def published_places(base: str, manifest: dict, session=None) -> tuple[dict[str,
     if not keys:
         problems.append(
             {
-                "key": "latest.json",
+                "key": manifest_key,
                 "state": FAILED,
                 "detail": "the manifest names no poi_*.geojson artifacts, so no disputed place can be located",
             }
@@ -163,8 +168,39 @@ def poi_source_of(poi_id: str) -> str:
     return poi_id.split(":", 1)[0]
 
 
-def route(base: str, registry: dict, session=None) -> dict | None:
-    """The whole verdict, or None when nothing is published to route."""
+def released_places(
+    base: str, root_manifest: dict, session=None, environment: str = "production", schema_version: str = "v1"
+) -> tuple[dict[str, dict], list[dict]]:
+    """`published_places` of the release `channels.json` names, which is the one a phone reads (#2124, item 1).
+
+    Since the 2026-10-02 bucket swap, promotion writes production only as `releases/<id>/` plus `channels.json`, so
+    the root `latest.json` there names `conditions/*` files and no `poi_*.geojson`. Read from there, a spring hikers
+    report gone could never be located, and nothing was ever routed.
+
+    A bucket whose `channels.json` names no release, or did not answer, is read from its root manifest, as before.
+    In production that fallback finds no poi file, which is a problem, so the run routes nothing.
+    """
+    release = fetch_pointed_release(base, environment, schema_version, session)
+    if release is None:
+        return published_places(base, root_manifest, session)
+
+    folder = f"{base}/{release_key(release, '').rstrip('/')}"
+    manifest = fetch_manifest(folder, session, key=RELEASE_MANIFEST_NAME)
+    if manifest is None:
+        # Not an empty set of places, which would call every disputed place `already_gone`.
+        return {}, [
+            {
+                "key": f"channels.json -> {release}",
+                "state": FAILED,
+                "detail": f"{environment}'s channels.json names release {release}, whose manifest.json could not be read",
+            }
+        ]
+    return published_places(folder, manifest, session, release_key(release, RELEASE_MANIFEST_NAME))
+
+
+def route(base: str, registry: dict, session=None, environment: str = "production", schema_version: str = "v1") -> dict | None:
+    """The whole verdict, or None when nothing is published to route. `conditions/disputes.json` is read at the
+    root, where `export_conditions.py` writes it, and the places from the release (`released_places`)."""
     manifest = fetch_manifest(base, session)
     if manifest is None:
         return None
@@ -180,7 +216,7 @@ def route(base: str, registry: dict, session=None) -> dict | None:
     else:
         disputes = document.get("disputes") or []
 
-    places, poi_problems = published_places(base, manifest, session)
+    places, poi_problems = released_places(base, manifest, session, environment, schema_version)
     problems.extend(poi_problems)
     routable = not problems
 
@@ -274,6 +310,8 @@ def render(verdict: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--base", required=True, help="Bucket base URL, e.g. https://data.example.org")
+    parser.add_argument("--environment", default="production", help="The channels.json entry naming the release to read")
+    parser.add_argument("--schema-version", default="v1", help="The channels.json schema version to read")
     parser.add_argument("--registry", type=Path, default=REGISTRY_PATH, help="sources.json to resolve stewards against")
     parser.add_argument("--json", type=Path, help="Also write the verdict as JSON here")
     parser.add_argument(
@@ -283,7 +321,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    verdict = route(args.base.rstrip("/"), load_registry(args.registry))
+    verdict = route(
+        args.base.rstrip("/"),
+        load_registry(args.registry),
+        environment=args.environment,
+        schema_version=args.schema_version,
+    )
     if verdict is None:
         print(f"No {json.dumps('latest.json')} at {args.base} - nothing is published to route.")
         return 2

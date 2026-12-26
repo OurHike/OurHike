@@ -1,4 +1,4 @@
-name: Club tools tests
+name: "PR: Club tools tests"
 
 on:
   # The same three triggers as backend-tests.yml, for the reasons it gives: main for post-merge validation, every

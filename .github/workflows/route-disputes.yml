@@ -39,7 +39,7 @@
 # SOURCE_REGISTRY.md's `SourceContact` is where a real address would come
 # from, and it does not exist yet.
 
-name: Route disputes upstream
+name: "Watch: Route disputes upstream"
 
 on:
   schedule:

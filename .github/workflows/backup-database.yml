@@ -47,7 +47,7 @@
 # until they are set is simply true. They do not turn every night's run red:
 # that would be the same news by email every day, which #431 rules out.
 
-name: Back up the database
+name: "Watch: Back up the database"
 
 on:
   schedule:

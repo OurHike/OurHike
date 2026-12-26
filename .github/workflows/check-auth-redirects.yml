@@ -32,7 +32,7 @@
 # explicitly as the one thing not yet built: "a scheduled one needs the
 # issue."
 
-name: Check auth redirects
+name: "Watch: Check auth redirects"
 
 on:
   schedule:

@@ -25,7 +25,7 @@
 # publish.py refuses to run at all without a value, so the choice is made in the
 # dispatch form rather than inherited from whatever ran last.
 
-name: Publish vector data
+name: "Data: Publish vector data"
 
 on:
   workflow_dispatch:

@@ -199,7 +199,7 @@
 # cadence the section above argues for. A cheaper cache is not worth a verified
 # closure that reads as stale - or one that does not read at all.
 
-name: Publish conditions
+name: "Data: Publish conditions"
 
 # Every writer of latest.json shares this group (publish-vector-data.yml,
 # build-basemap.yml, build-dem.yml, build-raster.yml): publish() reads the

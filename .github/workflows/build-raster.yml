@@ -56,7 +56,7 @@
 # Start with max_cells set low. A first run at 51 cells costs an hour to find
 # out something trivial was wrong.
 
-name: Build raster background
+name: "Data: Build raster background"
 
 on:
   workflow_dispatch:

@@ -51,7 +51,7 @@
 # file carries the cycle it came from, so the card states the age rather
 # than implying a freshness the clock never delivered. `:55` is a minute no
 # other workflow here uses (.github/workflows/README.md's table).
-name: Publish weather
+name: "Data: Publish weather"
 
 on:
   schedule:

@@ -49,7 +49,7 @@
 # (cut_cells.py and cut_trail_graph.py read the exporters' files, not
 # data/processed/dbt/), and `maintain`, which waits for DuckLake (ELT.md
 # stage 3).
-name: Refresh reference data
+name: "Data: Refresh reference data"
 
 on:
   schedule:

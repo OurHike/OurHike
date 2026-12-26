@@ -58,7 +58,7 @@
 #            (pipeline/prune_raw_store.py): once confirm has passed, or alone
 #            under retention_only, lists what the raw store keeps and why and
 #            what it no longer needs, and deletes that unless retention=list.
-name: Build reference data from a pin
+name: "Data: Build reference data from a pin"
 
 # The raw_run in every run's title, so the run list says which pin each
 # build read, and check-upstream-freshness.yml dates UA's monthly data by the

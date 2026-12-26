@@ -8,7 +8,7 @@
 # Reads the public bucket over the same URL a hiker's phone uses, so it holds
 # no credentials and cannot write anything anywhere.
 
-name: Package overlap spike
+name: "Debug: Package overlap spike"
 
 on:
   workflow_dispatch:

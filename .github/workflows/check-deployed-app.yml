@@ -29,7 +29,7 @@
 # real outage would send one a day until it was filtered. The tracking issue
 # is the signal - opened green->red, closed red->green.
 
-name: Check deployed app
+name: "Watch: Check deployed app"
 
 on:
   schedule:

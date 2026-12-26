@@ -36,7 +36,7 @@
 # not run the app, so #1091 (does the iOS shell have crypto.subtle) stays open
 # and the plugin's actual background behaviour is still a walk with the APK
 # this produces.
-name: Build the native shells
+name: "PR: Build the native shells"
 
 on:
   # `main` only, matching the three test workflows - pushing to a PR branch

@@ -22,7 +22,7 @@
 # actually fetches, through the same CDN, CORS policy and range machinery,
 # rather than a file on the runner's disk.
 
-name: Verify release
+name: "Shipping: Verify release"
 
 on:
   workflow_dispatch:

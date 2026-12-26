@@ -42,7 +42,7 @@
 # liveTopo.ts already renders - that schema match is the entire reason this
 # build exists (see BASEMAP.md's "why not Protomaps/Shortbread" section).
 
-name: Build vector basemap
+name: "Data: Build vector basemap"
 
 on:
   workflow_dispatch:

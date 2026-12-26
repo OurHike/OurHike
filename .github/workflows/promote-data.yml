@@ -23,7 +23,7 @@
 # this. Phones read the moved pointer on their next launch, and a phone that
 # holds data is asked before anything it holds is replaced
 # (client/src/lib/dataRefresh.ts).
-name: Promote a data release
+name: "Shipping: Promote a data release"
 
 run-name: "${{ format('Point {0} at {1}', inputs.target, inputs.release != '' && inputs.release || 'UA''s current release') }}"
 

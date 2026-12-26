@@ -30,7 +30,7 @@
 # an identical weekly email until it was filtered. The tracking issue is the
 # signal.
 
-name: Check note anchors
+name: "Watch: Check note anchors"
 
 on:
   schedule:

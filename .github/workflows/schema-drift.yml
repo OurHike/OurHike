@@ -25,7 +25,7 @@
 # than a delay. A red X for that would be a red X most weeks, and the value of
 # this check is entirely in a red X being unusual.
 
-name: Schema drift
+name: "Watch: Schema drift"
 
 on:
   schedule:

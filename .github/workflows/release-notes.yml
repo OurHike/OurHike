@@ -16,7 +16,7 @@
 # request. Tagging is the maintainer's action (RELEASING.md §12), and the tag is
 # what deploys production (pages.yml).
 
-name: Draft release notes
+name: "Shipping: Draft release notes"
 
 on:
   workflow_dispatch:

@@ -71,7 +71,7 @@
 # that route for a second reason as well: it produces the right tables while
 # skipping the path UA exists to rehearse.
 
-name: Migrate
+name: "Landed: Migrate"
 
 on:
   push:

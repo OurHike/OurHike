@@ -31,7 +31,7 @@
 # nothing else writes and never touches latest.json, so the race that group
 # exists for (#645) cannot happen here.
 
-name: Archive NYNJTC map sheets
+name: "Data: Archive NYNJTC map sheets"
 
 on:
   workflow_dispatch:

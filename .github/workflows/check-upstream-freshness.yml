@@ -29,7 +29,7 @@
 # needs `actions: read` and nothing else; this job still cannot write to R2
 # or start a run.
 
-name: Check upstream freshness
+name: "Watch: Check upstream freshness"
 
 on:
   schedule:

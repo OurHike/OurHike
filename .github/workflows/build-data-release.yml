@@ -50,7 +50,7 @@
 # manifests the resulting builds produce. Nothing has collected that yet
 # because nothing has produced it.
 
-name: Build data release
+name: "Watch: Build data release"
 
 on:
   schedule:

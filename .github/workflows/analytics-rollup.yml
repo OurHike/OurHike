@@ -72,7 +72,7 @@
 # Actions tab is where to look, and the report's data-health line shows a month
 # still provisional past its close date.
 
-name: Usage rollup
+name: "Watch: Usage rollup"
 
 on:
   schedule:

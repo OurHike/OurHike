@@ -1086,7 +1086,9 @@ def test_a_table_with_rows_in_a_schema_the_backup_does_not_dump_stops_the_dump(p
     both archives while `verify` passed. Never analyzed, so the catalog's
     `reltuples` is -1 and only its pages on disk give it away."""
     postgres.reset(
-        FORTY_CLOSURES_SQL + "create schema analytics; create table analytics.events (id int);"
+        FORTY_CLOSURES_SQL
+        # Autovacuum analyzes any table once 50 rows change, within its one-minute cycle, and `reltuples` stops being -1.
+        + "create schema analytics; create table analytics.events (id int) with (autovacuum_enabled = false);"
         "insert into analytics.events select generate_series(1, 500);"
     )
 

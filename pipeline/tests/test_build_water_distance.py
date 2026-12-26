@@ -288,6 +288,55 @@ def test_the_fetch_asks_only_for_official_site_types():
     assert "User Created Campsite" not in bwd.OFFICIAL_SITE_TYPES
 
 
+# --- the layer's edit date (#2046) -------------------------------------------
+
+
+def test_build_records_which_edit_of_the_layer_the_rows_came_from():
+    """check_freshness.py's recorded side for the CSI layer: without it an
+    edit that moved no distance left no trace anywhere."""
+    document = bwd.build([], {"shelters": [], "campsites": []}, csi_edit_date=1787239681299)
+
+    assert document["source"]["data_last_edit_date"] == 1787239681299
+
+
+def test_the_edit_date_is_the_layer_s_own_editing_info(requests_mock):
+    requests_mock.get(f"{bwd.CSI_LAYER_URL}?f=json", json={"editingInfo": {"dataLastEditDate": 1787239681299}})
+
+    assert bwd.fetch_csi_edit_date() == 1787239681299
+
+
+def test_a_layer_that_states_no_edit_date_records_none_rather_than_a_guess(requests_mock):
+    requests_mock.get(f"{bwd.CSI_LAYER_URL}?f=json", json={"name": "Overnight_Site"})
+
+    assert bwd.fetch_csi_edit_date() is None
+
+
+def test_check_ignores_a_moved_edit_date_when_no_row_moved():
+    """An ATC edit that changed no distance is the freshness row's to report;
+    a daily `--check` red over one date would say "review the diff" about
+    nothing a hiker reads."""
+    rows = [csi_row("Wise Shelter", 40.0001, -76.0)]
+    layers = {"shelters": [atc_feature("Wise Shelter", global_id="s1")], "campsites": []}
+    on_disk = bwd.render(bwd.build(rows, layers, csi_edit_date=1))
+
+    assert not bwd.differs_from(bwd.build(rows, layers, csi_edit_date=2), on_disk)
+
+
+def test_check_still_catches_a_moved_distance():
+    layers = {"shelters": [atc_feature("Wise Shelter", global_id="s1")], "campsites": []}
+    on_disk = bwd.render(bwd.build([csi_row("Wise Shelter", 40.0001, -76.0, distance=100.0)], layers, csi_edit_date=1))
+    moved = bwd.build([csi_row("Wise Shelter", 40.0001, -76.0, distance=250.0)], layers, csi_edit_date=1)
+
+    assert bwd.differs_from(moved, on_disk)
+
+
+def test_check_reads_an_unparseable_file_as_different():
+    document = bwd.build([], {"shelters": [], "campsites": []}, csi_edit_date=1)
+
+    assert bwd.differs_from(document, "")
+    assert bwd.differs_from(document, "[]")
+
+
 # --- the checked-in file ------------------------------------------------------
 
 

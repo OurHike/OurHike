@@ -176,6 +176,7 @@ def test_a_null_recorded_atc_marker_rolls_up_as_unknown_not_a_false_fresh(tmp_pa
     monkeypatch.setattr(check_freshness, "upstream_elevation_marker", lambda: None)
     monkeypatch.setattr(check_freshness, "upstream_atc_updates_marker", lambda: None)
     monkeypatch.setattr(check_freshness, "upstream_hydrography_marker", lambda: None)
+    monkeypatch.setattr(check_freshness, "upstream_csi_water_marker", lambda: None)
 
     requests_mock.get(
         "https://services1.arcgis.com/test/centerline?f=json",
@@ -835,3 +836,60 @@ def test_the_probes_all_sit_on_the_trail(tmp_path):
     for (west, south, east, north), (lon, lat) in zip(check_freshness.CORRIDOR_PROBES, on_trail):
         assert west < lon < east, f"{lon} is not inside {west}..{east}"
         assert south < lat < north, f"{lat} is not inside {south}..{north}"
+
+
+# --- The CSI water-distance watch (#2046) ----------------------------------
+#
+# Asked at the URL reference/water_distance.json was built from, so the date
+# compared is always the date of the layer the file names.
+
+CSI_URL = "https://services9.arcgis.com/test/Campsite_Sustainability_Index/FeatureServer/1"
+
+
+def _water_distance_at(tmp_path, url=CSI_URL, edit_date=1787239681299):
+    path = tmp_path / "water_distance.json"
+    path.write_text(json.dumps({"source": {"url": url, "data_last_edit_date": edit_date}, "sites": []}))
+    return path
+
+
+def test_the_csi_url_comes_from_the_water_distance_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_freshness, "WATER_DISTANCE_FILE", _water_distance_at(tmp_path))
+
+    assert check_freshness.csi_layer_url() == CSI_URL
+
+
+def test_a_csi_url_off_arcgis_is_never_asked(tmp_path, monkeypatch):
+    """The file is in git rather than fetched, but #173's wall costs nothing
+    to keep: a URL that is not an https ArcGIS service is not requested."""
+    monkeypatch.setattr(check_freshness, "WATER_DISTANCE_FILE", _water_distance_at(tmp_path, url="http://example.test/x"))
+
+    assert check_freshness.csi_layer_url() is None
+    assert check_freshness.upstream_csi_water_marker() is None
+
+
+def test_a_missing_water_distance_file_leaves_the_csi_layer_unasked(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_freshness, "WATER_DISTANCE_FILE", tmp_path / "absent.json")
+
+    assert check_freshness.csi_layer_url() is None
+    assert check_freshness.upstream_csi_water_marker() is None
+
+
+def test_an_edited_csi_layer_rolls_up_as_stale_through_check_all(tmp_path, monkeypatch, requests_mock):
+    """End to end against a published state, the way the daily check runs."""
+    monkeypatch.setattr(check_freshness, "WATER_DISTANCE_FILE", _water_distance_at(tmp_path))
+    monkeypatch.setattr(check_freshness, "upstream_hydrography_marker", lambda: None)
+    requests_mock.get(f"{CSI_URL}?f=json", json={"editingInfo": {"dataLastEditDate": 1790000000000}})
+    requests_mock.get("https://services1.arcgis.com/test/centerline?f=json", json={"editingInfo": {"dataLastEditDate": 1}})
+    requests_mock.head("https://opentrail.org/api/getData?trail=AT", headers={"ETag": 'W/"abc"'})
+
+    reports = check_freshness.check_all(_published_state(csi_water_distance="1787239681299"))
+
+    assert next(r for r in reports if r["source"] == "csi_water_distance")["freshness"] is Freshness.STALE
+
+
+def test_the_checked_in_water_distance_file_records_the_edit_it_was_built_from():
+    """The recorded side has to exist in git, or the daily check reads this
+    source UNKNOWN until somebody rebuilds - and the weekly planner rebuilds
+    on UNKNOWN (plan_release.py), for a reason no build can clear."""
+    assert check_freshness.recorded_csi_water_marker() is not None
+    assert check_freshness.csi_layer_url() is not None

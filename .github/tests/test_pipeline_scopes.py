@@ -19,6 +19,7 @@ reading of this checkout's workflows, so a synthetic fixture would test
 the fixture.
 """
 
+import ast
 import importlib.util
 import subprocess
 import sys
@@ -114,7 +115,7 @@ def test_the_roster_is_derived_and_complete():
         check=True,
     ).stdout
     lines = [line.split() for line in scopes.splitlines() if line.strip()]
-    named = {line[0] for line in lines} - {"every-path", "extract-path"}
+    named = {line[0] for line in lines} - {"every-path", "extract-path", "only-readers"}
     assert PUBLISHING_PATHS <= named, f"derivation lost a publishing path: {sorted(PUBLISHING_PATHS - named)}"
     assert named <= PUBLISHING_PATHS, f"derivation invented a publishing path: {sorted(named - PUBLISHING_PATHS)}"
     assert {line[1] for line in lines if line[0] == "extract-path"} == EXTRACT_PATHS
@@ -235,6 +236,64 @@ def test_the_podcast_list_stales_the_podcast_publish_and_its_note_says_productio
     assert "publish=true" in note and "data_environment=ua" in note
     assert "data_environment=production" in note and "promote-data.yml never moves it" in note
     assert "fresh  build-dem.yml" in _verdict(["pipeline/export_podcasts.py"])
+
+
+#: The one reference file held to the paths that read it (REFERENCE_READERS).
+PODCAST_LIST = "pipeline/reference/podcast_episodes.json"
+
+
+def test_an_edit_to_the_podcast_list_stales_its_five_readers_and_asks_for_one_dispatch():
+    """#1685. The other four rerun on a schedule, their own or their dispatcher's, so publish-podcasts.yml is the only
+    one a person dispatches."""
+    readers = _load_scopes_module().REFERENCE_READERS[PODCAST_LIST]
+    verdict = _verdict([PODCAST_LIST])
+    stale = {line.split()[1] for line in verdict.splitlines() if line.startswith("STALE")}
+
+    assert stale == readers and len(readers) == 5
+    assert {name for name in stale if "after the merge: dispatch it" in _note_after(verdict, name)} == {"publish-podcasts.yml"}
+
+
+def test_the_podcast_list_beside_another_reference_file_still_stales_every_path():
+    verdict = _verdict([PODCAST_LIST, "pipeline/reference/anything_at_all.json"])
+    for workflow in PUBLISHING_PATHS:
+        assert f"STALE  {workflow}" in verdict, workflow
+
+
+def _names_in_code(path: Path, name: str) -> bool:
+    """Whether a Python file holds `name` in a string its code uses: not in a comment, which ast drops, nor in a
+    docstring or any other string standing alone as a statement."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    alone = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    return any(
+        isinstance(node, ast.Constant) and isinstance(node.value, str) and name in node.value and id(node) not in alone
+        for node in ast.walk(tree)
+    )
+
+
+def test_a_file_held_to_its_readers_is_read_by_exactly_those_paths():
+    """What keeps a REFERENCE_READERS entry from going stale quietly: a path whose own code starts to name the file, or
+    starts to run dbt (build_marts.py), must join the entry, and one that stops doing both must leave it. It cannot
+    see a path built from pieces in code."""
+    scopes = _load_scopes_module()
+    for changed, readers in scopes.REFERENCE_READERS.items():
+        name = Path(changed).name
+        assert (REPO_ROOT / changed).is_file(), f"{changed} is gone, so its entry holds nothing"
+        found = set()
+        for workflow in scopes.publishing_workflows() + scopes.extract_paths():
+            in_extract = workflow in scopes.extract_paths()
+            scope = scopes.extract_scope_for(workflow) if in_extract else scopes.scope_for(workflow)
+            named = [f for f in scope if f.endswith(".py") and _names_in_code(REPO_ROOT / f, name)]
+            if named or name in scopes.run_scripts(workflow) or f"pipeline/{scopes.BUILD_MARTS}" in scope:
+                found.add(workflow.name)
+        assert found == readers, f"{changed}: its readers are {sorted(found)}, and REFERENCE_READERS names {sorted(readers)}"
+
+
+def test_naming_a_file_in_a_comment_or_a_docstring_is_not_reading_it(tmp_path):
+    script = tmp_path / "s.py"
+    script.write_text('"""Reads list.json."""\n# list.json\nX = 1\n')
+    assert not _names_in_code(script, "list.json")
+    script.write_text('X = open("reference/list.json")\n')
+    assert _names_in_code(script, "list.json")
 
 
 def test_an_own_uploader_entry_is_still_an_exception_the_invocation_rule_cannot_see():

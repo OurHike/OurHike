@@ -843,7 +843,7 @@ class ArcgisLayer(PersonRuled, Resource):
         FRESH. The other 22, whose metadata reports no editFieldsInfo at all,
         are read every run: five hourly (wi_dnr_fire_danger, wa_dnr_ifpl,
         mi_dnr_burn_permits, mo_state_parks_katy_trailheads,
-        odfw_orham_alert_areas) and all 17 monthly. The statistics are still
+        odfw_orham_alert_areas, retired 2026-12-26) and all 17 monthly. The statistics are still
         asked, so the run log keeps whether the fingerprint moved.
         """
         date_field = (self.entry.get("freshness") or {}).get("field")

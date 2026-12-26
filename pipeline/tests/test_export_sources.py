@@ -949,8 +949,8 @@ class TestTheRegistryTheConsoleReads:
         """
         orgs = self.real()["organizations"]
 
-        # Recounted from the registry 2026-10-11; git holds which registration added each.
-        assert len(orgs) == 150
+        # Recounted from the registry 2026-12-26; git holds which registration added or removed each.
+        assert len(orgs) == 149
         assert {org["steward_id"] for org in orgs} == {
             "org:akstateparks",
             "org:alaskatrails",
@@ -1030,7 +1030,6 @@ class TestTheRegistryTheConsoleReads:
             "org:octa",
             "org:ocvt",
             "org:odatc",
-            "org:odfw",
             "org:ohta",
             "org:onda",
             "org:oregonmetro",

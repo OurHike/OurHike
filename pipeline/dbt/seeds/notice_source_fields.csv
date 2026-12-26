@@ -26,7 +26,6 @@ usace_garrison_hunting_restrictions,AreaName,Restriction,status,,,,,,,Section,,,
 usace_sam_closed_rec_areas,featureName,,,projectAreaStatus,,,,last_edited_date,,recProjectSiteName,,,,Recreation Feature Area,"projectAreaStatus Closed|Open|Partially Closed|Temporary Closure (the row's notes)"
 usgs_pwfdf_assessments,fire,,,status,start_date,,,assessment_date,download_url,location,,,,Locations,"`status`'s vocabulary was not read (the row's notes)"
 nifc_wfigs_current_perimeters,poly_IncidentName,,,,,,,attr_ModifiedOnDateTime_dt,,,,,,Perimeters,"Current by construction (the row's notes)"
-odfw_orham_alert_areas,alert_title,,,alert_enabled,alert_start,alert_end,,last_edited_date,,WMU_Name,,,,Alert Areas,"alert_enabled's values were not read"
 cdpr_park_unit_status,UNITNAME,closure_reason,reason,Status,,StatusReopenDate,,EditDate,,,,,,CSPParkUnit_Status_DOC,"OPEN 246, Partial Closure 24, Full Closure 10, Potential Closure 1 (the row's notes); StatusReopenDate is when a closure ends"
 king_county_parks_alerts_points,Title,AlertType,status,AlertType,StartDate,EndDate,,EditDate,URL,,,,,Parks_Alert_point,"AlertType is the only status-like field: Full Closure|Closure with Detour|Intermittent Closure|Construction|Hazard|Maintenance|Other"
 king_county_parks_alerts_lines,Title,AlertType,status,AlertType,StartDate,EndDate,,EditDate,URL,,,,,Parks_Alert_line,"As king_county_parks_alerts_points"

@@ -35,7 +35,7 @@
 # IT HOLDS NO CREDENTIALS. A public HTTPS read of the deployed site and the
 # public bucket, in a browser, exactly as a hiker's phone does it.
 
-name: Check launch speed
+name: "Watch: Check launch speed"
 
 on:
   schedule:

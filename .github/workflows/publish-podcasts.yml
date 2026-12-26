@@ -23,7 +23,7 @@
 # (#645) cannot happen here - archive-nynjtc-sheets.yml's reasoning, which
 # applies unchanged.
 
-name: Publish podcast episodes
+name: "Data: Publish podcast episodes"
 
 on:
   workflow_dispatch:

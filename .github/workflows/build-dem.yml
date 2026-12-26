@@ -22,7 +22,7 @@
 # 33065213666) where the uniform 30-mile one was ~21.8k; the default limit
 # leaves room above either without permitting a runaway.
 
-name: Build DEM archive
+name: "Data: Build DEM archive"
 
 on:
   workflow_dispatch:

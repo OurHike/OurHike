@@ -28,7 +28,7 @@
 # report on a pull request must not be required, and one that cannot report on
 # a queue entry hangs it.
 
-name: Settings configured
+name: "Watch: Settings configured"
 
 on:
   schedule:

@@ -75,7 +75,7 @@
 # production's hourly leg publishes the clubs taken on so far, and is red
 # while no copy exists (publish-conditions.yml, "No notices copy").
 
-name: Extract notices
+name: "Data: Extract notices"
 
 # ITS OWN GROUP, AT THE WORKFLOW LEVEL, never publish-data. Two notices runs
 # never overlap: a second waits for the first, and GitHub keeps one pending

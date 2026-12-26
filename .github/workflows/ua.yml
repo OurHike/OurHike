@@ -57,7 +57,7 @@
 # 3a), plus the optional UA_* settings below. Until the Cloudflare settings
 # exist this workflow says so and skips rather than failing every merge.
 
-name: Deploy UA
+name: "Landed: Deploy UA"
 
 on:
   push:

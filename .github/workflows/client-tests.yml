@@ -1,4 +1,4 @@
-name: Client tests
+name: "PR: Client tests"
 
 on:
   # `main` only. Matching every branch here would double every PR's CI:

@@ -31,7 +31,7 @@
 # send a weekly identical email until it was filtered. The tracking issue is
 # the signal.
 
-name: Smoke test published data
+name: "Watch: Smoke test published data"
 
 on:
   schedule:

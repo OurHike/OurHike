@@ -59,7 +59,7 @@
 # drift - runs on every pull request through settings-manifest.yml,
 # because both suites live in .github/tests and pytest collects them together.
 
-name: Protections check
+name: "Watch: Protections check"
 
 on:
   push:

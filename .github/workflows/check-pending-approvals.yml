@@ -52,7 +52,7 @@
 # used here only for what it alone can answer: which of these runs the open
 # issue had not already recorded, which is what `announce` keys off.
 
-name: Check pending approvals
+name: "Watch: Check pending approvals"
 
 on:
   schedule:

@@ -1,4 +1,4 @@
-name: Pipeline tests
+name: "PR: Pipeline tests"
 
 on:
   # `main` only. Matching every branch here would double every PR's CI:

@@ -56,7 +56,7 @@
 # build's two writes there costs that hour's check-conditions.yml run, which
 # then finds nothing handed off or a pointer to a warehouse gone, never a
 # person field (Reasoned from hand_off.py's `take`).
-name: Purge person fields
+name: "Data: Purge person fields"
 
 on:
   workflow_dispatch:

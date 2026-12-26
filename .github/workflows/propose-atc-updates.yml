@@ -27,7 +27,7 @@
 # and a run with nothing new to propose skips the push and the API call
 # entirely rather than opening an empty diff.
 
-name: Propose ambiguous ATC updates
+name: "Draft: Propose ambiguous ATC updates"
 
 on:
   schedule:

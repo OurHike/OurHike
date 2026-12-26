@@ -102,7 +102,7 @@
 # somebody else's pull request - so the run checks the guess against the
 # branch it actually checked out before doing anything else.
 
-name: PR preview
+name: "PR: PR preview"
 
 on:
   pull_request:

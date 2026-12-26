@@ -37,7 +37,7 @@
 # and the all-clear comment notifies once. The run itself fails only if the
 # check crashed.
 
-name: Check deployment
+name: "Watch: Check deployment"
 
 on:
   schedule:

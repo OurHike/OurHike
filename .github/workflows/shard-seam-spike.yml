@@ -41,7 +41,7 @@
 # to be measured and looked at, and a spike that can accidentally ship is not
 # a spike.
 
-name: Shard seam spike
+name: "Debug: Shard seam spike"
 
 on:
   workflow_dispatch:

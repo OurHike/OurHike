@@ -40,7 +40,7 @@
 # lookup and a fetch - can run to a couple of hours. A recovery that finishes
 # beats one that gets the runner's address refused, and this is paid once.
 
-name: NYNJTC archive recovery
+name: "Data: NYNJTC archive recovery"
 
 on:
   workflow_dispatch:

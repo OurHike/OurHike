@@ -29,7 +29,7 @@
 # `.github/expected-protections.yml` declares them and `protections-check.yml`
 # notices whether they are on. Turning them on stays a human action.
 
-name: Release gate
+name: "Shipping: Release gate"
 
 on:
   workflow_dispatch:

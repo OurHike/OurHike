@@ -125,7 +125,7 @@
 # soak, never a pass. The bundle holds records, OurHike's reports among
 # them, so it moves only through the private history store; the artifact
 # holds keys and changed fields, never a record or a person field's value.
-name: Check the hourly conditions build
+name: "Data: Check the hourly conditions build"
 
 # The build each run checked, in the run list.
 run-name: Check the hourly conditions build of run ${{ inputs.build_run }}

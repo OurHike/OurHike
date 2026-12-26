@@ -31,7 +31,7 @@
 # So `secrets` must not appear in this file. Not as a policy - it is the
 # property the split was performed to obtain.
 
-name: Settings manifest
+name: "PR: Settings manifest"
 
 on:
   push:

@@ -1,4 +1,4 @@
-name: Supabase config check
+name: "Debug: Supabase config check"
 
 # Manual only, and deliberately separate from the test suites - this is a
 # diagnostic for confirming a real Supabase project matches what the code

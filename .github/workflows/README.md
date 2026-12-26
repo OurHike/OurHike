@@ -31,9 +31,10 @@ repository reaches can read that ruleset without an optional PAT.
 Renaming a *file* is safe by comparison: `expected-protections.yml` names
 workflows by filename and the test fails on a stale one. It is still not cheap —
 37 references from outside this directory, and 99 places where one workflow
-header names another. [#681 — The workflow list sorts into no families, because two naming
-conventions disagree about which end the word goes](https://github.com/OurHike/OurHike/issues/681)
-holds that plan, and is deliberately not started.
+header names another. So files keep the names they have, and the families below are told apart by a
+word in front of each workflow's `name:` instead ([#681 — The workflow list
+sorts into no families, because two naming conventions disagree about which end
+the word goes](https://github.com/OurHike/OurHike/issues/681)).
 
 **A `paths:` filter on a trigger is a trap.** A workflow skipped by a path
 filter reports no status at all, and a required check that reports no status
@@ -63,12 +64,18 @@ request for a reason none of them could fix.
 [BRANCHING.md](../../BRANCHING.md) holds the menu and the mechanism;
 `.github/expected-protections.yml` holds the declaration and the reasons.
 
-## The six families
+## The seven families
 
 Grouped by what makes a workflow run, which also predicts its permissions,
 whether it holds credentials, and whether a failure reaches anyone.
 
-### Runs because a pull request exists
+Each heading ends with the family's word, and every workflow in it starts its
+`name:` with that word: `name: "Watch: Check deployment"`. GitHub's Actions
+sidebar sorts by `name:`, so a family sits together there. A new workflow needs
+a row in one table below and the matching word;
+`.github/tests/test_workflow_families.py` fails without both.
+
+### Runs because a pull request exists — `PR:`
 
 | | |
 |---|---|
@@ -84,7 +91,7 @@ whether it holds credentials, and whether a failure reaches anyone.
 `shard-seam-spike.yml` also triggers on `pull_request`, filtered to its own
 paths — it is a spike, and lives in the last family.
 
-### Runs because something landed
+### Runs because something landed — `Landed:`
 
 | | |
 |---|---|
@@ -96,7 +103,7 @@ The three test workflows also run on a push to `main`, unscoped, as post-merge
 validation against the real merge commit. That is what caught the flaky
 staleness boundary test in #32, green on the pull request and red on the merge.
 
-### Builds or publishes data
+### Builds or publishes data — `Data:`
 
 Every job that runs `publish.py` to write a version in the nine publishing
 paths shares `concurrency: publish-data`, so two of them can never
@@ -123,6 +130,15 @@ production on its schedule.
 | `publish-weather.yml` | the NBM forecast for every trail square, one file per cell, and the active NWS alerts over trail squares, to UA only → `build`, `publish` — hourly as well as dispatch, only `publish` holds the group, and either half publishes without the other (#1056) |
 | `refresh-reference.yml` | the monthly lane of `pipeline/ELT.md`, its scheduled half: every monthly dlt resource into the private raw store, the raw inputs pinned under `steps/raw_inputs/<raw_run>/`, then a dispatch of `build-reference.yml` with that `raw_run` → `extract`, `pin`, `dispatch`, `refused`. No input; monthly as well as dispatch. Only `dispatch` holds a permission beyond reading, `actions: write`. Shares `raw-lake-monthly` with `build-reference.yml`, so the build it starts waits for it to end |
 | `build-reference.yml` | the monthly lane's build from a pin: every mart through `build_marts.py --lane monthly` from a pinned `raw_run`, a release staged on UA from the dbt writers' files, and parity against today's exporters on the same pin, then the retention step over the raw store (`pipeline/prune_raw_store.py`) → `build`, `publish`, `confirm`, `parity`, `parity-report`, `maintain`. Dispatch-only, with one required input, `raw_run`, held to an extract run id's shape, and two with defaults: `retention`, `delete` (the default, so every run deletes what the raw store no longer needs once `confirm` has passed) or `list` (the list alone), and `retention_only`, which skips the build and runs `maintain` alone, keeping `raw_run` as the one UA serves; `refresh-reference.yml` starts it after each pin, and a person can start it on any pinned `raw_run` to try a fix without a new extract. UA only, by a literal. Only `publish` holds `publish-data` |
+
+Three more write or recover one thing on a person's dispatch, and none runs
+`publish.py`:
+
+| | |
+|---|---|
+| `publish-podcasts.yml` | the podcast list → `podcasts/episodes.json` at the bucket root, which no release folder carries (#1683 — Offer podcast episodes picked for the hike, with a one-tap Spotify save and an in-app player). Production needs its own dispatch and the reviewer |
+| `archive-nynjtc-sheets.yml` | the footprint of every NYNJTC paper map sheet → one object under `archive/`, a one-off (#1574 — A hiker on NYNJTC ground has nowhere to buy the paper map for where they are) |
+| `nynjtc-archive-recovery.yml` | NYNJTC's lost hike photographs and write-ups, read back from the Internet Archive, a one-off that publishes nothing (#1450) |
 
 One more workflow feeds a publish without being one, so it holds its own
 group, `extract-notices`, and never `publish-data`:
@@ -152,7 +168,7 @@ and `build-dem.yml` already have one: publish.py no longer needs to be the
 runner that built its inputs (#1265), so only the (much shorter) `publish`
 job needs to hold `concurrency: publish-data` or wait on the reviewer.
 
-### Watches a live system
+### Watches a live system — `Watch:`
 
 Scheduled. Most of them report by opening, updating and closing a **tracking
 issue** rather than by failing the run, because GitHub emails on every failure
@@ -167,6 +183,9 @@ emails before the eighth was filtered. Alert on transitions, not on runs.
 | `build-data-release.yml` | job summary | whether the week's upstream movement is worth dispatching a build for (#1314) - `check-upstream-freshness.yml`'s sibling, weekly rather than daily, and reporting to a summary because its answer is a recommendation rather than an alarm. Its scheduled run gives way, planning nothing, once a `build-reference.yml` run on main has refreshed UA; a dispatch still plans |
 | `smoke-published.yml` | tracking issue | the published artifacts, weekly |
 | `check-pending-approvals.yml` | tracking issue | whether a run is sitting in `waiting` for an approval nobody was told about |
+| `check-launch-speed.yml` | tracking issue | whether a launch of the deployed app still fits [features/LAUNCH_BUDGET.md](../../features/LAUNCH_BUDGET.md), timed daily on one CI runner (#1299) |
+| `check-note-anchors.yml` | tracking issue | whether a published field note is anchored on a POI id the current release no longer publishes, weekly (#878) |
+| `route-disputes.yml` | tracking issue, one per source | whether hikers have reported a waypoint gone often enough that the organization whose data lists it should hear, weekly (#876) |
 | `check-auth-redirects.yml` | tracking issue | whether a sign-in can still come back to a declared origin (#488) |
 | `schema-drift.yml` | failing the run | both databases against the models; being behind head is normal and never fails |
 | `supabase-keepalive.yml` | failing the run | keeps a free-plan project from being paused; also reads all seven tables with the anon key |
@@ -220,7 +239,7 @@ longest gap rather than the cron string it is written as, because
 `50 */20 * * *` reads like "every 20 hours" and actually fires 20 hours apart
 and then 4.
 
-### Runs when someone is shipping
+### Runs when someone is shipping — `Shipping:`
 
 All dispatch-only. [RELEASING.md](../../RELEASING.md) is the process.
 
@@ -228,9 +247,10 @@ All dispatch-only. [RELEASING.md](../../RELEASING.md) is the process.
 |---|---|
 | `release-gate.yml` | asserts §8's gate table before a tag is cut, including that the labels it queries exist |
 | `release-notes.yml` | drafts the notes — **never publishes**, per §12 |
+| `promote-data.yml` | points an environment's phones at a release UA was tested on, by copying it into place and moving `channels.json`; also the rollback |
 | `verify-release.yml` | checks a release after it is out |
 
-### Drafts a pull request and stops
+### Drafts a pull request and stops — `Draft:`
 
 Scheduled, but never publishes anything itself — the pull request it opens is
 the whole deliverable, and a human merging or acting on it is what has any
@@ -241,7 +261,7 @@ category above; this one is the daily one.
 |---|---|
 | `propose-atc-updates.yml` | drafts `pipeline/reference/atc_updates_proposed.json` from what ATC posted that `publish-conditions.yml`'s hourly gate (#963) could not place on its own, and opens (or refreshes) a pull request carrying it — never `reference/atc_updates.json` itself, and never anything a client reads (#463) |
 
-### Runs when someone is debugging or measuring
+### Runs when someone is debugging or measuring — `Debug:`
 
 All dispatch-only, none of them gates anything.
 

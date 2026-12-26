@@ -36,7 +36,7 @@
 # one fails there by name. supabase-config-check.yml reaches the project too,
 # but is manual by design and so cannot be relied on for any of this.
 
-name: Supabase keepalive
+name: "Watch: Supabase keepalive"
 
 on:
   schedule:

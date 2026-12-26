@@ -62,7 +62,7 @@
 # done, Pages keeps serving whatever the old Actions-based deployment last
 # published, and this workflow's pushes to gh-pages sit there unused.
 
-name: Deploy Pages
+name: "Landed: Deploy Pages"
 
 # Production deploys from a TAG, not from `main`. RELEASING.md §2 is the whole
 # argument; the short version is that this workflow used to run on every push to

@@ -77,6 +77,34 @@ describe('displayTrailName', () => {
     expect(displayTrailName('Long Path')).toBe('Long Path')
   })
 
+  it('shows nynjtc_highlands_trail’s published "Highlands" as NYNJTC’s own "Highlands Trail" (#2104)', () => {
+    // Every feature of that feed publishes "Highlands"; NYNJTC's own item for
+    // the layer is titled "Highlands Trail in NY & NJ - Fall 2025".
+    expect(displayTrailName('Highlands', 'nynjtc_highlands_trail')).toBe(
+      'Highlands Trail',
+    )
+    expect(displayTrailName('  HIGHLANDS ', 'nynjtc_highlands_trail')).toBe(
+      'Highlands Trail',
+    )
+    // Any other spelling in that feed passes through, as any steward's does.
+    expect(displayTrailName('Highlands Trail', 'nynjtc_highlands_trail')).toBe(
+      'Highlands Trail',
+    )
+    expect(displayTrailName('Highlands Connector', 'nynjtc_highlands_trail')).toBe(
+      'Highlands Connector',
+    )
+  })
+
+  it('leaves "Highlands" from any other source, or with no source, exactly as published', () => {
+    // Keyed by source, so a park layer's own "Highlands" is not claimed for
+    // NYNJTC's trail - the same refusal 'leaves a name the registry does not
+    // know exactly as published' makes for a near-miss name.
+    expect(displayTrailName('Highlands')).toBe('Highlands')
+    expect(displayTrailName('Highlands', null)).toBe('Highlands')
+    expect(displayTrailName('Highlands', 'oprhp_trails')).toBe('Highlands')
+    expect(displayTrailName('Long Path', 'nynjtc_long_path')).toBe('Long Path')
+  })
+
   it('answers null for nothing, which is what the callers omit on', () => {
     // Not '': map/trailsInView.ts drops a trail on a null name, and an empty
     // string would put a nameless row in the legend and a blank plate on the

@@ -1,0 +1,7 @@
+# Lint and format for the hike-it-forward tools and their tests: pycodestyle errors and warnings, pyflakes, import
+# order, pyupgrade (the tools target Python 3.13+) and bugbear. Run by .github/workflows/club-tools-tests.yml.
+line-length = 120
+target-version = "py313"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]

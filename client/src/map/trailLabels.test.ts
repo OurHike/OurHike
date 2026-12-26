@@ -108,6 +108,14 @@ describe('what gets a name, and what deliberately does not', () => {
     expect(labelled('Appalachian National Scenic Trail', 'centerline')).toBe(false)
   })
 
+  it('does NOT label a Highlands Trail line along its length, because its badge names it (#2104)', () => {
+    // nynjtc_highlands_trail joined the through-routes under #2104, so its
+    // name moves from "Highlands" repeated along the line to the one badge
+    // map/trailBadges.ts draws - a badge or an along-line name, never both.
+    expect(labelled('Highlands', 'nynjtc_highlands_trail')).toBe(false)
+    expect(labelled('Long Path', 'nynjtc_long_path')).toBe(false)
+  })
+
   it('omits an unnamed trail rather than labelling it "Unnamed"', () => {
     // The restraint lib/lineDetail.ts applies to a spur with no resolved
     // destination. A label this map invented is a fact about somebody else's

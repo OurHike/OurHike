@@ -201,9 +201,15 @@ export interface LineDetail {
  * Sources drawn at the through-route width (map/style.ts's
  * PRIMARY_TRAIL_SOURCES). Restated rather than imported for the reason
  * TappedLineFacts is: this module must not pull the map style in. The two
- * lists are pinned to each other by lineDetail.test.ts.
+ * lists are pinned to each other by lineDetail.test.ts. The Highlands Trail
+ * is the third since #2104 — Draw the Highlands Trail as a main trail,
+ * beside the A.T. and the Long Path.
  */
-export const THROUGH_ROUTE_SOURCES: readonly string[] = ['centerline', 'nynjtc_long_path']
+export const THROUGH_ROUTE_SOURCES: readonly string[] = [
+  'centerline',
+  'nynjtc_long_path',
+  'nynjtc_highlands_trail',
+]
 
 /**
  * The sources making up the trail system a hiker chose - map/nearbyTrails.ts's
@@ -355,11 +361,12 @@ export function buildLineDetail(
   const spur = line.id !== null ? spurs[line.id] : undefined
 
   // A through-route the hiker has taken names itself as the app's own trail
-  // (trailName); every OTHER through-route - the Long Path, since #1307 -
-  // is still a through-route and still names itself, just from the data
-  // rather than the app's identity. Before #1307 these were the same
-  // source and this distinction did not exist: throughRoute alone was
-  // always the chosen one, because it was the only one there was.
+  // (trailName); every OTHER through-route - the Long Path since #1307, the
+  // Highlands Trail since #2104 - is still a through-route and still names
+  // itself, just from the data rather than the app's identity. Before #1307
+  // these were the same source and this distinction did not exist:
+  // throughRoute alone was always the chosen one, because it was the only
+  // one there was.
   const chosenThroughRoute = throughRoute && !nearbyTrail
 
   // The kind, for the heading: a chosen through-route is named as the app's
@@ -367,15 +374,27 @@ export function buildLineDetail(
   // with a spur record is what SPUR_TRAILS.md calls a spur; the rest are
   // side trails - Access approaches, alternate routes - that ATC classifies
   // as something else.
-  const kind = chosenThroughRoute
+  const kind: string | null = chosenThroughRoute
     ? trailName
     : throughRoute
-      ? // By the name this build shows, not the published one. Today this
-        // branch is the Long Path's alone and renames nothing - see the
-        // trail-mark lookup below for why an A.T. line never reaches it -
-        // so this is the heading agreeing with the badge in advance, not a
-        // heading anybody has seen change (lib/trails.ts).
-        (displayTrailName(line.name) ?? trailName)
+      ? // By the name this build shows, not the published one, and with the
+        // source, so it is the name the badge prints (lib/trails.ts). This
+        // branch is the Long Path's and the Highlands Trail's - see the
+        // trail-mark lookup below for why an A.T. line never reaches it. The
+        // Long Path's name passes through unchanged; NYNJTC's "Highlands"
+        // becomes its own "Highlands Trail" (#2104).
+        //
+        // NULL WHEN THE LINE PUBLISHES NO NAME, and the heading is then the
+        // blaze alone. This fell back to `trailName` until 2026-12-12, which
+        // headed a nameless Long Path or Highlands Trail line "Appalachian
+        // Trail" - a different trail's name. This module never works out
+        // which trail a line is from its source: `name` and `trailMark`
+        // below both read `line.name` and omit without it, so the heading
+        // omits with them. The badge is different - map/trailBadges.ts's
+        // registryNameForSource names a nameless Long Path "Long Path" - so
+        // on such a line the plate and this heading do not match; neither
+        // names the wrong trail.
+        displayTrailName(line.name, line.source)
       : spur !== undefined
         ? 'spur'
         : 'side trail'
@@ -567,16 +586,22 @@ export function buildLineDetail(
     sharedName === null ? null : `Shares this stretch with ${sharedName}.`
 
   return {
-    heading: `${blazeLabel(line.blazeColor)} · ${kind}`,
+    heading:
+      kind === null
+        ? blazeLabel(line.blazeColor)
+        : `${blazeLabel(line.blazeColor)} · ${kind}`,
     // A CHOSEN through-route's name is already the heading (kind IS
     // trailName), so printing it again under itself would be the same fact
     // twice in adjacent lines. Any other through-route - the Long Path,
     // since #1307 - keeps its name here: its heading is the data's own name,
     // not a synonym for it, and #1288 is where a hiker was first shown one
     // at all. Shown as this build names it, which for an untaken A.T. means
-    // "Appalachian Trail" rather than ATC's formal designation - the
-    // repetition this line refuses is the same repetition either way.
-    name: chosenThroughRoute ? null : (spur?.name ?? displayTrailName(line.name)),
+    // "Appalachian Trail" rather than ATC's formal designation, and for
+    // NYNJTC's "Highlands" means "Highlands Trail" (#2104) - the repetition
+    // this line refuses is the same repetition either way.
+    name: chosenThroughRoute
+      ? null
+      : (spur?.name ?? displayTrailName(line.name, line.source)),
     destinationLine,
     roundTripLine: detail.roundTripLabel,
     junctionLine,

@@ -57,10 +57,10 @@
 //     `source` attribute, in one data-driven expression, for the same reason
 //     the colour is keyed off `blaze_color` in one expression.
 //
-//     Through-route is a role, not a name: today the AT holds it alone, so the
-//     widest line on the map is the AT, but the map is not promised one
-//     system (the NYNJTC maintains several). See PRIMARY_TRAIL_SOURCES for
-//     what a second one costs this channel.
+//     Through-route is a role, not a name: the AT held it alone until the
+//     Long Path joined (#1307) and the Highlands Trail after it (#2104), so
+//     the widest line on the map is one of three trails rather than the AT.
+//     See PRIMARY_TRAIL_SOURCES for what each join costs this channel.
 //
 //     What this gives up is real and worth naming: yellow, orange and red side
 //     trails were separable by rhythm and are now separable by hue alone, and
@@ -1622,28 +1622,53 @@ export const CENTERLINE_SOURCE = 'centerline'
  *  CENTERLINE_SOURCE in PRIMARY_TRAIL_SOURCES below (#1307). */
 export const LONG_PATH_SOURCE = 'nynjtc_long_path'
 
+/** The pipeline's own key for NYNJTC's Highlands Trail feed
+ *  (pipeline/sources.json), the third source in PRIMARY_TRAIL_SOURCES below
+ *  (#2104). It publishes no blaze (`blaze_default: "Unknown"`), so with blaze
+ *  colours on its line draws in the neutral colour, at through-route width. */
+export const HIGHLANDS_TRAIL_SOURCE = 'nynjtc_highlands_trail'
+
 /**
  * Trail sources drawn at the primary width: the through-route of a trail
  * system, as against the side trails and spurs hanging off it.
  *
  * This is a ROLE, and deliberately a list rather than a single source. It
  * held only ATC's `centerline` until #1307, when the Long Path became the
- * first import to join it - the NYNJTC alone maintains several trail
- * systems, so a Highlands Trail import joins this tier the same way, and a
- * `centerline` feed that itself grows past the AT needs no change here at
- * all. Joining this tier is a claim about which trail a LINE is, and a
+ * first import to join it. The Highlands Trail became the second, under
+ * **#2104 — Draw the Highlands Trail as a main trail, beside the A.T. and
+ * the Long Path**, which the maintainer decided by poll on 2026-12-12 while
+ * choosing the map for **#2102 — Build Hike It Forward, a 2027 thank-you
+ * challenge for NY-NJ Trail Conference volunteers**. A `centerline` feed
+ * that itself grows past the AT needs no change here at all. Joining this
+ * tier is a claim about which trail a LINE is, and a
  * narrower one than being takeable (map/trailBadges.ts's TAKEABLE_SOURCES) -
- * the Long Path draws at through-route width and wears a badge with nothing
- * here saying a hiker can stand on it as their trail yet.
+ * the Long Path and the Highlands Trail draw at through-route width and wear
+ * a badge with nothing here saying a hiker can stand on either as their
+ * trail yet.
  *
- * What the first join costs is named where the claim is made (WIREFRAMES.md
- * §3): with one through-route on the map, the widest line IS the AT. With
- * two, width answers "through-route or spur" and stops answering "which
+ * What each join costs is named where the claim is made (WIREFRAMES.md §3):
+ * with one through-route on the map, the widest line IS the AT. With two or
+ * more, width answers "through-route or spur" and stops answering "which
  * trail is this" - still a hue-independent channel, but a coarser one.
+ * Where the Highlands Trail shares tread with the A.T. - within 25 m for
+ * 2.04 km near Bellvale Mountain, NY, in production release 2026-10-17-2,
+ * measured as WIREFRAMES.md §3 records - the A.T. is the line seen, as at
+ * every zoom buildMapStyle draws its lines after the network's and no
+ * two-tone pair marks that stretch (§3 says why). Two network
+ * through-routes on one tread are two lines of equal width and equal sort
+ * key, and whichever is drawn last wins the pixels, which
+ * TRAIL_SORT_KEY_EXPRESSION explains is honest within a tier; nobody has
+ * looked for such a stretch. The maintainer approved the before/after
+ * frames on 2026-12-12 ("Ship as shown"); they show the opening frame and
+ * the shared tread at z12, on a screen indoors. `@unvalidated`: how a third
+ * thick line and a third badge read outdoors. What would settle it is
+ * **#105 — Outdoor usability pass — sunlight glare and gloved, one-handed
+ * use**.
  */
 export const PRIMARY_TRAIL_SOURCES: readonly string[] = [
   CENTERLINE_SOURCE,
   LONG_PATH_SOURCE,
+  HIGHLANDS_TRAIL_SOURCE,
 ]
 
 /**
@@ -1655,7 +1680,9 @@ export const PRIMARY_TRAIL_SOURCES: readonly string[] = [
  * named with pills showing. Right now the AT and LP" - the maintainer,
  * 2026-09-18, on which trails the A.T.'s prominence is for: the badged
  * ones (map/trailBadges.ts's BADGE_SOURCES is this list, pinned to it), and
- * a trail joins by joining the list. The flag is a wider set - every name
+ * a trail joins by joining the list - which the Highlands Trail did under
+ * #2104, so the sketch's casing and far width below now hold three trails
+ * rather than the two that quote names. The flag is a wider set - every name
  * export_nearby_trails.py sums past NAMED_TRAIL_THRESHOLD_MILES, 142
  * features on the pinned release's sketch, a good many of them a creek name
  * recurring across the Forest Service's national layer - and it keeps the
@@ -1909,7 +1936,8 @@ export const NETWORK_OVERVIEW_THROUGH_ROUTE_FAR_WIDTH = NETWORK_OVERVIEW_FAR_WID
  * own header: "the whole taper must stay TOP LEVEL"). Two branches:
  *
  * - A through-route's feature (THROUGH_ROUTE_SOURCE_CONDITION - the Long
- *   Path's, since the A.T. has a sketch of its own) takes the plain far
+ *   Path's, and the Highlands Trail's since #2104, the A.T. having a sketch
+ *   of its own) takes the plain far
  *   width, the untaken A.T.'s, and its prominence from the casing under it
  *   (NETWORK_OVERVIEW_CASING_LAYER_ID, #1586). It took the doubled width
  *   below from #1307 to #1586, and the maintainer read the result off the

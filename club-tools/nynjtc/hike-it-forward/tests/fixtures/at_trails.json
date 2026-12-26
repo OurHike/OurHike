@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "name": "trails",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"id": "centerline:chain:0", "source": "centerline", "name": null, "blaze_color": "White"},
+      "geometry": {"type": "LineString", "coordinates": [[-74.0, 41.0], [-73.8, 41.2], [-73.2, 41.4], [-73.0, 41.5]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"id": "centerline:chain:1", "source": "centerline", "name": null, "blaze_color": "White"},
+      "geometry": {
+        "type": "MultiLineString",
+        "coordinates": [
+          [[-78.0, 38.0], [-77.9, 38.1]],
+          [[-74.6, 41.1], [-74.59, 41.1001], [-74.58, 41.1], [-74.57, 41.1001], [-74.56, 41.1]]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"id": "side_trails:12", "source": "side_trails", "name": "Invented Side Trail", "blaze_color": "Blue"},
+      "geometry": {"type": "LineString", "coordinates": [[-74.2, 41.3], [-74.21, 41.31]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"id": "centerline:chain:2", "source": "centerline", "name": null, "blaze_color": "White"},
+      "geometry": null
+    }
+  ]
+}

@@ -133,6 +133,41 @@ describe('every other line', () => {
     )
   })
 
+  it('heads an untaken Long Path or Highlands Trail line that publishes no name with its blaze alone, never as the Appalachian Trail', () => {
+    // An untaken through-route names itself from its own data. With no
+    // `name` on the feature there is nothing to name it by, and the app's
+    // own trailName ("Appalachian Trail", the default) is a different trail.
+    // The sheet's other two name fields already omit here - `name` and
+    // `trailMark` both read `line.name` - so the heading omits too.
+    const longPath = buildLineDetail(
+      {
+        id: 'nynjtc_long_path:12',
+        source: 'nynjtc_long_path',
+        name: null,
+        blazeColor: 'Aqua',
+      },
+      {},
+      [],
+    )
+    expect(longPath.heading).toBe('Aqua blaze')
+    expect(longPath.name).toBeNull()
+    expect(longPath.trailMark).toBeNull()
+
+    const highlands = buildLineDetail(
+      {
+        id: 'nynjtc_highlands_trail:324',
+        source: 'nynjtc_highlands_trail',
+        name: '  ',
+        blazeColor: 'Unknown',
+      },
+      {},
+      [],
+    )
+    expect(highlands.heading).toBe('Blaze not recorded')
+    expect(highlands.name).toBeNull()
+    expect(highlands.trailMark).toBeNull()
+  })
+
   it('calls a side trail with no spur record a side trail', () => {
     // Access approaches and alternate routes are real side trails ATC
     // classifies as something other than a spur - and a spur record can
@@ -486,6 +521,26 @@ describe('the trail mark', () => {
     )
     expect(detail.trailMark).toBe(TRAILS.LP.logo)
     expect(detail.name).toBe('Long Path')
+  })
+
+  it('is absent on a Highlands Trail line, whose sheet names it "Highlands Trail" as the badge does (#2104)', () => {
+    // NYNJTC's feed publishes "Highlands" (production release 2026-10-17-2,
+    // read 2026-12-12); the sheet and the badge both print the steward's own
+    // "Highlands Trail" through lib/trails.ts's displayTrailName. No mark is
+    // cleared to ship, so none is drawn - null, never a stand-in.
+    const detail = buildLineDetail(
+      {
+        id: 'nynjtc_highlands_trail:324',
+        source: 'nynjtc_highlands_trail',
+        name: 'Highlands',
+        blazeColor: 'Unknown',
+      },
+      {},
+      [],
+    )
+    expect(detail.trailMark).toBeNull()
+    expect(detail.name).toBe('Highlands Trail')
+    expect(detail.heading).toBe('Blaze not recorded · Highlands Trail')
   })
 
   it('is the A.T.’s on the through-route, whose heading is the trail', () => {

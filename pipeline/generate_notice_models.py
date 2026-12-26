@@ -286,6 +286,8 @@ class Reader:
     whose answer is the newest items rather than the whole list (extract/_notices.py's FeedNotices).
     `category_holds` says what its category holds, `status` or `reason`, as the fields seed's column of the
     same name does for a layer (seeds/_notices__seeds.yml has the standard: never a class code).
+    `geometry_in_key` joins the geometry to `key` for a reader whose source gives two different places the same key
+    columns, as _uses_geometry_in_key() already does for a layer keyed on a server row id.
     """
 
     name: str
@@ -296,6 +298,7 @@ class Reader:
     lists: frozenset = frozenset()
     why: str = ""
     category_holds: str = ""
+    geometry_in_key: bool = False
 
 
 #: Every reader a closures or warnings resource may use, by class name. A resource of a class not here stops
@@ -398,6 +401,10 @@ READERS = {
         roles={"title": "name", "category": "folder"},
         why="extract/_json_apis.py's MyMapsPlacemarks; `description` is the map's own text and stays in base",
         category_holds="status",
+        # A map's owner may give two lines in one folder one name, and FMST's did: two 'Road Detour' lines of different
+        # lengths, which (folder, name) alone keyed as one row and duplicates_are_exact refused every hour (#2118,
+        # read 2026-12-24). KML gives no placemark id, and `placemark_index` is a place in the file, not an identity.
+        geometry_in_key=True,
     ),
 }
 #: Readers whose tables are not notices on their own: a WordPress site's place terms are a lookup the posts
@@ -580,7 +587,8 @@ def _key_columns(source: NoticeSource) -> list[str]:
 
 
 def _uses_geometry_in_key(source: NoticeSource) -> bool:
-    return source.reader.spatial and any(column in SERVER_ROW_IDS for column in _key_columns(source))
+    reader = source.reader
+    return reader.spatial and (reader.geometry_in_key or any(column in SERVER_ROW_IDS for column in _key_columns(source)))
 
 
 def _roles(source: NoticeSource, fields: dict[str, dict]) -> dict[str, str]:
@@ -697,7 +705,13 @@ def render_base(source: NoticeSource, area: bool = False) -> str:
         )
     lines.append("--")
     key_text = f"Key: {', '.join(keys)}"
-    if _uses_geometry_in_key(source):
+    if source.reader.geometry_in_key:
+        key_text += (
+            " and the geometry, because the source gives different places the same values of the rest "
+            f"(generate_notice_models.py's {source.reader_class} reader). A line its owner redraws reads as one notice "
+            "removed and another added, which moves its dates and never its presence"
+        )
+    elif _uses_geometry_in_key(source):
         key_text += (
             ", a server row id, so the geometry joins it (never a server row id alone). A reload that "
             "mints the ids again reads as every notice removed and added, which moves a row's dates and never its "
@@ -910,6 +924,9 @@ def render_stg(source: NoticeSource, fields: dict[str, dict]) -> str:
         f"    {_sql_string(source.reader.listing)} as listing,",
     ]
     id_parts = [_text_expression(column, frozenset()) for column in keys]
+    if source.reader.geometry_in_key:
+        # int_closures__club_notices publishes `source_key:source_id` as notice_id, which must be as unique as the key.
+        id_parts.append("{{ geometry_key('base.geom') }}")
     if len(id_parts) == 1:
         lines.append(f"    {id_parts[0]} as source_id,")
     else:

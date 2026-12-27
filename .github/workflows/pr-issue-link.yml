@@ -55,6 +55,16 @@
 # on its own. Re-run it, or put the keyword in the description - editing the
 # description does fire `edited`, and the check re-runs within seconds.
 #
+# THE THIRD QUESTION: DOES THE DESCRIPTION SAY IT DOES NOT CLOSE ONE OF THEM.
+# GitHub acts on a closing keyword next to an issue number and does not read
+# the word "not", so "This does not close #1767" closes #1767. Measured
+# 2026-12-26: when #2125 - Weekly batch 2026-12-25: 21 finished backend,
+# monitor and CI drafts in one merge - landed, sentences of that shape in
+# three of its drafts closed two issues that were still open work. Each of
+# the three descriptions expected this check to be red, and it was green on
+# all three. A warning, for the same reason as the one above: the pattern is
+# a guess at English, and a guess may not block a merge.
+#
 # THIS FILE ALONE BLOCKS NOTHING. A red check is a suggestion until "PR has a
 # linked issue" is a required status check on `main` (Settings -> Rules, or
 # branch protection). That switch is deliberately not in the repository -
@@ -282,7 +292,29 @@ jobs:
               }
             }
 
+            // The issues this description says it does NOT close, among the
+            // ones GitHub says it will. Read from GitHub's answer rather than
+            // from the text alone, so a sentence GitHub does not act on
+            // ("does not close that issue") is never warned about.
+            //
+            // The negation has to sit right before the keyword, give or take
+            // the adverbs listed: "not ready yet, but closes #42" is a
+            // promise to close it. Markdown emphasis is dropped first,
+            // because the measured cases were written "does **not** close".
+            const saysItDoesNotClose = issue => {
+              const text = (pr.body ?? '').replace(/[*_`]/g, '')
+              const reference =
+                `(?:(?:${owner}/${repo})?#|https://github\\.com/${owner}/${repo}/issues/)${issue.number}\\b`
+              return new RegExp(
+                `(?:\\b(?:not|never|cannot)|n['\u2019]t)` +
+                  `(?:\\s+(?:yet|fully|entirely|completely|itself|actually|also|to)){0,2}` +
+                  `\\s+(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\\s+${reference}`,
+                'i',
+              ).test(text)
+            }
+
             if (linked.length > 0) {
+              const denied = linked.filter(saysItDoesNotClose)
               const collisions = []
               let undetermined = false
 
@@ -302,6 +334,28 @@ jobs:
                 '',
                 ...linked.map(issue => `- [#${issue.number}](${issue.url}) — ${issue.title}`),
               ]
+
+              if (denied.length > 0) {
+                lines.push(
+                  '',
+                  '### The description says it does not close this',
+                  '',
+                  'GitHub acts on a closing keyword next to an issue number and does',
+                  'not read the word "not", so merging closes it anyway:',
+                  '',
+                  ...denied.map(issue => `- [#${issue.number}](${issue.url}) — ${issue.title}`),
+                  '',
+                  'Reword the sentence so no closing keyword sits next to the number,',
+                  'for example "#42 stays open".',
+                )
+                for (const issue of denied) {
+                  core.warning(
+                    `The description says it does not close #${issue.number}, but merging will: ` +
+                      'GitHub does not read the word "not". Say "stays open" instead.',
+                    { title: 'This will close an issue it says it does not' },
+                  )
+                }
+              }
 
               if (collisions.length > 0) {
                 lines.push(

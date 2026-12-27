@@ -378,6 +378,26 @@ def test_a_replaced_waypoint_photo_holds_no_connection_while_r2_deletes_the_old_
     assert _stored(r2) == [poi_photo_key(_POI, db_session.query(PoiPhoto).one().id)]
 
 
+def test_a_dismissed_waypoint_photo_holds_no_connection_while_r2_deletes_it(client, db_engine, db_session, r2, monkeypatch):
+    """#2124 - Backend, pipeline and tool findings the 2026-12-25 batch review
+    filed together, item 3. The dismissal read the photo's key back from the
+    row it had just committed, which took a connection out again, and held it
+    for as long as R2 took to delete the object."""
+    hiker = _share(client, db_session)
+    photo_id = client.put(f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers=_jpeg(hiker)).json()["id"]
+    moderator = make_profile(db_session, Role.maintainer).id
+    db_session.close()
+    seen = _watch_the_deletes(monkeypatch, db_engine)
+
+    response = client.post(f"/moderation/poi-photos/{photo_id}/dismiss", headers=auth_headers(moderator))
+
+    assert response.status_code == 200, response.text
+    # The answer counts the takedown it is reporting.
+    assert response.json()["dismissal_count"] == 1
+    assert seen == [0]
+    assert _stored(r2) == []
+
+
 def test_a_photo_withdrawn_while_r2_deletes_its_old_address_still_answers_the_upload(
     client, db_engine, db_session, r2, monkeypatch
 ):

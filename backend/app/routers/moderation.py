@@ -276,6 +276,37 @@ def _dismissal_counts(db: Session, photos: list[PoiPhoto]) -> dict[tuple[str, st
     return {(poi_id, contributor_id): count for poi_id, contributor_id, count in rows}
 
 
+def _photo_to_decide_on(db: Session, photo_id: str) -> PoiPhoto:
+    """The photo a moderator's click is about, read under its row lock, or a 404.
+
+    Locked because `withdraw_photo` deletes the row outright. Without the
+    lock, a withdrawal landing between this read and the commit made the write
+    an UPDATE of a deleted row: a 500 from all four verbs, measured
+    2026-12-25 (#2124 - Backend, pipeline and tool findings the 2026-12-25
+    batch review filed together, item 6). With it, whichever arrives second
+    waits: this read then finds no row, or the withdrawal deletes the row
+    after the decision is stored.
+    """
+    photo = db.get(PoiPhoto, photo_id, with_for_update=True, populate_existing=True)
+    if photo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Photo not found")
+    return photo
+
+
+def _stored_decision(db: Session, photo: PoiPhoto) -> PoiPhotoModerationOut:
+    """Commit the decision and answer with the row as it was stored.
+
+    The answer is built before the commit, because the commit ends the lock:
+    reading the row back afterwards, as `commit_and_refresh` does, is a 500
+    when a withdrawal was waiting for that lock. The flush is what lets a
+    dismissal's own ledger line be counted in it.
+    """
+    db.flush()
+    answer = _moderation_row(db, photo)
+    db.commit()
+    return answer
+
+
 def _moderation_row(db: Session, photo: PoiPhoto) -> PoiPhotoModerationOut:
     """One queue row, with its signed URL and its takedown count - the shape
     every moderator verb answers with, spelled once."""
@@ -356,7 +387,7 @@ def pin_photo(
     put a photo on the card has looked at it as hard as this queue ever
     asks anyone to.
     """
-    photo = get_or_404(db, PoiPhoto, photo_id, detail="Photo not found")
+    photo = _photo_to_decide_on(db, photo_id)
     if photo.status is not PoiPhotoStatus.live or photo.uploaded_at is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a live, uploaded photo can be pinned.")
 
@@ -382,8 +413,7 @@ def pin_photo(
         photo.reviewed_at = utc_now()
         photo.reviewed_by = current_user.id
 
-    commit_and_refresh(db, photo)
-    return _moderation_row(db, photo)
+    return _stored_decision(db, photo)
 
 
 @router.post("/moderation/poi-photos/{photo_id}/unpin", response_model=PoiPhotoModerationOut)
@@ -395,11 +425,10 @@ def unpin_photo(
     """Take a pin down. The photo itself is untouched - it rejoins the
     rolling twelve and ages out by recency like any other, which is the
     difference between unpinning and refusing."""
-    photo = get_or_404(db, PoiPhoto, photo_id, detail="Photo not found")
+    photo = _photo_to_decide_on(db, photo_id)
     photo.pinned_at = None
     photo.pinned_by = None
-    commit_and_refresh(db, photo)
-    return _moderation_row(db, photo)
+    return _stored_decision(db, photo)
 
 
 @router.post("/moderation/poi-photos/{photo_id}/review", response_model=PoiPhotoModerationOut)
@@ -412,11 +441,10 @@ def review_photo(
     is fine where it is. Clears a nudity hold (the photo then serves once
     its cooling-off window ends) and answers a report without acting on it.
     Latest-look-wins, so re-reviewing after a fresh report is ordinary."""
-    photo = get_or_404(db, PoiPhoto, photo_id, detail="Photo not found")
+    photo = _photo_to_decide_on(db, photo_id)
     photo.reviewed_at = utc_now()
     photo.reviewed_by = current_user.id
-    commit_and_refresh(db, photo)
-    return _moderation_row(db, photo)
+    return _stored_decision(db, photo)
 
 
 @router.post("/moderation/poi-photos/{photo_id}/dismiss", response_model=PoiPhotoModerationOut)
@@ -434,7 +462,7 @@ def dismiss_photo(
     deleted, because the bytes of a refused photograph are risk, not
     record. Latest-wins on the trail columns, same as every dismissal.
     """
-    photo = get_or_404(db, PoiPhoto, photo_id, detail="Photo not found")
+    photo = _photo_to_decide_on(db, photo_id)
     now = utc_now()
 
     # The ledger line (#1551), and only for a photograph that was live: a
@@ -460,14 +488,19 @@ def dismiss_photo(
     photo.dismissed_by = current_user.id
     photo.pinned_at = None
     photo.pinned_by = None
-    commit_and_refresh(db, photo)
+
+    # The key is read before the commit, which expires the row: reading it
+    # afterwards would take a connection back out and hold it while R2
+    # answers (`release_before_waiting` says why that matters).
+    key = stored_poi_photo_key(photo)
+    answer = _stored_decision(db, photo)
 
     try:
-        delete_photo_object(stored_poi_photo_key(photo))
+        delete_photo_object(key)
     except PhotoStorageUnavailable:
         # The row's status is the authoritative half and it is already
         # dismissed; the object is an orphan, and no sweep exists to reclaim
         # it (`delete_photo_object` says what record of its key there is).
         pass
 
-    return _moderation_row(db, photo)
+    return answer

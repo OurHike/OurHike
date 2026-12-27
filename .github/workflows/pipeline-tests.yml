@@ -45,13 +45,26 @@ jobs:
     # ubuntu-26.04 (image 20261103.629, first seen 2026-11-14), three
     # simplify parity tests here and three dbt unit tests in the job below
     # differed in a coordinate's 14th significant digit, e.g.
-    # 40.000530003593205 from Python against 40.00053000359324 from SQL, on
-    # pull requests that touch no simplifier. They pass on 24.04 and in a
-    # sandbox. Which library moved (shapely's GEOS, pyproj's PROJ, DuckDB
-    # spatial, a shared libm, or the CPU) is not known. The pin moves back to
-    # ubuntu-latest when that is known and the parity tests either pass on
-    # the new image or are changed on purpose. Skipping or loosening them to
-    # get green is the wrong fix: they hold the dbt port to the exporters.
+    # 40.000530003593205 computed against the 40.00053000359324 a unit test's
+    # YAML holds, on pull requests that touch no simplifier.
+    #
+    # WHAT MOVED IS glibc's `hypot`, IN UBUNTU'S amd64v3 BUILD OF libc6. The
+    # inverse EPSG:5070 projection in PROJ calls it. Measured 2026-12-27 in a
+    # sandbox, with only libc swapped under one Python and one set of wheels:
+    # - Ubuntu's plain amd64 libc6 2.39, 2.41, 2.42 and 2.43: all 83 tests in
+    #   the two parity files pass.
+    # - The amd64v3 build of 2.43: the same three tests fail, with the digits
+    #   CI printed. Putting only the plain build's `hypot` back passes all 83.
+    # - Over 20,000 random points, 1,653 latitudes moved, by at most
+    #   7.9e-14 degrees, and Python and DuckDB's SQL still agreed on every one.
+    #   So the port is not what drifts: both move off the YAML's coordinates together.
+    # That the runner's own libc6 is the amd64v3 build is inferred from those
+    # digits and from actions/runner-images#15409, not read off a runner.
+    #
+    # The pin moves back to ubuntu-latest when that image stops using the
+    # amd64v3 libc6, or when the parity tests are changed on purpose. Skipping
+    # or loosening them to get green is the wrong fix: they hold the dbt port
+    # to the exporters.
     # build-reference.yml's build and parity jobs carry the same pin and move
     # back with this one.
     runs-on: ubuntu-24.04

@@ -16,11 +16,14 @@ import math
 
 import pytest
 
+from app.core.time import utc_now
 from app.models.closure import ModerationStatus
+from app.models.club import OrgState
 from app.models.profile import Role
 from app.models.report import Report, ReportType, Visibility
+from app.models.work_project import WorkProject
 from app.schemas.common import on_globe_or_none
-from tests.factories import make_closure, make_profile
+from tests.factories import make_closure, make_org, make_profile
 from tests.tokens import auth_headers
 
 OFF_GLOBE = (1000.0, -5000.0)
@@ -185,3 +188,33 @@ def test_a_field_note_posted_off_the_globe_is_served_with_no_location(client, db
         row = next(r for r in listed if r["id"] == posted.json()["id"])
         assert (row["lat"], row["lon"]) == (None, None)
         assert row["mile"] == 207.3
+
+
+# --- Workdays ----------------------------------------------------------------
+
+
+def test_get_workdays_serves_an_off_globe_meeting_point_as_no_location(client, db_session):
+    """#2124 - Backend, pipeline and tool findings the 2026-12-25 batch review
+    filed together, item 10: `GET /workdays` was the list #1861 did not name."""
+    org = make_org(db_session, slug="trail-club", state=OrgState.claimed)
+    today = utc_now().date()
+    for title, (lat, lon) in {"off": OFF_GLOBE, "on": ON_GLOBE}.items():
+        db_session.add(
+            WorkProject(
+                club_id=org.id,
+                title=title,
+                starts_on=today,
+                ends_on=today,
+                meet_point="Trailhead lot",
+                mile=207.3,
+                lat=lat,
+                lon=lon,
+            )
+        )
+    db_session.commit()
+
+    listed = {row["title"]: row for row in client.get("/workdays").json()}
+
+    assert (listed["off"]["lat"], listed["off"]["lon"]) == (None, None)
+    assert (listed["off"]["meet_point"], listed["off"]["mile"]) == ("Trailhead lot", 207.3)
+    assert (listed["on"]["lat"], listed["on"]["lon"]) == ON_GLOBE

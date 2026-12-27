@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.core.time import UtcDatetime, utc_now
 from app.models.work_project import ProjectSource, ProjectStatus, SignupMode, SignupState
-from app.schemas.common import FiniteFloat, NoteText
+from app.schemas.common import FiniteFloat, NoteText, on_globe_or_none
 from app.schemas.org import safe_contact_target, safe_external_url
 
 # The organization's own reply. `interested` is absent because it is what a
@@ -27,6 +27,16 @@ REPLY_STATES = (SignupState.confirmed, SignupState.waitlisted, SignupState.decli
 
 class WorkProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+    # Applied to every instance however it is built, so no route can serve an
+    # off-globe meeting point by building it another way. The rule and its
+    # reasons are `on_globe_or_none`'s; `ReportOut`, `ClosureOut` and
+    # `FieldNoteOut` had it first (#1861 - The backend still stores, moderates
+    # and serves off-globe coordinates).
+    @model_validator(mode="after")
+    def _off_globe_is_no_location(self) -> WorkProjectOut:
+        self.lat, self.lon = on_globe_or_none(self.lat, self.lon)
+        return self
 
     id: str
     club_id: str

@@ -22,6 +22,7 @@ hold:
     reasoning.
 """
 
+import threading
 from datetime import date, timedelta
 from urllib.parse import unquote
 
@@ -29,6 +30,7 @@ import boto3
 import pytest
 from botocore.exceptions import EndpointConnectionError
 from moto import mock_aws
+from sqlalchemy import event
 
 from app.config import settings
 from app.core import photos as photos_core
@@ -959,3 +961,124 @@ def test_the_bucket_put_for_a_waypoint_photo_runs_off_the_event_loop(client, db_
 
     assert _upload(client, hiker).status_code == 200
     assert on_loop == [False]
+
+
+# --- A withdrawal landing between a route's read and its commit --------------
+#
+# #2124 - Backend, pipeline and tool findings the 2026-12-25 batch review filed
+# together, item 6. `DELETE .../photos/mine` deletes the row outright, so a
+# route that had read it unlocked then updated a row that was gone and
+# answered 500.
+
+
+def _after_the_first_photo_read(db_engine, act):
+    """Run `act` once, straight after the first SELECT on `poi_photos`."""
+    pending = [act]
+
+    @event.listens_for(db_engine, "after_cursor_execute")
+    def after(_conn, _cursor, statement, *_rest):
+        if pending and statement.startswith("SELECT") and "FROM poi_photos" in statement:
+            pending.pop()()
+
+
+def _withdraw_during_the_next_request(client, db_engine, profile_id) -> threading.Thread:
+    """The hiker's own withdrawal, sent from a second connection once the next
+    request has read the photo. It gets half a second to finish, which is
+    ample when nothing holds the row and is spent waiting when something does."""
+    statuses = []
+    url, headers = f"/waypoints/{_POI}/photos/mine", auth_headers(profile_id)
+    thread = threading.Thread(target=lambda: statuses.append(client.delete(url, headers=headers).status_code))
+    thread.statuses = statuses
+
+    def start():
+        thread.start()
+        thread.join(0.5)
+
+    _after_the_first_photo_read(db_engine, start)
+    return thread
+
+
+@pytest.mark.parametrize("verb", ["pin", "unpin", "review", "dismiss"])
+def test_a_photo_withdrawn_as_a_moderator_decides_on_it_is_not_a_500(client, db_engine, db_session, r2, verb):
+    hiker, moderator = _hiker(db_session).id, _moderator(db_session).id
+    photo_id = client.post(f"/waypoints/{_POI}/photos", json={}, headers=auth_headers(hiker)).json()["id"]
+    assert (
+        client.put(
+            f"/waypoints/{_POI}/photos/mine", content=_JPEG, headers={**auth_headers(hiker), "Content-Type": "image/jpeg"}
+        ).status_code
+        == 200
+    )
+    db_session.close()
+    withdrawal = _withdraw_during_the_next_request(client, db_engine, hiker)
+
+    response = client.post(f"/moderation/poi-photos/{photo_id}/{verb}", headers=auth_headers(moderator))
+    withdrawal.join(15)
+
+    # The decision was first to the row, so it is stored and answered, and the
+    # withdrawal that waited behind it still takes everything out.
+    assert response.status_code == 200, response.text
+    assert withdrawal.statuses == [204]
+    assert db_session.query(PoiPhoto).count() == 0
+    assert r2.list_objects_v2(Bucket=_BUCKET).get("Contents", []) == []
+
+
+@pytest.mark.parametrize("verb", ["pin", "unpin", "review", "dismiss"])
+def test_a_decision_on_a_photo_already_withdrawn_is_a_404(client, db_session, r2, verb):
+    hiker, moderator = _hiker(db_session), _moderator(db_session)
+    photo_id = _share(client, hiker).json()["id"]
+    assert client.delete(f"/waypoints/{_POI}/photos/mine", headers=auth_headers(hiker.id)).status_code == 204
+
+    response = client.post(f"/moderation/poi-photos/{photo_id}/{verb}", headers=auth_headers(moderator.id))
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Photo not found"
+
+
+def test_a_photo_withdrawn_as_another_hiker_reports_it_is_not_a_500(client, db_engine, db_session, r2):
+    hiker, reporter = _hiker(db_session).id, _hiker(db_session, name="Dusty").id
+    photo_id = client.post(f"/waypoints/{_POI}/photos", json={}, headers=auth_headers(hiker)).json()["id"]
+    db_session.close()
+    withdrawal = _withdraw_during_the_next_request(client, db_engine, hiker)
+
+    response = client.post(
+        f"/waypoints/{_POI}/photos/{photo_id}/report", json={"reason": "person"}, headers=auth_headers(reporter)
+    )
+    withdrawal.join(15)
+
+    assert response.status_code == 204, response.text
+    assert withdrawal.statuses == [204]
+    assert db_session.query(PoiPhoto).count() == 0
+
+
+def test_a_photo_withdrawn_as_its_hiker_shares_it_again_is_not_a_500(client, db_engine, db_session, r2):
+    hiker = _hiker(db_session).id
+    url = f"/waypoints/{_POI}/photos"
+    assert client.post(url, json={}, headers=auth_headers(hiker)).status_code == 201
+    db_session.close()
+    withdrawal = _withdraw_during_the_next_request(client, db_engine, hiker)
+
+    response = client.post(url, json={}, headers=auth_headers(hiker))
+    withdrawal.join(15)
+
+    assert response.status_code == 201, response.text
+    assert withdrawal.statuses == [204]
+    assert db_session.query(PoiPhoto).count() == 0
+
+
+def test_two_first_shares_at_the_same_moment_are_both_201_and_leave_one_row(client, db_engine, db_session, r2):
+    """Both read no row before either inserts one, so
+    `uq_poi_photos_poi_contributor` refuses the second insert. That was a 500."""
+    hiker = _hiker(db_session).id
+    db_session.close()
+    url, responses = f"/waypoints/{_POI}/photos", []
+
+    def share():
+        return client.post(url, json={}, headers=auth_headers(hiker))
+
+    # The other share runs whole between this one's read and its insert.
+    _after_the_first_photo_read(db_engine, lambda: responses.append(share()))
+    responses.append(share())
+
+    assert [response.status_code for response in responses] == [201, 201]
+    assert responses[0].json()["id"] == responses[1].json()["id"]
+    assert db_session.query(PoiPhoto).count() == 1

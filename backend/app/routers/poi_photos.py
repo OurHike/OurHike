@@ -31,10 +31,11 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Date, cast, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user, still_signed_in
-from app.core.orm import commit_and_refresh, release_before_waiting
+from app.core.orm import release_before_waiting
 from app.core.photos import (
     ALLOWED_CONTENT_TYPE,
     JPEG_MAGIC,
@@ -185,6 +186,13 @@ def share_photo(
     CC BY-SA's condition of use is the credit, and "usable, uncredited" is
     not a state the store admits. The sheet asks for the trail name before
     it offers the share, so an ordinary client never sees this.
+
+    Two first shares by one hiker at the same moment both find no row and both
+    insert one, and `uq_poi_photos_poi_contributor` refuses the second. That
+    was a 500 (#2124 - Backend, pipeline and tool findings the 2026-12-25
+    batch review filed together, item 6). The refused one now runs again,
+    finds the row the other stored, and replaces it, which is what a second
+    share does anyway.
     """
     poi_id = _checked_poi_id(poi_id)
 
@@ -194,13 +202,31 @@ def share_photo(
             detail="Sharing a photo needs a trail name to credit it to. Set one first.",
         )
 
+    # Plain values, because the rollback below expires `current_user`.
+    contributor_id, trail_name = current_user.id, current_user.display_name
+    try:
+        return _record_the_share(db, poi_id, payload, contributor_id, trail_name)
+    except IntegrityError:
+        db.rollback()
+        return _record_the_share(db, poi_id, payload, contributor_id, trail_name)
+
+
+def _record_the_share(db: Session, poi_id: str, payload: PoiPhotoShare, contributor_id: str, trail_name: str) -> PoiPhotoOut:
+    """Create or replace the share, and answer with it as stored.
+
+    The row is read under its lock, so a withdrawal cannot delete it between
+    this read and the commit, which was a 500. A withdrawal that got there
+    first leaves no row, and this makes a new one. The answer is built before
+    the commit because a withdrawal waiting for the lock deletes the row
+    straight after it.
+    """
     now = utc_now()
-    window_days = _anonymity_window_days(db, current_user.id)
+    window_days = _anonymity_window_days(db, contributor_id)
     masked_until = now + timedelta(days=window_days) if window_days > 0 else None
 
-    photo = db.query(PoiPhoto).filter(PoiPhoto.poi_id == poi_id, PoiPhoto.contributor_id == current_user.id).one_or_none()
+    photo = _the_callers_share(db, poi_id, contributor_id, lock=True)
     if photo is None:
-        photo = PoiPhoto(poi_id=poi_id, contributor_id=current_user.id)
+        photo = PoiPhoto(poi_id=poi_id, contributor_id=contributor_id)
         db.add(photo)
 
     photo.taken = payload.taken
@@ -209,7 +235,7 @@ def share_photo(
     # share had - serving the old photograph under the new date would be the
     # gallery lying about what it is showing.
     photo.uploaded_at = None
-    photo.attribution_name = current_user.display_name
+    photo.attribution_name = trail_name
     photo.masked_until = masked_until
     photo.status = PoiPhotoStatus.live
     photo.pinned_at = None
@@ -227,8 +253,10 @@ def share_photo(
     photo.reviewed_at = None
     photo.reviewed_by = None
 
-    commit_and_refresh(db, photo)
-    return PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    db.flush()
+    answer = PoiPhotoOut.from_row(photo, url=_url_or_placeholder(photo))
+    db.commit()
+    return answer
 
 
 def _url_or_placeholder(photo: PoiPhoto) -> str:
@@ -637,6 +665,9 @@ def report_photo(
             PoiPhoto.poi_id == poi_id,
             PoiPhoto.status == PoiPhotoStatus.live,
         )
+        # Locked, so a withdrawal landing before the commit below waits for it
+        # instead of deleting the row under it, which was a 500.
+        .with_for_update()
         .one_or_none()
     )
     if photo is None:

@@ -25,6 +25,7 @@ from tests.factories import make_admin, make_assignment, make_org, make_profile
 from tests.tokens import auth_headers
 
 ORIGIN = "https://ramapotrails.org"
+CONSOLE_SECRET = "a-test-only-console-secret"
 
 
 @pytest.fixture()
@@ -35,6 +36,7 @@ def console_on(monkeypatch):
     that does not ask sees, which is the same posture the code takes.
     """
     monkeypatch.setattr(settings, "console_embed_enabled", True)
+    monkeypatch.setattr(settings, "console_token_secret", CONSOLE_SECRET)
     return True
 
 
@@ -282,7 +284,7 @@ def test_a_request_with_no_origin_header_is_refused_before_anything_is_read(clie
     assert response.status_code == 400
 
 
-def test_a_token_minted_for_one_site_is_worthless_on_another(client):
+def test_a_token_minted_for_one_site_is_worthless_on_another(client, console_on):
     """Guard 2 again, enforced on use rather than only on mint: a stolen token
     cannot simply be pasted somewhere else."""
     token = mint_token(club_slug="ramapo-trail-conference", person_id="p1", origin=ORIGIN, permissions=["read_roster"])
@@ -291,7 +293,7 @@ def test_a_token_minted_for_one_site_is_worthless_on_another(client):
     assert read_token(token, origin="https://evil.example") is None
 
 
-def test_a_tampered_token_is_refused(client):
+def test_a_tampered_token_is_refused(client, console_on):
     token = mint_token(club_slug="x", person_id="p1", origin=ORIGIN, permissions=["write"])
     body, signature = token.split(".", 1)
 
@@ -300,7 +302,7 @@ def test_a_tampered_token_is_refused(client):
     assert read_token("not-a-token", origin=ORIGIN) is None
 
 
-def test_a_token_cannot_claim_a_permission_that_is_not_one(client):
+def test_a_token_cannot_claim_a_permission_that_is_not_one(client, console_on):
     """The permission list is filtered against the known set at mint, so a
     caller cannot smuggle a word through and have an embed honour it."""
     token = mint_token(club_slug="x", person_id="p1", origin=ORIGIN, permissions=["write", "delete_everything"])
@@ -429,33 +431,70 @@ def test_whoami_needs_an_origin_header_like_the_mint_does(client, console_on):
 # --------------------------------------------------------------------- #
 
 
-def test_a_console_token_is_never_signed_with_the_browser_published_anon_key(monkeypatch):
-    """The anon key is in the app's JavaScript bundle by design.
+def test_mint_token_refuses_to_sign_with_either_supabase_key(monkeypatch):
+    """With CONSOLE_TOKEN_SECRET unset, both Supabase keys are set and unused.
 
-    Signing with it would let anybody who opens the bundle mint a token
-    claiming any org, any person and write permission. The only acceptable
-    answer to a missing JWT secret is a refusal somebody notices.
+    The anon key is in the app's JavaScript bundle by design, so signing with
+    it would let anybody mint a token claiming any org and write permission.
+    The JWT secret is refused for a different reason: needing it here is what
+    made switching the embed on also switch on HS256 sign-in (#1918 item 7).
     """
-    monkeypatch.setattr(settings, "supabase_jwt_secret", "")
+    monkeypatch.setattr(settings, "console_token_secret", "")
+    monkeypatch.setattr(settings, "supabase_jwt_secret", "a-jwt-secret")
     monkeypatch.setattr(settings, "supabase_anon_key", "a-published-anon-key")
 
     with pytest.raises(ConsoleKeyMaterialMissing):
         mint_token(club_slug="x", person_id=None, origin=ORIGIN, permissions=[])
 
 
-def test_a_deployment_with_no_signing_key_verifies_nothing_either(monkeypatch):
+def test_read_token_refuses_every_token_while_console_token_secret_is_unset(console_on, monkeypatch):
     """Not a fixed key derivable from this public file - no key at all."""
     good = mint_token(club_slug="x", person_id=None, origin=ORIGIN, permissions=[])
-    monkeypatch.setattr(settings, "supabase_jwt_secret", "")
-    monkeypatch.setattr(settings, "supabase_anon_key", "a-published-anon-key")
+    assert read_token(good, origin=ORIGIN) is not None
+    monkeypatch.setattr(settings, "console_token_secret", "")
 
     assert read_token(good, origin=ORIGIN) is None
 
 
-def test_the_signing_key_changes_when_the_jwt_secret_does(monkeypatch):
-    """A token minted under one deployment's secret is refused under another's,
-    which is what makes rotating the secret revoke every live token."""
+def test_changing_console_token_secret_revokes_a_live_console_token(console_on, monkeypatch):
     minted = mint_token(club_slug="x", person_id=None, origin=ORIGIN, permissions=[])
-    monkeypatch.setattr(settings, "supabase_jwt_secret", "a-different-secret-entirely")
+    monkeypatch.setattr(settings, "console_token_secret", "a-different-secret-entirely")
 
     assert read_token(minted, origin=ORIGIN) is None
+
+
+def test_the_console_embed_works_while_hs256_sign_in_stays_refused(client, db_session, console_on, monkeypatch):
+    """A hosted project's deployment: SUPABASE_JWT_SECRET empty, embed on (#1918 item 7)."""
+    _, admin = _org_with_admin(db_session)
+    key = _make_key(client, admin.id)
+    hs256 = auth_headers(admin.id)
+    monkeypatch.setattr(settings, "supabase_jwt_secret", "")
+
+    minted = client.post(
+        "/console/session",
+        json={"public_key": key["public_key"], "secret": key["secret"], "email": "maria@ramapotrails.org"},
+        headers={"Origin": ORIGIN},
+    )
+    whoami = client.get("/console/whoami", headers={"Origin": ORIGIN, "Authorization": f"Bearer {minted.json()['token']}"})
+    signed_in = client.get("/clubs/ramapo-trail-conference/console-keys", headers=hs256)
+
+    assert (minted.status_code, whoami.status_code, signed_in.status_code) == (200, 200, 401)
+
+
+def test_an_embed_switched_on_without_console_token_secret_answers_503_and_logs_no_grant(
+    client, db_session, console_on, monkeypatch
+):
+    _, admin = _org_with_admin(db_session)
+    key = _make_key(client, admin.id)
+    monkeypatch.setattr(settings, "console_token_secret", "")
+
+    minted = client.post(
+        "/console/session",
+        json={"public_key": key["public_key"], "secret": key["secret"], "email": "maria@ramapotrails.org"},
+        headers={"Origin": ORIGIN},
+    )
+    whoami = client.get("/console/whoami", headers={"Origin": ORIGIN, "Authorization": "Bearer x.y"})
+
+    assert (minted.status_code, whoami.status_code) == (503, 503)
+    assert "no secret to sign" in minted.json()["detail"]
+    assert db_session.query(ConsoleTokenGrant).count() == 0

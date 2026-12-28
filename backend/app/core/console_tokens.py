@@ -11,8 +11,8 @@ recommendation to stop at the three public ones. It ships behind
 five `R2_PHOTO_*` settings already take, where leaving them unset is a valid
 deployment that simply cannot serve photos.
 
-**Signed, not stored.** A token carries its own claims under an HMAC over the
-backend's existing JWT secret material; there is no session table. A stored
+**Signed, not stored.** A token carries its own claims under an HMAC keyed by
+`settings.console_token_secret`; there is no session table. A stored
 session would be a fifth thing to revoke and a fifth thing to get wrong, and
 the fifteen-minute life is what makes storage unnecessary: revoking the key
 stops the next mint, and the worst case is one window of one person's
@@ -39,21 +39,24 @@ CONSOLE_PERMISSIONS = ("read_roster", "manage_volunteers", "write")
 
 
 class ConsoleKeyMaterialMissing(RuntimeError):
-    """`supabase_jwt_secret` is unset, so nothing here can be signed safely."""
+    """`console_token_secret` is unset, so nothing here can be signed safely."""
 
 
 def _signing_key() -> bytes:
     """The key these tokens are signed with.
 
-    Derived from the secret this deployment already holds rather than adding
-    a sixth environment variable nobody would remember to rotate. HKDF-style
-    domain separation via a fixed label, so a console token can never be
-    mistaken for - or replayed as - a Supabase one.
+    **IT IS `console_token_secret` AND NOTHING ELSE, AND AN UNSET ONE RAISES.**
+    Two earlier versions read a Supabase setting instead, and each was wrong.
 
-    **IT IS `supabase_jwt_secret` AND NOTHING ELSE, AND AN UNSET ONE RAISES.**
-    The first version of this fell back to `supabase_anon_key` and then to
-    `""`, which was a forgeable-token bug in two directions and is the reason
-    this docstring is long:
+    The second read `supabase_jwt_secret`, to save adding an environment
+    variable. `core/auth.py` accepts HS256 sign-in tokens whenever that one is
+    set, so switching the embed on for a hosted project, which signs ES256,
+    would have switched on a second way to sign in to everything (#1918 item
+    7). The fixed label below kept a console token from passing as a Supabase
+    one; it did nothing about that.
+
+    The first fell back to `supabase_anon_key` and then to `""`, which was a
+    forgeable-token bug in two directions:
 
     - The anon key is **published to every browser**: `client/.env.example`
       names it `your-anon-public-key` and `lib/supabase.ts` reads it from the
@@ -62,18 +65,16 @@ def _signing_key() -> bytes:
     - The `""` fallback was worse. It made the signing key a fixed value
       derivable from this file, which is in a public repository.
 
-    Neither was reachable in a deployment that set the JWT secret, and
-    `console_embed_enabled` defaults False, so nothing shipped forgeable. But
-    a deployment CAN legitimately set the anon key and not the JWT secret -
-    the anon key is what the client needs - and that configuration silently
-    produced signable tokens. Raising turns a silent forgery into a loud
-    misconfiguration, which is the only version of this a person notices.
+    `console_embed_enabled` defaults False, so nothing shipped forgeable.
+    Raising turns a silent forgery into a loud misconfiguration, which is the
+    only version of this a person notices.
     """
-    base = (settings.supabase_jwt_secret or "").encode("utf-8")
+    base = settings.console_token_secret.encode("utf-8")
     if not base:
         raise ConsoleKeyMaterialMissing(
-            "The console embed needs SUPABASE_JWT_SECRET set. It is never signed with the anon key, "
-            "which is published to every browser."
+            "The console embed needs CONSOLE_TOKEN_SECRET set. It is never signed with a Supabase "
+            "key: the anon key is published to every browser, and setting SUPABASE_JWT_SECRET also "
+            "turns on HS256 sign-in."
         )
     return hmac.new(b"ourhike-console-embed-v1", base, hashlib.sha256).digest()
 

@@ -216,6 +216,16 @@ class Settings(BaseSettings):
     # credential, so there is nothing about them to review in this sense.
     console_embed_enabled: bool = False
 
+    # What the embed's tokens are signed with, and nothing else is.
+    #
+    # They used to be signed with `supabase_jwt_secret`, so switching the embed
+    # on meant setting it, and core/auth.py accepts HS256 sign-in tokens
+    # whenever it is set. A hosted project signs ES256, so that setting should
+    # stay empty there (#1918 item 7). Pick a fresh random value, such as
+    # `python -c "import secrets; print(secrets.token_urlsafe(32))"`, and never
+    # reuse a Supabase one. Empty means both `/console` token routes answer 503.
+    console_token_secret: str = ""
+
     # The assist panels (#1540, #1541 and the nominate form), and the three
     # settings that decide whether they can run, what they cost and who pays.
     #

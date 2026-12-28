@@ -7,7 +7,8 @@ holds the six guards and why this ships configured off.
 **The whole endpoint answers 503 while `console_embed_enabled` is false**,
 which is its default. That is not a stub: the code path is complete and
 tested, and the switch is what makes "built, but not live until a person has
-looked at it" a real state rather than a promise. Leaving it off is a valid
+looked at it" a real state rather than a promise. It answers 503 with the
+switch on and `console_token_secret` unset, too. Leaving it off is a valid
 deployment - the three public embeds work regardless, because they read a
 published registry and hold no credential.
 """
@@ -56,6 +57,13 @@ def _enabled_or_503() -> None:
                 "It renders an organization's roster on their own domain, and it waits on a "
                 "security review before it is enabled."
             ),
+        )
+    # Checked here rather than left to `mint_token`, which raises only after
+    # `create_session` has committed a grant for a token nobody received.
+    if not settings.console_token_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The management console embed is switched on, but this deployment has no secret to sign its sessions with.",
         )
 
 

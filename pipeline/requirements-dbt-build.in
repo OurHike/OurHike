@@ -1,11 +1,11 @@
 # What dbt's sdist needs in order to build, pinned and hashed like everything
 # it builds. requirements-dbt.txt's hashes
 # cover dbt's sdist and every wheel, and they do not reach this: the 2.0.6
-# sdist's pyproject.toml declares `requires = ["packaging>=24"]` for its build
+# sdist's pyproject.toml declares `requires = ["packaging>=26.4"]` for its build
 # backend, and pip installs a build's requirements into a throwaway
 # environment from PyPI, at the newest version the range allows, with no hash
 # even under --require-hashes (measured 2026-10-10 on pip 24.0: "Collecting
-# packaging>=24 ... Successfully installed packaging-26.3"). The backend
+# packaging>=26.4 ... Successfully installed packaging-26.3"). The backend
 # imports it before it fetches and checks dbt's wheel, so it is code that runs
 # inside the check.
 #
@@ -20,4 +20,4 @@
 # Read the build requirements again from dbt's sdist when the dbt pin moves.
 # Compile from pipeline/ on Python 3.12:
 #   pip-compile --generate-hashes --output-file=requirements-dbt-build.txt --strip-extras requirements-dbt-build.in
-packaging>=24
+packaging>=26.4

@@ -197,8 +197,8 @@ models:
       How well the mile axis reproduces ATC's own miles on markers it never
       saw (export_elevation.measure_marker_agreement), one row, with the
       held-out gate as three tests: export_elevation.require_marker_agreement
-      refuses an axis on any one. Today only export_elevation.py runs that
-      gate; here it sits upstream of every A.T. mile.
+      refuses an axis on any one. It sits upstream of every A.T. mile, as
+      export_elevation.gated_axis does for the exporters.
     data_tests:
       - dbt_utils.expression_is_true:
           arguments:

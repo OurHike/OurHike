@@ -10,6 +10,7 @@ centerline.geojson - see TESTING.md.
 import json
 import math
 
+import duckdb
 import numpy as np
 import pytest
 import rasterio
@@ -594,6 +595,75 @@ def test_the_accuracy_gate_refuses_a_drifted_axis():
     drifted = dict(good, holdout_median_mi=7.7)  # the uncalibrated fault's median
     with pytest.raises(SystemExit, match="mis-calibrated"):
         export_elevation.require_marker_agreement(drifted)
+
+
+def _axis_inputs(tmp_path, move=None):
+    """A 12-mile synthetic centerline and its markers, with `move(features)`
+    changing the markers after they are written. Returns both paths."""
+    centerline_path, markers_path = tmp_path / "centerline.geojson", tmp_path / "markers.geojson"
+    line = [(-74.0, 41.0), (-73.8, 41.1)]
+    _write_centerline(centerline_path, [line])
+    _write_markers(markers_path, line)
+    if move is not None:
+        document = json.loads(markers_path.read_text())
+        move(document["features"])
+        markers_path.write_text(json.dumps(document))
+    return centerline_path, markers_path
+
+
+@pytest.fixture
+def spatial():
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial;")
+    yield con
+    con.close()
+
+
+def test_calibrated_trail_axis_refuses_markers_that_contradict_each_other(tmp_path, spatial):
+    """export_poi.py, export_spurs.py and export_trails.py take their miles
+    from calibrated_trail_axis, which did not run the held-out gate: only
+    export_elevation.py did, in a step publish-vector-data.yml can skip."""
+
+    def three_miles_out(features):
+        for feature in features[1::2]:
+            feature["properties"]["Measure"] += 3.0
+
+    centerline_path, markers_path = _axis_inputs(tmp_path, three_miles_out)
+
+    with pytest.raises(SystemExit, match="mis-calibrated"):
+        export_elevation.calibrated_trail_axis(spatial, centerline_path, markers_path)
+
+
+def test_calibrated_trail_axis_passes_markers_that_agree(tmp_path, spatial, capsys):
+    (part,) = export_elevation.calibrated_trail_axis(spatial, *_axis_inputs(tmp_path))
+
+    assert part.start_mile == pytest.approx(0.0, abs=0.01)
+    assert "nothing scored" not in capsys.readouterr().out
+
+
+def test_a_marker_with_no_measure_is_refused_by_its_point_id(tmp_path, spatial):
+    """Read as NaN, it made every later mile of its piece NaN, and the gate
+    passed it, because no comparison with NaN is true."""
+
+    def lose_one(features):
+        features[5]["properties"].update(Measure=None, Point_ID=4242)
+
+    centerline_path, markers_path = _axis_inputs(tmp_path, lose_one)
+
+    with pytest.raises(ValueError, match=r"1 of \d+ half-mile markers .* have no Measure \(Point_ID 4242\)"):
+        export_elevation.calibrated_trail_axis(spatial, centerline_path, markers_path)
+
+
+def test_an_axis_no_held_out_marker_scored_says_so(tmp_path, spatial, capsys):
+    """Three markers hold none out, and three errors of 0.0 clear every bar.
+    The count used to read 1, as if one marker had been scored."""
+
+    def keep_three(features):
+        del features[3:]
+
+    export_elevation.calibrated_trail_axis(spatial, *_axis_inputs(tmp_path, keep_three))
+
+    assert "nothing scored this mile axis" in capsys.readouterr().out
 
 
 def test_the_manifest_carries_the_marker_agreement(tmp_path, monkeypatch):

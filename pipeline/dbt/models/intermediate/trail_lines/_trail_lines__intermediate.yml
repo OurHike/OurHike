@@ -248,19 +248,23 @@ models:
       Each ArcGIS coded-value domain a trail_lines source decodes against,
       one row per code: side_trails' Blaze, which
       int_trail_lines__blazes decodes trails.geojson's blaze_color with,
-      and its Type, which the spurs read. export_trails.py and
-      export_spurs.py fetch these live mid-transform; here they are a frozen
+      its Type, which the spurs read, and centerline's Acronym, which
+      int_trail_lines__club_stretches reads the club from. export_trails.py
+      and export_spurs.py fetch the first two live mid-transform; here all are a frozen
       copy, the var trail_lines_coded_domains, @unvalidated until the
       extract lands the layers' field metadata, which replaces the var in
       this one model and leaves these columns alone.
     data_tests:
       # A rule, not the key: lib/spurs.decode_type reads a label back to its
       # code, ignoring case, and takes the first match: with one label per
-      # code that is the match.
+      # code that is the match. Not Acronym's: it is read code to label only,
+      # and ATC gives codes 8 and 10 the one label, AMC-DV.
       - dbt_utils.unique_combination_of_columns:
           name: int_trail_lines__coded_domains_labels_name_one_code
           arguments:
             combination_of_columns: [source_key, field_name, lower(label)]
+          config:
+            where: "field_name != 'Acronym'"
     columns:
       - name: coded_value_key
         description: >

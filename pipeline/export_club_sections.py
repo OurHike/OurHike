@@ -49,7 +49,7 @@ from lib.club_sections import (
     MILEPOST_SNAP_M,
     assemble,
     canonical_clubs,
-    is_attributable,
+    club_acronym,
 )
 from lib.manifest_paths import to_manifest_path
 from lib.spurs import PointIndex
@@ -86,15 +86,14 @@ def build_club_index(centerline_features: list[dict]) -> PointIndex:
     and is bounded by the centerline's vertex spacing - metres, in ATC's data.
     Against a milepost that sits on the line, that changes no answer.
 
-    A feature whose acronym is one of the 47 broken numeric values indexes as
-    None, so a milepost there comes back unattributed rather than snapping past
-    it to a neighbouring club's vertex and being quietly mis-credited.
+    A feature that names no club indexes as None, so a milepost there comes
+    back unattributed rather than snapping past it to a neighbouring club's
+    vertex and being quietly mis-credited.
     """
     points: list[tuple[float, float, object]] = []
     for feature in centerline_features:
         properties = feature.get("properties") or {}
-        raw = properties.get(CENTERLINE_ACRONYM_FIELD)
-        acronym = raw.strip() if is_attributable(raw) else None
+        acronym = club_acronym(properties.get(CENTERLINE_ACRONYM_FIELD))
         for lon, lat in _iter_line_coordinates(feature.get("geometry") or {}):
             points.append((lat, lon, acronym))
     return PointIndex(points, MILEPOST_SNAP_M)
@@ -235,7 +234,7 @@ def build_output(raw_dir: Path = RAW_DIR) -> dict:
             }
             for club in clubs
         ],
-        # Published, not omitted. 41 miles the fresh source cannot name reads
+        # Published, not omitted. A stretch the fresh source cannot name reads
         # as "not recorded"; leaving it out would read as "no trail here".
         "unattributed": [{"start_mile": start, "end_mile": end} for start, end in unattributed],
     }

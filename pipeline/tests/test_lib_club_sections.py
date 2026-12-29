@@ -24,6 +24,7 @@ from lib.club_sections import (
     assemble,
     build_stretches,
     canonical_clubs,
+    club_acronym,
     is_attributable,
 )
 
@@ -49,11 +50,31 @@ def test_a_real_acronym_is_attributable(acronym):
 
 @pytest.mark.parametrize("value", ["23", "0", " 11 ", "", "   ", None, 23, 4.5])
 def test_the_broken_upstream_values_are_not(value):
-    """47 centerline features carry a digit string in both Trail_Club and
-    Acronym - an unjoined FID upstream. Tested as a total rule rather than as
-    a blocklist of the twelve seen on one day, so a thirteenth needs no code
-    change."""
+    """A digit string is one of the field's codes, not a club's own acronym,
+    and is_attributable answers only for the value as it is written."""
     assert not is_attributable(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "club"),
+    [
+        ("23", "RATC"),
+        ("0", "MATC"),
+        (" 11 ", "KTA"),
+        ("8", "AMC-DV"),
+        ("10", "AMC-DV"),
+        (" PATC ", "PATC"),
+        ("31", None),  # a code the domain does not hold
+        ("", None),
+        ("   ", None),
+        (None, None),
+        (23, None),
+    ],
+)
+def test_a_coded_acronym_names_the_club_atc_codes_it_as(value, club):
+    """54 centerline features, 33.0 miles, carry a code in place of an acronym
+    and published as nobody's until 2026-12-29."""
+    assert club_acronym(value) == club
 
 
 # --- the spelling authority -----------------------------------------------

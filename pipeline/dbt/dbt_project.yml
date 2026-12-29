@@ -549,7 +549,9 @@ vars:
   # (`fields[].domain.codedValues`) on 2026-10-02, and nothing re-reads it.
   # What settles it is the extract landing that metadata, which replaces
   # this var in one model. tests/test_dbt_trail_lines_parity.py holds it to
-  # the codes export_trails.py's and export_spurs.py's own tests use.
+  # the codes export_trails.py's and export_spurs.py's own tests use, and the
+  # centerline's Acronym rows (read 2026-12-29) to
+  # lib/club_sections.ACRONYM_DOMAIN, itself a frozen copy.
   trail_lines_coded_domains:
     - [side_trails, Blaze, "0", "None"]
     - [side_trails, Blaze, "1", "Blue"]
@@ -567,6 +569,37 @@ vars:
     - [side_trails, Type, "3", "Spur (eg View, Camp)"]
     - [side_trails, Type, "4", "Other"]
     - [side_trails, Type, "5", "Unknown"]
+    - [centerline, Acronym, "0", "MATC"]
+    - [centerline, Acronym, "1", "AMC"]
+    - [centerline, Acronym, "2", "RMC"]
+    - [centerline, Acronym, "3", "DOC"]
+    - [centerline, Acronym, "4", "GMC"]
+    - [centerline, Acronym, "5", "AMC-WMA"]
+    - [centerline, Acronym, "6", "AMC-CT"]
+    - [centerline, Acronym, "7", "NYNJTC"]
+    - [centerline, Acronym, "8", "AMC-DV"]
+    - [centerline, Acronym, "9", "BHC"]
+    - [centerline, Acronym, "10", "AMC-DV"]
+    - [centerline, Acronym, "11", "KTA"]
+    - [centerline, Acronym, "12", "BMECC"]
+    - [centerline, Acronym, "13", "AHC"]
+    - [centerline, Acronym, "14", "SATC"]
+    - [centerline, Acronym, "15", "YHC"]
+    - [centerline, Acronym, "16", "CVATC"]
+    - [centerline, Acronym, "17", "MCM"]
+    - [centerline, Acronym, "18", "PATC"]
+    - [centerline, Acronym, "19", "ODATC"]
+    - [centerline, Acronym, "20", "TATC"]
+    - [centerline, Acronym, "21", "NBATC"]
+    - [centerline, Acronym, "22", "OCVT"]
+    - [centerline, Acronym, "23", "RATC"]
+    - [centerline, Acronym, "24", "PATH"]
+    - [centerline, Acronym, "25", "MRATC"]
+    - [centerline, Acronym, "26", "TEHCC"]
+    - [centerline, Acronym, "27", "CMC"]
+    - [centerline, Acronym, "28", "SMHC"]
+    - [centerline, Acronym, "29", "NHC"]
+    - [centerline, Acronym, "30", "GATC"]
 
   # export_trails.py's and lib/corridor.py's numbers for the A.T.'s lines,
   # held to the Python constants by tests/test_dbt_trail_lines_parity.py as

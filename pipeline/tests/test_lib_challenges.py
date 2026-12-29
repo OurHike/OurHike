@@ -397,7 +397,7 @@ class TestItems:
         _, why = one_item(item(title="  "))
         assert "no title" in why
 
-    @pytest.mark.parametrize("item_id", ["McAfee Knob", "", None, "mcafee_knob"])
+    @pytest.mark.parametrize("item_id", ["McAfee Knob", "", None, "mcafee_knob", "mcafee-knob\n"])
     def test_an_item_id_must_be_lowercase_words_joined_by_hyphens(self, item_id):
         _, dropped, _ = run(challenge(items=[item(id=item_id), item(id="kept")]))
         assert dropped[0][1] == "item id must be lowercase words joined by hyphens, at most 120 characters"

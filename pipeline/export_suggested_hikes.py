@@ -326,6 +326,19 @@ def segments_for(coords: list[list[float]], closed: bool) -> list[list[dict]]:
     return [[{"coord": coord, "poiId": None} for coord in walking]]
 
 
+def _credit_text(credit: object) -> str:
+    """The photographer a confirmed row names, or "" when it names nobody.
+
+    A credit of only spaces used to ship as "Photo by " and a credit of `true`
+    as "Photo by True" (#1811 section 6). int_suggested_hikes__photos refuses
+    both, and so does this. A number is printed as one, which that model does
+    too, except 0, which names nobody in either.
+    """
+    if isinstance(credit, bool) or not isinstance(credit, (str, int, float)) or not credit:
+        return ""
+    return str(credit).strip()
+
+
 def confirmed_photos(path: Path | None = None) -> dict[str, dict]:
     """Every hike a person has confirmed a photograph for, keyed by hike id.
 
@@ -376,7 +389,7 @@ def confirmed_photos(path: Path | None = None) -> dict[str, dict]:
         if not isinstance(row, dict):
             continue
         hike_id, digest, credit = row.get("hike_id"), row.get("digest"), row.get("credit")
-        if not hike_id or not digest or not credit:
+        if not hike_id or not digest or not _credit_text(credit):
             continue
         confirmed.setdefault(str(hike_id).split(":")[-1], {"digest": digest, "credit": credit})
     return confirmed

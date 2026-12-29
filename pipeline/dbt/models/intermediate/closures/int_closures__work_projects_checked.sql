@@ -9,8 +9,6 @@
 -- Refused here but published by the Python, on purpose, since a check on
 -- what sends a hiker to a trailhead should err toward refusing
 -- (tests/test_dbt_conditions_parity.py's DELIBERATE_WORK_PROJECT_ROWS):
---   - JSON true or false is no number (Python's isinstance(True, int) is
---     true), so `true` is no lat, lon, mile or capacity;
 --   - an ISO-week date (2026-W37-6), which Python 3.11+ reads and
 --     python_date_fromisoformat() does not;
 --   - a signup_contact with spaces or control characters before its

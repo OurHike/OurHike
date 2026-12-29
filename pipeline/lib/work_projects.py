@@ -106,6 +106,14 @@ def _is_contact(value: object) -> bool:
     return isinstance(value, str) and urlsplit(value).scheme.lower() in CONTACT_SCHEMES
 
 
+def _is_number(value: object) -> bool:
+    """A JSON number. `true` is not one, though Python's `isinstance(True, int)`
+    says it is: a row whose lat and lon are both `true` used to pass as a
+    workday at 1 N, 1 E (#1811 section 4). int_closures__work_projects_checked
+    reads the JSON type and refuses the same rows."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def row_problems(row: dict) -> list[str]:
     """Everything wrong with one row, or empty. Whole sentences, because the
     person reading them is editing a JSON file by hand."""
@@ -135,15 +143,15 @@ def row_problems(row: dict) -> list[str]:
 
     # A workday somebody might travel to needs a place: coordinates, or a
     # mile the client can put on the centerline, or both.
-    has_coords = isinstance(row.get("lat"), (int, float)) and isinstance(row.get("lon"), (int, float))
-    has_mile = isinstance(row.get("mile"), (int, float))
+    has_coords = _is_number(row.get("lat")) and _is_number(row.get("lon"))
+    has_mile = _is_number(row.get("mile"))
     if not has_coords and not has_mile:
         problems.append(f"{row_id}: a row needs lat+lon, or a mile, or both - a workday with no place sends nobody anywhere")
     if has_mile and not (TRAIL_MILE_MIN <= float(row["mile"]) <= TRAIL_MILE_MAX):
         problems.append(f"{row_id}: mile {row['mile']} is off the trail's own extent ({TRAIL_MILE_MIN}-{TRAIL_MILE_MAX})")
 
     capacity = row.get("capacity")
-    if capacity is not None and (not isinstance(capacity, int) or capacity < 1):
+    if capacity is not None and (not isinstance(capacity, int) or isinstance(capacity, bool) or capacity < 1):
         problems.append(f"{row_id}: capacity is a positive whole number of people, or absent for 'no cap stated'")
 
     return problems

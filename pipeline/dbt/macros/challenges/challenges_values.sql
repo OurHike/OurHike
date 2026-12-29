@@ -16,10 +16,9 @@
 
 {#-
     _id_ok(): a string of lowercase words joined by hyphens, at most
-    ID_MAX_CHARS long. Stricter than the Python on purpose in one place:
-    re.match's `$` also matches before a trailing newline, so "summer-list\n"
-    passes _id_ok() and would publish, newline and all, as an id every tag of
-    it is keyed by. Here the whole string must match.
+    ID_MAX_CHARS long. The whole string must match, as in _id_ok(): a trailing
+    newline would otherwise publish as part of an id every tag of it is keyed
+    by.
 -#}
 {%- macro challenges_id_ok(value) -%}
     coalesce(

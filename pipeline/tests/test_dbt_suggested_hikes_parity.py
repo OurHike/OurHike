@@ -16,9 +16,7 @@ so this holds the rest, model by model:
   and the search in track_ends(), which stay Python), resolve() and
   as_published() for int_suggested_hikes__highlights, and record_for() and
   split_record() for int_suggested_hikes__records, JSON text compared byte
-  for byte;
-- except where DELIBERATE says the SQL is stricter on purpose, each entry
-  still a difference, so emptying the list turns this red.
+  for byte.
 
 dbt runs the other half: the unit tests hold the SQL to those expectations.
 """
@@ -45,16 +43,6 @@ from lib.hikefinder import SOURCE_KEY, hike_problems
 DBT = Path(__file__).parent.parent / "dbt"
 UNIT_TESTS = DBT / "models" / "intermediate" / "suggested_hikes" / "_suggested_hikes__unit_tests.yml"
 SEED = DBT / "seeds" / "suggested_hikes" / "suggested_hike_difficulty_slugs.csv"
-
-# The photographs the Python ships and int_suggested_hikes__photos refuses,
-# by hike number, each for the reason that model's header gives. Each is a
-# photograph whose attribution, the licence's condition, or whose key, the
-# bucket's, would be wrong.
-DELIBERATE_PHOTOS = {
-    "58": "a credit of only whitespace: photo_for() prints 'Photo by ' with nobody after it",
-    "64": "a credit of true: photo_for() prints 'Photo by True'",
-    "65": "a digest with a trailing newline: re.match's $ matches before it, and the key carries the newline",
-}
 
 
 def compact(value) -> str:
@@ -192,11 +180,6 @@ def test_photos_confirms_what_confirmed_photos_and_photo_for_confirm(tmp_path):
     for test in _tests_of("int_suggested_hikes__photos"):
         python = _python_photos(_given(test, "base_nynjtc__nynjtc_hike_photos"), tmp_path)
         expected = {row["hike_key"]: row for row in test["expect"]["rows"]}
-        for key, why in DELIBERATE_PHOTOS.items():
-            assert isinstance(python.get(key), dict), f"hike {key} is no longer a deliberate difference: {why}"
-            assert key not in expected or not expected[key]["digest_is_valid"], f"hike {key}: {why}"
-            python.pop(key)
-            expected.pop(key, None)
         assert set(expected) == set(python), test["name"]
         for key, row in expected.items():
             answer = python[key]

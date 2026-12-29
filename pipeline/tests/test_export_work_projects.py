@@ -47,6 +47,19 @@ def test_a_row_needs_a_place():
     assert any("sends nobody anywhere" in problem for problem in problems)
 
 
+@pytest.mark.parametrize("place", [{"lat": True, "lon": True, "mile": None}, {"lat": None, "lon": None, "mile": True}])
+def test_true_is_not_a_place(place):
+    """Python counts True as an int, so a row with no real location published
+    as a workday at 1 N, 1 E, or at A.T. mile 1."""
+    problems = row_problems(_row(**place))
+
+    assert any("sends nobody anywhere" in problem for problem in problems)
+
+
+def test_true_is_not_a_capacity():
+    assert any("capacity is a positive whole number" in problem for problem in row_problems(_row(capacity=True)))
+
+
 def test_a_mile_off_the_trail_is_refused():
     assert any("extent" in problem for problem in row_problems(_row(mile=2400.0)))
 

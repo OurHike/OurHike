@@ -59,6 +59,7 @@ def test_the_key_carries_the_checksum_so_a_download_is_self_verifying():
         "abc123",  # too short
         "",
         "g" * 64,  # right length, not hex
+        "a" * 64 + "\n",  # re.match's `$` lets a trailing newline through
     ],
 )
 def test_a_digest_that_is_not_a_digest_is_rejected_where_it_is_named(bad):

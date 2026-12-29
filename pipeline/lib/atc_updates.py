@@ -29,8 +29,8 @@ stretch of trail that is open.
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timezone
-from urllib.parse import urlparse
 
 # The trail's own extent, from ATC's half-mile marker layer: 4,395 points,
 # `Measure` running 0.5 to 2197.5. Measured against the live service on
@@ -145,6 +145,10 @@ def _mile_problem(row: dict, field: str) -> str | None:
     return None
 
 
+#: A link's scheme and its colon, at the very start of the string.
+_HTTP_SCHEME = re.compile(r"https?:", re.IGNORECASE)
+
+
 def row_problems(row: dict) -> list[str]:
     """Everything wrong with one reviewed row, in the order it was checked.
 
@@ -212,8 +216,10 @@ def row_problems(row: dict) -> list[str]:
 
     source_url = row.get("source_url")
     if "source_url" in row:
-        scheme = urlparse(source_url).scheme if isinstance(source_url, str) else ""
-        if scheme not in ("http", "https"):
+        # The scheme as written, not urlparse's: urlparse drops leading spaces
+        # and control characters before it reads one, and the row would then
+        # publish with the space still in the link (#1811 section 6).
+        if not isinstance(source_url, str) or not _HTTP_SCHEME.match(source_url):
             # The same rule chrome/ClosureSheet.tsx enforces on the way out,
             # applied on the way in. A safety sheet renders this as a link a
             # hiker taps, and `javascript:` is why that validation exists;

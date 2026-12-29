@@ -633,12 +633,14 @@ def test_no_confirm_file_is_a_shelf_with_no_photographs_rather_than_a_failure(sa
     assert "photo" not in published(sandbox)[0]
 
 
-def test_a_confirmed_row_naming_no_photographer_ships_no_photograph(sandbox):
+@pytest.mark.parametrize("credit", ["", "   ", True])
+def test_a_confirmed_row_naming_no_photographer_ships_no_photograph(sandbox, credit):
     """The licence condition, enforced at the last place it can be.
     sources.json's nynjtc_hikes_licence makes attribution a condition of the
     permission rather than a courtesy, so a row somebody confirmed but that
-    credits nobody is still not publishable."""
-    sandbox["confirm"]([_confirmed_row(credit="")])
+    credits nobody is still not publishable. Spaces shipped as "Photo by "
+    and `true` as "Photo by True" until 2026-12-29."""
+    sandbox["confirm"]([_confirmed_row(credit=credit)])
     sandbox["write"]({"7": hike()}, {"7": route()})
 
     exporter.main()

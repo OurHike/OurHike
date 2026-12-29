@@ -15,18 +15,13 @@
 -- can differ in the last bit, which matters only at such a tie or at
 -- exactly 100 m.
 --
--- A digit Acronym is never a club (is_attributable): empty or all
--- ASCII digits is no club, and its miles publish as unattributed rather
--- than borrowing the stale polygon layer's answer. (str.isdigit() also
--- takes other scripts' digits; the live layer's 44 Acronym values are all
--- ASCII.) Today's code is wrong here, reported and kept because parity
--- holds this file to the Python: lib/club_sections.py calls the digit
--- values "an unjoined FID or a shifted column upstream", but they are the
--- Acronym field's own coded-value domain codes ('11' is KTA, '27' CMC, '0'
--- MATC, '23' RATC; the live layer's metadata, read 2026-10-02: 54 features
--- carry one of 14 such codes). Measured the same day: 33.0 of the 38.5
--- unattributed miles (66 of 77 markers) carry such a code and could be
--- decoded; the other 11 markers have no vertex within 100 m.
+-- A digit Acronym is the field's own coded value ('11' is KTA, '27' CMC, '0'
+-- MATC), decoded through int_trail_lines__coded_domains as
+-- lib/club_sections.club_acronym() decodes it. 54 live features carry one
+-- (read 2026-12-29). An empty value, or a code the domain does not hold,
+-- names no club, and its miles publish as unattributed rather than borrowing
+-- the stale polygon layer's answer. (str.isdigit() also takes other scripts'
+-- digits; the live layer's Acronym values are all ASCII.)
 --
 -- The runs: a new run where the club changes or two markers are more
 -- than STRETCH_GAP_MILES (0.75) apart; each run owns MILEPOST_HALF_WIDTH
@@ -42,14 +37,32 @@ with publication as (
     select * from {{ ref('int_sources__publication') }}
 ),
 
+acronym_codes as (
+    select
+        code,
+        label
+    from {{ ref('int_trail_lines__coded_domains') }}
+    where source_key = 'centerline' and field_name = 'Acronym'
+),
+
 segments as (
     select
         segments.source_row,
-        segments.club_acronym,
+        case
+            when {{ python_strip('segments.club_acronym') }} = '' then null
+            when
+                regexp_full_match(
+                    {{ python_strip('segments.club_acronym') }}, '[0-9]+'
+                )
+                then acronym_codes.label
+            else {{ python_strip('segments.club_acronym') }}
+        end as acronym,
         segments.geom
     from {{ ref('stg_atc__centerline_segments') }} as segments
     inner join publication
         on publication.source_key = 'centerline'
+    left join acronym_codes
+        on {{ python_strip('segments.club_acronym') }} = acronym_codes.code
     where publication.may_publish and segments.geom is not null
 ),
 
@@ -62,18 +75,11 @@ vertices as (
         vertex_order,
         list_extract(xy, 2) as vertex_lat,
         list_extract(xy, 1) as vertex_lon,
-        case
-            when
-                {{ python_strip('club_acronym') }} != ''
-                and not regexp_full_match(
-                    {{ python_strip('club_acronym') }}, '[0-9]+'
-                )
-                then {{ python_strip('club_acronym') }}
-        end as acronym
+        acronym
     from (
         select
             source_row,
-            club_acronym,
+            acronym,
             part_order,
             unnest({{ line_vertices('part_line') }}) as xy,
             generate_subscripts({{ line_vertices('part_line') }}, 1)
@@ -81,13 +87,13 @@ vertices as (
         from (
             select
                 source_row,
-                club_acronym,
+                acronym,
                 struct_extract(part, 'geom') as part_line,
                 generate_subscripts(st_dump(geom), 1) as part_order
             from (
                 select
                     source_row,
-                    club_acronym,
+                    acronym,
                     geom,
                     unnest(st_dump(geom)) as part
                 from segments

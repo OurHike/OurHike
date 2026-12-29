@@ -194,10 +194,22 @@ def test_the_coded_domains_var_is_the_type_domain_export_spurs_tests_decode_with
     assert EXPORT_SPURS_TYPE_DOMAIN.items() <= type_domain.items()
 
 
+def test_the_coded_domains_var_is_the_acronym_domain_club_sections_decodes_with():
+    acronyms = _coded_domain("centerline", "Acronym")
+    assert acronyms == lib_club_sections.ACRONYM_DOMAIN
+    assert len(acronyms) == 31
+    assert all(lib_club_sections.is_attributable(label) for label in acronyms.values())
+
+
 def test_the_coded_domains_var_holds_only_the_fields_the_exporters_decode():
-    """export_trails.py decodes side_trails' Blaze and export_spurs.py its Type, so every row is pinned by a test above."""
+    """export_trails.py decodes side_trails' Blaze, export_spurs.py its Type and export_club_sections.py the
+    centerline's Acronym, so every row is pinned by a test above."""
     rows = yaml.safe_load((DBT / "dbt_project.yml").read_text())["vars"]["trail_lines_coded_domains"]
-    assert {(source, field) for source, field, _code, _label in rows} == {("side_trails", "Blaze"), ("side_trails", "Type")}
+    assert {(source, field) for source, field, _code, _label in rows} == {
+        ("side_trails", "Blaze"),
+        ("side_trails", "Type"),
+        ("centerline", "Acronym"),
+    }
 
 
 def _columns(rows: list[dict], names: tuple[str, ...]) -> list[dict]:

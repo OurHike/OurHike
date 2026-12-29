@@ -28,12 +28,16 @@ WHAT IS WRONG WITH THE UPSTREAM DATA, MEASURED RATHER THAN ASSUMED
 The centerline's freshness is bought at a cost in cleanliness. Of 44 distinct
 `Acronym` values, only 30 are clubs:
 
-  - **47 features carry a numeric string** in BOTH `Trail_Club` and `Acronym`
-    ("23", "11", "27", ...) - an unjoined FID or a shifted column upstream.
-    That is 41.4 miles, 1.90% of the trail. Those miles are published as
-    UNATTRIBUTED rather than filled in from the older polygon layer: a stretch
-    the fresh source cannot name should say so, not borrow a two-year-old
-    answer and present it as current.
+  - **54 features carry a numeric code in `Acronym`** ("23", "11", "27", ...),
+    47 of them in `Trail_Club` too. They are the field's own coded values,
+    served undecoded, and `ACRONYM_DOMAIN` below decodes them. Until
+    2026-12-29 this file called them "an unjoined FID or a shifted column" and
+    published their 33.0 miles as unattributed. Measured that day against the
+    polygon layer, which nothing here decodes with: for 54 of 54 features the
+    decoded club is the one whose polygon holds the most of the line.
+  - A stretch the line names no club for still publishes as UNATTRIBUTED
+    rather than being filled in from the older polygon layer: it should say
+    so, not borrow a two-year-old answer and present it as current.
   - **Two clubs are misspelt** in `Trail_Club` and correct in `Acronym`:
     "Potomac Appalachain Trail Club" (PATC) and "New York - New Jersey Trail
     Conference" (NYNJTC, spacing). Every acronym maps to exactly one spelling,
@@ -90,11 +94,53 @@ CENTERLINE_ACRONYM_FIELD = "Acronym"
 CENTERLINE_NAME_FIELD = "Trail_Club"
 CENTERLINE_REGION_FIELD = "Reg_Acro"
 
+# The `Acronym` field's coded-value domain, code to label, as ATC's
+# ANST_Centerline layer publishes it (`fields[].domain.codedValues`, read
+# 2026-12-29). Codes 8 and 10 both name the Delaware Valley chapter there.
+#
+# @unvalidated AS A COPY: nothing re-reads it, because export_club_sections.py
+# opens no network connection. A code ATC adds decodes as unattributed until
+# this gains it. The dbt project's copy is the var trail_lines_coded_domains,
+# and tests/test_dbt_trail_lines_parity.py holds the two equal.
+ACRONYM_DOMAIN = {
+    "0": "MATC",
+    "1": "AMC",
+    "2": "RMC",
+    "3": "DOC",
+    "4": "GMC",
+    "5": "AMC-WMA",
+    "6": "AMC-CT",
+    "7": "NYNJTC",
+    "8": "AMC-DV",
+    "9": "BHC",
+    "10": "AMC-DV",
+    "11": "KTA",
+    "12": "BMECC",
+    "13": "AHC",
+    "14": "SATC",
+    "15": "YHC",
+    "16": "CVATC",
+    "17": "MCM",
+    "18": "PATC",
+    "19": "ODATC",
+    "20": "TATC",
+    "21": "NBATC",
+    "22": "OCVT",
+    "23": "RATC",
+    "24": "PATH",
+    "25": "MRATC",
+    "26": "TEHCC",
+    "27": "CMC",
+    "28": "SMHC",
+    "29": "NHC",
+    "30": "GATC",
+}
+
 CANONICAL_FROM_POLYGONS = """The polygon layer supplies the display name and region for an acronym the
 CENTERLINE has already assigned. It never decides WHICH stretch belongs to a
 club - that is the fresh source's job, and this is the stale one. The
 distinction is the whole reason the misspelt names above do not reach a hiker
-while the 41 unattributed miles still read as unattributed."""
+while a stretch the line names no club for still reads as unattributed."""
 
 
 @dataclass(frozen=True)
@@ -113,17 +159,25 @@ class Club:
 
 
 def is_attributable(acronym: object) -> bool:
-    """Whether an `Acronym` value names a club at all.
+    """Whether an `Acronym` value names a club as it is written.
 
-    The 47 broken features carry a digit string here, and a digit string is
-    never a club acronym - so this is a total test rather than a blocklist of
-    the twelve values seen on one day. A thirteenth appearing next month is
-    already handled.
+    A digit string does not: it is a code, and club_acronym() decodes it.
     """
     if not isinstance(acronym, str):
         return False
     stripped = acronym.strip()
     return bool(stripped) and not stripped.isdigit()
+
+
+def club_acronym(value: object) -> str | None:
+    """The club a centerline `Acronym` value names, or None where it names none.
+
+    A code outside ACRONYM_DOMAIN is None, never the digits themselves, so a
+    code ATC adds publishes as unattributed rather than as a club called "31".
+    """
+    if is_attributable(value):
+        return value.strip()
+    return ACRONYM_DOMAIN.get(value.strip()) if isinstance(value, str) else None
 
 
 def canonical_clubs(polygon_features: list[dict]) -> dict[str, dict]:

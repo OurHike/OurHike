@@ -128,16 +128,18 @@ fact; stale source decides only the wording. That split is what keeps ATC's two 
 (`Potomac Appalachain Trail Club`, `New York - New Jersey Trail Conference`) off a hiker's
 screen while the attribution stays nine days old rather than two years.
 
-**41 miles of trail have no club, and the app says so.** 47 centerline features carry a digit
-string where a club acronym belongs — 1.90% of the corridor. Those miles publish as
+**7 miles of trail have no club, and the app says so.** Those miles publish as
 **unattributed** rather than being backfilled from the older polygons: a stretch the fresh
 source cannot name should say so, not borrow a two-year-old answer and present it as current.
+It was 40 miles until 2026-12-29, when 54 centerline features carrying a digit string turned
+out to carry ATC's own code for the club, and `lib/club_sections.py` began decoding them.
 The published stretches tile the trail exactly, Springer to Katahdin, so "not recorded" is
 visibly different from "no trail here".
 
-The measured output: **30 clubs, 2,197.5 miles tiled with no seams or overlaps** — GATC's 77
-miles in Georgia at one end, MATC's 262 at the other, Randolph Mountain Club's 2.5 in the
-Whites, and 38.5 miles unattributed across 27 runs.
+The measured output: **30 clubs, 2,197.5 miles tiled with no seams or overlaps** — GATC's 78
+miles in Georgia at one end, MATC's 263 at the other, Randolph Mountain Club's 2.5 in the
+Whites, and 7.0 miles unattributed across 12 runs (measured
+2026-12-29 on ATC's live layers).
 
 ### 2. Stretches worth going to
 

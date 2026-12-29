@@ -307,10 +307,11 @@ ATC), and one club appears under both `Outdoor Club of Virginia Tech` and the ty
 **What is wrong with the centerline's club fields, so nobody trusts them blindly.** Freshness
 is bought at a cost in cleanliness — 44 distinct `Acronym` values where there are 30 clubs:
 
-- **47 features carry a digit string in both `Trail_Club` and `Acronym`** (`"23"`, `"11"`,
-  `"27"`, …) — an unjoined FID or a shifted column upstream. 41.4 miles, **1.90% of the
-  trail**. The pipeline publishes those miles as *unattributed* rather than backfilling them
-  from the two-year-old polygons.
+- **54 features carry a digit string in `Acronym`** (`"23"`, `"11"`, `"27"`, …), 47 of them
+  in `Trail_Club` too. They are the fields' own coded values, not an unjoined FID as this
+  survey first said, and `lib/club_sections.py`'s `ACRONYM_DOMAIN` decodes them. Measured
+  2026-12-29: all 54 decode, and for all 54 the decoded club is the one whose polygon holds
+  the most of the line.
 - **Two clubs are misspelt in `Trail_Club` and correct in `Acronym`** — `Potomac Appalachain
   Trail Club` (PATC) and `New York - New Jersey Trail Conference` (NYNJTC, spacing). Every
   acronym maps to exactly one spelling, which is what makes the **acronym** the safe join key

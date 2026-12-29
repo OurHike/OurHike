@@ -888,6 +888,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "MATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -904,13 +910,12 @@ unit_tests:
         - {run_order: 2, acronym: "AMC-DV", start_mile: 0.75, end_mile: 1.25, stretch_json: "{\"start_mile\":0.75,\"end_mile\":1.25}"}
         - {run_order: 3, acronym: "PATC", start_mile: 1.25, end_mile: 1.5, stretch_json: "{\"start_mile\":1.25,\"end_mile\":1.5}"}
 
-  - name: int_trail_lines__club_stretches_the_broken_upstream_values_are_not
+  - name: int_trail_lines__club_stretches_a_coded_acronym_names_the_club_atc_codes_it_as
     description: >
-      tests/test_lib_club_sections.py::test_the_broken_upstream_values_are_not,
-      each milepost on a 10 m segment of its own. Digit codes, empty and blank
-      text and a null: one unattributed run. The column is text, so the case's
-      integer arrives as its digits and its float as text Python would call a
-      club too.
+      tests/test_lib_club_sections.py::test_a_coded_acronym_names_the_club_atc_codes_it_as,
+      each milepost on a 10 m segment of its own. Three of the field's codes,
+      one padded, each decode to a club; then empty text, blank text, a null
+      and a code the domain does not hold make one unattributed run.
     model: int_trail_lines__club_stretches
     given:
       - input: ref('int_sources__publication')
@@ -918,6 +923,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "23", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -926,7 +937,7 @@ unit_tests:
           - {source_row: 3, club_acronym: "", geom: "LINESTRING (-73.97 41.0, -73.97 41.0001)"}
           - {source_row: 4, club_acronym: "   ", geom: "LINESTRING (-73.96 41.0, -73.96 41.0001)"}
           - {source_row: 5, club_acronym: null, geom: "LINESTRING (-73.95 41.0, -73.95 41.0001)"}
-          - {source_row: 6, club_acronym: "23", geom: "LINESTRING (-73.94 41.0, -73.94 41.0001)"}
+          - {source_row: 6, club_acronym: "31", geom: "LINESTRING (-73.94 41.0, -73.94 41.0001)"}
       - input: ref('stg_atc__half_mile_markers')
         rows:
           - {source_row: 0, measure_mi: 0.5, latitude: 41.0, longitude: -74.0}
@@ -938,7 +949,10 @@ unit_tests:
           - {source_row: 6, measure_mi: 3.5, latitude: 41.0, longitude: -73.94}
     expect:
       rows:
-        - {run_order: 1, acronym: null, start_mile: 0.0, end_mile: 3.5, stretch_json: "{\"start_mile\":0.0,\"end_mile\":3.5}"}
+        - {run_order: 1, acronym: "RATC", start_mile: 0.0, end_mile: 0.75, stretch_json: "{\"start_mile\":0.0,\"end_mile\":0.75}"}
+        - {run_order: 2, acronym: "MATC", start_mile: 0.75, end_mile: 1.25, stretch_json: "{\"start_mile\":0.75,\"end_mile\":1.25}"}
+        - {run_order: 3, acronym: "KTA", start_mile: 1.25, end_mile: 1.75, stretch_json: "{\"start_mile\":1.25,\"end_mile\":1.75}"}
+        - {run_order: 4, acronym: null, start_mile: 1.75, end_mile: 3.5, stretch_json: "{\"start_mile\":1.75,\"end_mile\":3.5}"}
 
   - name: int_trail_lines__club_stretches_a_run_spans_the_trail_its_mileposts_stand_for
     description: >
@@ -952,6 +966,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "SOUTH", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -989,6 +1009,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "SOUTH", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1020,6 +1046,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1056,6 +1088,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1092,6 +1130,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "MATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1124,6 +1168,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "MATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1156,6 +1206,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1187,6 +1243,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows: []
       - input: ref('stg_atc__half_mile_markers')
@@ -1205,6 +1267,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1232,6 +1300,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "MATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1259,6 +1333,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1373,6 +1453,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "B", geom: "LINESTRING (-74.0 41.000449155587496, -74.0 41.000538986704996)"}
@@ -1401,6 +1487,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: false}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1430,6 +1522,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: false}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1554,6 +1652,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "PATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1626,6 +1730,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "NEWCLUB", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1695,6 +1805,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "NHC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1780,6 +1896,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1849,6 +1971,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "SOUTH", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}
@@ -1945,6 +2073,12 @@ unit_tests:
           - {source_key: "centerline", may_publish: true}
           - {source_key: "half_mile_points_from_springer", may_publish: true}
           - {source_key: "trail_club_sections", may_publish: true}
+      - input: ref('int_trail_lines__coded_domains')
+        rows:
+          - {source_key: "centerline", field_name: "Acronym", code: "23", label: "RATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "0", label: "MATC"}
+          - {source_key: "centerline", field_name: "Acronym", code: "11", label: "KTA"}
+          - {source_key: "side_trails", field_name: "Type", code: "23", label: "not a club"}
       - input: ref('stg_atc__centerline_segments')
         rows:
           - {source_row: 0, club_acronym: "GATC", geom: "LINESTRING (-74.0 41.0, -74.0 41.0001)"}

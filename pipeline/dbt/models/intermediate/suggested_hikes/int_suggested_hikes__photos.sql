@@ -8,11 +8,9 @@
 -- truth as Python reads it (python_truthy): the credit is a CONDITION of the
 -- permission these photographs ship on (sources.json's nynjtc_hikes_licence),
 -- so a row naming no photographer ships no photograph, whoever confirmed it.
--- A credit of only whitespace is one: confirmed_photos() keeps it, and
--- photo_for() then prints "Photo by " with nobody after it. This model refuses
--- it, the one place it is stricter than the Python (tests/
--- test_dbt_suggested_hikes_parity.py lists it), because a photograph with an
--- empty credit is the attribution the licence requires, missing.
+-- A credit of only whitespace, or of true, is refused too, here and in
+-- confirmed_photos(): it would print as "Photo by " with nobody after it, the
+-- attribution the licence requires, missing.
 --
 -- BOTH SPELLINGS OF THE HIKE ID JOIN: the part after the last colon is the
 -- key, so the sheet's bare `50` and the record's `nynjtc_hike_finder:50`

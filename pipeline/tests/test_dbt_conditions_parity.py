@@ -67,15 +67,12 @@ CLOSURES = DBT / "models" / "intermediate" / "closures" / "_closures__intermedia
 WARNINGS = DBT / "models" / "intermediate" / "warnings" / "_warnings__intermediate.yml"
 UNESCAPE = DBT / "macros" / "python_html_unescape.sql"
 
-# ATC rows the SQL refuses and file_problems() passes: row 36, a source_url
-# with a leading space. urlparse() strips it before reading the scheme, and
-# the phone would then open the link with the space still in it, so the SQL
-# reads the scheme as written, as int_podcasts__checked reads a link. Rows
-# 39-42, a source_url back into the app (macros/link_into_the_app.sql):
+# ATC rows the SQL refuses and file_problems() passes: rows 39-42, a
+# source_url back into the app (macros/link_into_the_app.sql):
 # the app's own site, no host, a sign-in token, and the app's
 # host in capitals; lib/atc_updates.py reads only the scheme, and the client
 # refuses all four at the sink (lib/safeLink.ts).
-DELIBERATE_ATC_ROWS = {36, 39, 40, 41, 42}
+DELIBERATE_ATC_ROWS = {39, 40, 41, 42}
 
 # NYNJTC posts the SQL reads otherwise, each on purpose:
 #   n09  `&frac34;`, a name python_html_unescape does not know, is left as
@@ -517,10 +514,9 @@ DELIBERATE_WORK_PROJECT_REVIEWS = {"r09"}
 # Rows of the work projects unit test the SQL refuses and file_problems() passes,
 # each the direction a gate on what sends a hiker to a trailhead may err in
 # (int_closures__work_projects_checked's header):
-#   18, 19  a JSON true as lat and lon, and as capacity: isinstance(True, int);
 #   20      ISO week dates, which date.fromisoformat() reads;
 #   21      a space before signup_contact's scheme, which urlsplit() strips.
-DELIBERATE_WORK_PROJECT_ROWS = {18, 19, 20, 21}
+DELIBERATE_WORK_PROJECT_ROWS = {20, 21}
 
 # Rows file_problems() has no answer for, because it stops with a traceback,
 # and so publishes nothing, as the SQL's problem does: a date that is a number

@@ -129,7 +129,10 @@ ID_MAX_CHARS = 120
 
 
 def _id_ok(value: object) -> bool:
-    return isinstance(value, str) and len(value) <= ID_MAX_CHARS and _ID.match(value) is not None
+    """fullmatch, not match: re.match's `$` also matches before a trailing
+    newline, so "summer-list\\n" published, newline and all, as the id every
+    tag of it is stored under (#1811)."""
+    return isinstance(value, str) and len(value) <= ID_MAX_CHARS and _ID.fullmatch(value) is not None
 
 
 def _https_or_none(value: object) -> tuple[str | None, bool]:

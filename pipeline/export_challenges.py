@@ -261,7 +261,15 @@ def publisher_domains(rows: list[object], organizations: Mapping[str, dict], poi
     out: dict[str, str] = {}
     for row in rows:
         org = row.get("org") if isinstance(row, Mapping) else None
-        if org not in scope or org in out or not _text(row.get("why")) or not isinstance(row.get("trails"), list):
+        # A list or object `org` is unhashable, so `in scope` would raise. It is
+        # publisher_scope's to refuse and report; here it names no org.
+        if (
+            not isinstance(org, str)
+            or org not in scope
+            or org in out
+            or not _text(row.get("why"))
+            or not isinstance(row.get("trails"), list)
+        ):
             continue
         domain = publisher_domain(row)
         if domain is not None:

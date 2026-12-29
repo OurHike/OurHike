@@ -23,10 +23,9 @@
 -- checked as the Python checks a type: "476.6" is not a mile and "true" is
 -- not a boolean.
 --
--- Stricter than file_problems() on purpose (tests/test_dbt_conditions_parity.py
--- lists it): a source_url's scheme is read as written, where urlparse()
--- first strips leading spaces and control characters that the phone would
--- keep when opening the link.
+-- A source_url's scheme is read as written, as file_problems() reads it: a
+-- leading space or control character is refused, because the phone would keep
+-- it when opening the link.
 with updates as (
     select * from {{ ref('base_atc__atc_trail_updates') }}
 ),

@@ -610,6 +610,13 @@ class TestTheSavingDomain:
 
         assert exporter.publisher_domains(rows, ORGANIZATIONS, [KNOB]) == {"atc": "appalachiantrail.org"}
 
+    def test_a_row_whose_org_is_a_list_names_no_domain_and_stops_nothing(self):
+        """`org not in scope` raised TypeError on a list, so one malformed row
+        published no challenges at all."""
+        rows = [{**PUBLISHERS[0], "org": ["atc"]}, *PUBLISHERS]
+
+        assert exporter.publisher_domains(rows, ORGANIZATIONS, [KNOB]) == {"atc": "appalachiantrail.org"}
+
     def test_a_file_saved_by_another_domain_is_refused(self):
         output, resolution = build([(Path("atc/summer-list.json"), challenge(published_by_domain="evil.example"))])
 

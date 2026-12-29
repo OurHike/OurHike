@@ -96,6 +96,15 @@ def test_a_javascript_url_is_refused():
     assert any("not an http(s) URL" in problem for problem in problems)
 
 
+@pytest.mark.parametrize("prefix", [" ", "\t", "\x00"])
+def test_a_source_url_with_anything_before_its_scheme_is_refused(prefix):
+    """urlparse drops a leading space before it reads the scheme, so the row
+    used to publish a link with the space still in it."""
+    problems = row_problems(row(source_url=f"{prefix}https://appalachiantrail.org/trail-updates/va-creeper/"))
+
+    assert any("not an http(s) URL" in problem for problem in problems)
+
+
 def test_a_category_atc_does_not_publish_is_refused():
     """Their page changing shape is a thing to look at, not a word to pass
     through to a hiker."""

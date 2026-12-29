@@ -40,7 +40,9 @@ PHOTO_PREFIX = "photos"
 
 PHOTO_EXTENSION = "jpg"
 
-_DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+# Read with fullmatch, never match: re.match's `$` also matches before a
+# trailing newline, so match() let a newline into the bucket key (#1811).
+_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
 def photo_digest(image_bytes: bytes) -> str:
@@ -56,7 +58,7 @@ def photo_key(digest: str) -> str:
     bad digest instead of surfacing as an opaque layout violation over a run
     of several thousand.
     """
-    if not _DIGEST_PATTERN.match(digest):
+    if not _DIGEST_PATTERN.fullmatch(digest):
         raise ValueError(f"{digest!r} is not a sha256 hex digest, so it cannot name a photo object")
     return f"{PHOTO_PREFIX}/{digest}.{PHOTO_EXTENSION}"
 
@@ -65,7 +67,10 @@ def is_photo_key(key: str) -> bool:
     """Whether `key` has the one shape photo_key() builds, `photos/<sha256>.jpg`."""
     digest, dot, extension = key.removeprefix(f"{PHOTO_PREFIX}/").rpartition(".")
     return (
-        key.startswith(f"{PHOTO_PREFIX}/") and dot == "." and extension == PHOTO_EXTENSION and bool(_DIGEST_PATTERN.match(digest))
+        key.startswith(f"{PHOTO_PREFIX}/")
+        and dot == "."
+        and extension == PHOTO_EXTENSION
+        and bool(_DIGEST_PATTERN.fullmatch(digest))
     )
 
 

@@ -55,15 +55,6 @@ LIB = "test_lib_challenges"
 #: (unit test, row key) -> why the SQL's answer is not the Python's. Each is an
 #: improvement, class (b) in pipeline/ELT.md's parity terms.
 DELIBERATE = {
-    (PUBLISHERS, "13"): (
-        "a publishers.json row whose org is a list: publisher_scope() refuses it, and then publisher_domains() "
-        "raises TypeError (export_challenges.py's `org not in scope` on an unhashable list), so main() stops and "
-        "nothing publishes; the SQL refuses the row with publisher_scope()'s words and carries on"
-    ),
-    (ITEMS, f"{LIB}::TestItems::test_an_item_id_with_a_trailing_newline_is_refused_here:1"): (
-        "an item id with a trailing newline: _id_ok()'s re.match `$` matches before it, so the Python publishes "
-        "the id, newline and all, as the key every tag of it is stored under; challenges_id_ok() refuses it"
-    ),
     (ITEMS, "ch04::a_place_beside_a_sparse_stretch_is_measured_to_the_line:1"): (
         "a place 100 m from the line and 224 m from its nearest vertex, beside a 0.006-degree gap between "
         "vertices. trail_distance_index() measures to the nearest vertex and refuses it at 150 m; the SQL "
@@ -151,11 +142,7 @@ def _publishers_answers(test: dict) -> dict[str, dict]:
         _, after = export_challenges.publisher_scope(rows[:position], organizations, pois)
         problem = after[-1] if len(after) > len(before) else None
         row = rows[position - 1]
-        try:
-            domains = export_challenges.publisher_domains(rows[:position], organizations, pois)
-        except TypeError as error:
-            answers[str(position)] = {"raises": f"TypeError: {error}"}
-            continue
+        domains = export_challenges.publisher_domains(rows[:position], organizations, pois)
         org = row.get("org") if isinstance(row, dict) else None
         answers[str(position)] = {
             "publisher_position": position,
@@ -469,19 +456,6 @@ def test_each_deliberate_row_still_differs():
     for key, reason in DELIBERATE.items():
         expected, python = by_key[key]
         assert _parsed(expected) != {name: python.get(name) for name in expected}, f"{key} answers alike now: {reason}"
-
-
-def test_the_trailing_newline_is_the_only_id_the_sql_refuses_and_the_python_publishes():
-    """The newline row's answers, side by side: the Python publishes the id the SQL refuses."""
-    by_key = {(test_name, row_key): (expected, python) for test_name, row_key, expected, python in CASES}
-    expected, python = by_key[(ITEMS, f"{LIB}::TestItems::test_an_item_id_with_a_trailing_newline_is_refused_here:1")]
-    assert expected["report_label"] == "<no id>" and expected["published_item"] is None
-    assert python["problem"] is None and python["published_item"]["id"].endswith("\n")
-
-
-def test_the_list_org_is_the_row_the_python_cannot_answer():
-    by_key = {(test_name, row_key): python for test_name, row_key, _, python in CASES}
-    assert by_key[(PUBLISHERS, "13")]["raises"].startswith("TypeError: ")
 
 
 # --- the report ------------------------------------------------------------------------------

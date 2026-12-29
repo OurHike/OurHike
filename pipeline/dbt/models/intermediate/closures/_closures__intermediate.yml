@@ -851,8 +851,8 @@ unit_tests:
       `Obstructs_Trail` (row 26), both refused as the Python refuses them.
       Each expected problem is the Python's, with values rendered as JSON;
       tests/test_dbt_conditions_parity.py runs row_problems() over these same
-      rows and fails where the two disagree, except row 36, a source_url with
-      a leading space, and rows 39-42, links back into the app (the
+      rows and fails where the two disagree, except rows 39-42, links back
+      into the app (the
       app's own site, a link with no host, a sign-in token on another
       site, and the app's host in capitals with a trailing dot), which this
       model refuses on purpose. Rows 0, 1, 3, 7-12, 37 and 43 are fine: a real

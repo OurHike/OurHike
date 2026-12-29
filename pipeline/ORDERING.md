@@ -134,7 +134,8 @@ markers, scored on the odd-indexed ones it never saw:
 | max | 101.8 mi | 0.497 mi |
 | within 0.5 mi of ATC | 2.5% | 100% |
 
-`measure_marker_agreement()` re-runs that holdout on every export and
+`measure_marker_agreement()` re-runs that holdout on every export that
+publishes an A.T. mile (`gated_axis()`, the one door to the axis) and
 `require_marker_agreement()` refuses to publish if it drifts past thresholds
 set with 4–15x headroom over those figures — a quietly-degraded calibration
 would be worse than the fault it fixed, because this time the code claims to

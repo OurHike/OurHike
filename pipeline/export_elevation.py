@@ -305,7 +305,13 @@ def load_half_mile_markers(con: duckdb.DuckDBPyConnection, markers_path: Path) -
     """ATC's half-mile markers as EPSG:5070 points plus their `Measure`
     miles. Loud when the file is missing or empty rather than degrading to
     the uncalibrated axis: an axis that silently loses its calibration is
-    #652 coming back with nothing logging that it did."""
+    #652 coming back with nothing logging that it did.
+
+    A marker with no `Measure` is refused too. It reads as NaN, and
+    _calibrated_part's running max carries a NaN into every later mile of its
+    piece (#1811 section 4). stg_atc__half_mile_markers' not_null test stops
+    the dbt build on the same row. ATC's layer has never held one: 0 of 4,395
+    markers, measured 2026-10-02."""
     if not markers_path.exists():
         raise FileNotFoundError(
             f"{markers_path} is missing - the mile axis is calibrated against ATC's "
@@ -315,6 +321,13 @@ def load_half_mile_markers(con: duckdb.DuckDBPyConnection, markers_path: Path) -
     features = json.loads(markers_path.read_text())["features"]
     if not features:
         raise ValueError(f"{markers_path} has no features - refusing to build an uncalibrated mile axis (#652).")
+    unmeasured = [f["properties"].get("Point_ID") for f in features if f["properties"].get("Measure") is None]
+    if unmeasured:
+        raise ValueError(
+            f"{len(unmeasured)} of {len(features)} half-mile markers in {markers_path} have no Measure "
+            f"(Point_ID {', '.join(str(point_id) for point_id in unmeasured[:5])}) - refusing to build "
+            "a mile axis from them, because one turns every later mile of its piece into NaN (#1811)."
+        )
     idx = np.arange(len(features))
     xs = np.array([f["geometry"]["coordinates"][0] for f in features])
     ys = np.array([f["geometry"]["coordinates"][1] for f in features])
@@ -423,9 +436,10 @@ def measure_marker_agreement(parts_meters: list[LineString], marker_points: list
         for along_m, mile in pairs[1::2]:
             oriented_along = fitted.line.length - along_m if reversed_ else along_m
             errors.append(abs(fitted.mile_at(oriented_along) - mile))
+    scored = len(errors)
     errors = np.array(errors) if errors else np.array([0.0])
     return {
-        "holdout_marker_count": int(len(errors)),
+        "holdout_marker_count": scored,
         "holdout_median_mi": float(np.median(errors)),
         "holdout_p95_mi": float(np.percentile(errors, 95)),
         "holdout_max_mi": float(errors.max()),
@@ -446,7 +460,17 @@ def require_marker_agreement(agreement: dict) -> None:
     """The accuracy gate: refuse to publish an axis that stopped agreeing
     with ATC's own miles. A quietly-degraded calibration is the one failure
     mode worse than the fault it fixed, because this time the code would
-    claim to be calibrated."""
+    claim to be calibrated.
+
+    An axis that held nothing out clears every bar with three errors of 0.0,
+    so it passes with a loud line rather than a refusal: the same answer as
+    int_trail_lines__mile_axis_holdout_warns_when_it_scored_nothing gives in
+    production and UA (the maintainer's choice there, 2026-10-15)."""
+    if agreement["holdout_marker_count"] == 0:
+        print(
+            "WARNING: no piece of the centerline has the four half-mile markers it takes to hold one out, "
+            "so nothing scored this mile axis against ATC's miles (#1811)."
+        )
     breaches = []
     if agreement["holdout_median_mi"] > MARKER_HOLDOUT_MAX_MEDIAN_MI:
         breaches.append(f"median {agreement['holdout_median_mi']:.3f} mi > {MARKER_HOLDOUT_MAX_MEDIAN_MI}")
@@ -463,15 +487,33 @@ def require_marker_agreement(agreement: dict) -> None:
         )
 
 
+def gated_axis(
+    parts_meters: list[LineString], marker_points: list[Point], marker_miles: np.ndarray
+) -> tuple[list[CalibratedPart], dict]:
+    """The calibrated axis and its held-out agreement, or a refusal.
+
+    The one door to the axis, so no exporter publishes an A.T. mile off a
+    calibration nobody scored. Until #1811 only export_elevation.py ran the
+    gate, and publish-vector-data.yml skips that step when include_elevation
+    is off, while the POI, spur and vertex miles off the same axis still
+    published. int_trail_lines__mile_axis_holdout sits upstream of every A.T.
+    mile in the same way."""
+    agreement = measure_marker_agreement(parts_meters, marker_points, marker_miles)
+    require_marker_agreement(agreement)
+    return calibrate_parts_to_markers(parts_meters, marker_points, marker_miles), agreement
+
+
 def calibrated_trail_axis(con: duckdb.DuckDBPyConnection, centerline_path: Path, markers_path: Path) -> list[CalibratedPart]:
     """The one mile axis everything shares (#652, #753): merge the
-    centerline, orient/order/scale it by ATC's half-mile markers. Both the
-    elevation profile's distance_mi and export_poi's published POI mile come
-    off this function, which is what makes them one measurement."""
+    centerline, orient/order/scale it by ATC's half-mile markers, and refuse
+    it if it no longer agrees with them (gated_axis). export_poi's POI mile,
+    export_spurs' junction mile and export_trails' vertex miles come off this
+    function, and the elevation profile's distance_mi off the same two calls,
+    which is what makes them one measurement."""
     merged = load_merged_trail_line(con, centerline_path)
     parts_meters = reproject_lines_to_meters(con, ordered_oriented_parts(merged))
     marker_points, marker_miles = load_half_mile_markers(con, markers_path)
-    return calibrate_parts_to_markers(parts_meters, marker_points, marker_miles)
+    return gated_axis(parts_meters, marker_points, marker_miles)[0]
 
 
 def sample_points_along_parts(parts_meters: list[LineString], interval_m: float) -> list[tuple[float, Point, int]]:
@@ -1443,7 +1485,7 @@ def build_profile(
       outside every downloaded DEM tile's coverage.
     - diagnostics: cross-part gap totals (measure_cross_part_gaps),
       marker-agreement holdout stats (measure_marker_agreement, already
-      gated by require_marker_agreement before this returns), and the
+      gated by gated_axis before this returns), and the
       overlap-clip counts."""
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
@@ -1452,10 +1494,7 @@ def build_profile(
     parts_meters = reproject_lines_to_meters(con, ordered_oriented_parts(merged))
     marker_points, marker_miles = load_half_mile_markers(con, markers_path)
 
-    agreement = measure_marker_agreement(parts_meters, marker_points, marker_miles)
-    require_marker_agreement(agreement)
-
-    calibrated = calibrate_parts_to_markers(parts_meters, marker_points, marker_miles)
+    calibrated, agreement = gated_axis(parts_meters, marker_points, marker_miles)
     lines = [cal.line for cal in calibrated]
     cross_part_gaps = measure_cross_part_gaps(lines)
 

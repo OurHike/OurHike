@@ -277,6 +277,21 @@ def test_claiming_needs_an_address_at_the_organizations_domain(client, db_sessio
         ("mallory.fastmail.com", True),
         ("www.gmail.com", True),
         ("trails.hotmail.co.uk", True),
+        ("co.uk", True),
+        ("CO.UK.", True),
+        ("org.au", True),
+        ("ny.us", True),
+        ("k12.ny.us", True),
+        ("on.ca", True),
+        # Somebody's own name, on or under the same words.
+        ("ramblers.org.uk", False),
+        ("trails.ramblers.org.uk", False),
+        ("dec.ny.us", False),
+        ("org.com", False),
+        ("nynjtc.us", False),
+        # A real public suffix the word list does not name, so it still
+        # passes: closing this needs the Public Suffix List (item 5 of #1918).
+        ("oslo.no", False),
     ],
 )
 def test_one_rule_says_which_domains_prove_nothing_about_who_runs_an_organization(domain, proves_nothing):
@@ -437,10 +452,29 @@ def test_registering_an_organization_on_a_provider_the_first_list_missed_is_refu
 
 
 @pytest.mark.parametrize(
+    ("domain", "email"),
+    [("co.uk", "mallory@hotmail.co.uk"), ("ny.us", "mallory@anytown.ny.us"), ("k12.ny.us", "mallory@anyschool.k12.ny.us")],
+)
+def test_registering_an_organization_on_a_registry_suffix_is_refused(client, db_session, domain, email):
+    """Item 5 of #1918 - Backend findings the 2026-10-27 pre-launch review
+    filed together: none blocks the launch on its own, and each says what it
+    rests on. The registration came back `claimed`, verified by email,
+    because an address at a subdomain counts as at the domain."""
+    response = _register(client, str(uuid.uuid4()), email=email, domain=domain, admins=[])
+
+    assert response.status_code == 422
+    assert "a suffix many organizations' domains end in" in response.json()["detail"][0]["msg"]
+    assert db_session.query(Club).count() == 0
+
+
+@pytest.mark.parametrize(
     ("domain", "address"),
     [
         ("gmail.com", "mallory@gmail.com"),
         ("com", "mallory@anything.com"),
+        # At a subdomain of `co.uk`, as every address in the country's
+        # companies is.
+        ("co.uk", "mallory@anything.co.uk"),
         *[(provider, f"mallory@{provider}") for provider in _PROVIDERS_THE_FIRST_LIST_MISSED],
         # Under a provider rather than at it: Fastmail delivers
         # anything@mallory.fastmail.com to the account mallory@fastmail.com.

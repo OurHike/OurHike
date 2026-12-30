@@ -263,6 +263,8 @@ class TestSubmitting:
             ("https://gmail.com", "mallory@gmail.com"),
             ("https://www.outlook.com", "mallory@outlook.com"),
             ("https://com", "a@b.com"),
+            # A suffix every company in the country is under, not a domain.
+            ("https://www.co.uk", "mallory@anything.co.uk"),
             # Five providers the first list of 22 missed: before they were
             # listed, a nomination on each one was accepted (201).
             ("https://duck.com", "mallory@duck.com"),

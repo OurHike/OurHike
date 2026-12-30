@@ -119,6 +119,57 @@ _PUBLIC_MAIL_BY_PROVIDER = {
 }
 PUBLIC_EMAIL_DOMAINS = frozenset(domain for domains in _PUBLIC_MAIL_BY_PROVIDER.values() for domain in domains.split())
 
+# The words a country's registry sells names UNDER, so `co.uk` or `org.au` is
+# nobody's own domain and every address at any name below it would count as
+# "at" it (item 5 of #1918 - Backend findings the 2026-10-27 pre-launch review
+# filed together: none blocks the launch on its own, and each says what it
+# rests on). Picked by hand from the words the Public Suffix List repeats
+# across countries. NOT the list itself, which would be a new dependency:
+# measured 2026-12-30 against its version 2026-12-23_14-22-00_UTC, the rule in
+# `_is_a_registry_suffix` refuses 1,076 of the 3,127 suffixes of two plain-ASCII
+# labels that end in a country code. What it misses is mostly a country's own
+# towns and provinces (`oslo.no`, `roma.it`).
+#
+# A real organization on such a name in a country that does not reserve the
+# word is refused too, and waits for a person: the cheaper of the two mistakes.
+_REGISTRY_WORDS = frozenset(
+    """
+    ac asn asso co com coop ed edu go gob gouv gov gv ind ltd me mil ne net
+    nhs nic nom or org plc police sch school
+    """.split()
+)
+
+# `.us` and `.ca` also hand out names under each state, territory and
+# province: `cityname.ny.us`, `cityname.on.ca`.
+_REGIONS_BY_COUNTRY = {
+    "us": frozenset(
+        """
+        ak al ar as az ca co ct dc de fl ga gu hi ia id il in ks ky la ma md me
+        mi mn mo ms mt nc nd ne nh nj nm nv ny oh ok or pa pr ri sc sd tn tx ut
+        va vi vt wa wi wv wy
+        """.split()
+    ),
+    "ca": frozenset("ab bc gc mb nb nf nl ns nt nu on pe qc sk yk".split()),
+}
+# Shared by every school district, college, library and state agency in a
+# state: `k12.ny.us`.
+_US_STATE_BRANCHES = frozenset({"cc", "k12", "lib", "state"})
+
+
+def _is_a_registry_suffix(domain: str) -> bool:
+    """Whether `domain`, already normalised, is a name a registry sells names under (`co.uk`, `ny.us`, `k12.ny.us`).
+
+    Only the suffix itself: `ramblers.org.uk` is somebody's own domain.
+    """
+    *rest, country = domain.split(".")
+    if len(country) != 2:
+        return False
+    regions = _REGIONS_BY_COUNTRY.get(country, frozenset())
+    if len(rest) == 1:
+        return rest[0] in _REGISTRY_WORDS or rest[0] in regions
+    return country == "us" and len(rest) == 2 and rest[0] in _US_STATE_BRANCHES and rest[1] in regions
+
+
 # What a domain is once `normalise_domain` has folded it: ASCII letters,
 # digits and hyphens, in two or more dot-separated labels. Matched with
 # `fullmatch`, never `match` and a `$`: Python's `$` also matches before a
@@ -183,8 +234,8 @@ def normalise_domain(value: str | None) -> str | None:
       `xn--gmil-63d.com`, a different domain on no list. Somebody had to
       register it, so an address there is evidence about whoever did; that a
       reader might take it for Gmail is a display risk nothing here judges.
-    - **A public suffix.** `co.uk` has two labels and passes; see
-      `why_domain_proves_nothing`.
+    - **A public suffix.** `co.uk` is a well-formed hostname, so it comes
+      back; `why_domain_proves_nothing` is what refuses it.
 
     A website address is refused rather than cut down to its host, because
     cutting is how `ramapotrails.org/trails` got stored. Where a door really
@@ -262,8 +313,13 @@ def why_domain_proves_nothing(domain: str | None) -> str | None:
     that only stripped and lowercased passed `gmail.com` followed by a
     zero-width space, which the address check now reads as `gmail.com`.
 
-    A public suffix such as `co.uk` has a dot and passes. Closing that needs
-    the Public Suffix List, a new dependency nobody has taken on yet.
+    - **A name a registry sells names under** (`_is_a_registry_suffix`
+      above): `co.uk` has a dot, and `anyone@hotmail.co.uk` is at a
+      subdomain of it.
+
+    The last rule is a list of words, not the Public Suffix List, so a suffix
+    it does not name still passes: `oslo.no` does. Closing that needs the
+    list itself, a new dependency nobody has taken on yet.
     """
     cleaned = (domain or "").strip()
     if not cleaned:
@@ -275,6 +331,11 @@ def why_domain_proves_nothing(domain: str | None) -> str | None:
         return f"{normalised} is a top-level domain, not an organization's own, so every address under it would count."
     if normalised is None or not _BARE_DOMAIN.fullmatch(normalised):
         return f"{cleaned!r} is not a bare domain name like ramapotrails.org, so no address can be compared with it."
+    if _is_a_registry_suffix(normalised):
+        return (
+            f"{normalised} is a suffix many organizations' domains end in, not an organization's own, "
+            "so every address under it would count."
+        )
     if normalised in PUBLIC_EMAIL_DOMAINS:
         return (
             f"{normalised} is a public email provider, not an organization's own domain - "

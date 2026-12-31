@@ -95,6 +95,7 @@ from extract._run import (
     table_files,
     table_listing,
 )
+from extract._store_copy import copy_from_store
 from lib.store_names import StoreNameRefused, quote_identifier, relative_path, table_name
 
 
@@ -1085,7 +1086,7 @@ def materialize_pinned(pipeline, steps_url: str, raw_run: str, raw_dir: Path) ->
         source = _verified(fs, f"{root}/{AS_LANDED_PREFIX}/{path}", entry["sha256"])
         target = raw_dir / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        fs.get_file(source, str(target))
+        copy_from_store(fs, source, str(target))
         written.append(path)
     return written
 
@@ -1113,7 +1114,7 @@ def materialize_committed(
     for load_id, path in found:
         target = raw_dir / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        fs.get_file(f"{fs_path(bucket_url)}/{AS_LANDED_PREFIX}/{load_id}/{path}", str(target))
+        copy_from_store(fs, f"{fs_path(bucket_url)}/{AS_LANDED_PREFIX}/{load_id}/{path}", str(target))
         written.append(path)
     return written
 
@@ -1158,7 +1159,7 @@ def fetch_stored(pipeline, steps_url: str, key: str, names: list[str], out: Path
     out.mkdir(parents=True, exist_ok=True)
     fetched = []
     for name in names:
-        fs.get_file(f"{root}/{name}", str(out / name))
+        copy_from_store(fs, f"{root}/{name}", str(out / name))
         fetched.append(out / name)
     return fetched
 

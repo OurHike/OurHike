@@ -97,6 +97,7 @@ import requests
 from extract import _kinds, _robots
 from extract._contract import Resource, Unavailable
 from extract._notices import polite
+from extract._store_copy import copy_from_store
 from lib.freshness_state import Freshness
 from lib.geofabrik import AT_STATES, extract_name, looks_like_pbf
 from lib.http_retry import download_with_retry
@@ -540,7 +541,7 @@ def pull_extracts(fs, root: str, raw_dir: Path, states: tuple[str, ...] = tuple(
         part = target.with_name(target.name + ".part")
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            fs.get_file(object_path(root, key), str(part))
+            copy_from_store(fs, object_path(root, key), str(part))
             if part.stat().st_size != entry.get("size_bytes") or _sha256(part) != entry.get("sha256"):
                 raise ValueError("its bytes are not the ones the index records")
             if not looks_like_pbf(part):
@@ -577,7 +578,7 @@ def place_last_landed(fs, steps_root: str, raw_run: str, raw_dir: Path) -> dict[
                 continue
             target = raw_dir / local
             target.parent.mkdir(parents=True, exist_ok=True)
-            fs.get_file(f"{steps_root}/{RAW_INPUTS_PREFIX}/{earlier}/as_landed/{pinned}", str(target))
+            copy_from_store(fs, f"{steps_root}/{RAW_INPUTS_PREFIX}/{earlier}/as_landed/{pinned}", str(target))
             if _sha256(target) != landed[pinned]["sha256"]:
                 target.unlink()
                 continue  # a pin that changed is no evidence; an older one may still be

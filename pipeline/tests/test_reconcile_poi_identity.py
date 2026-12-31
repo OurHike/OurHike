@@ -380,6 +380,36 @@ def test_a_renamed_rekeyed_shelter_is_carried_by_its_fingerprint():
     assert row["history"][-1]["name_was"] == "Winturri Shelter"
 
 
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        (("Galehead Hut Vista", 44.187839, -71.568693), ("Galehead Hut", 44.187830, -71.568700)),
+        (("Mt Moriah Summit Vista", 44.340459, -71.131779), ("Mt Moriah Summit", 44.340430, -71.131800)),
+        (("Wildcat Ridge Vista 5", 44.246069, -71.245573), ("Wildcat Ridge 4", 44.246080, -71.245600)),
+    ],
+)
+def test_a_viewpoint_atc_renamed_without_vista_and_re_keyed_retires_even_metres_away(old, new):
+    """ATC's October 2026 viewpoint re-key: new GlobalID, "Vista" gone from
+    the name, and no Year_Built on the new row. Distance and mile reach 1.5
+    against ACCEPT_THRESHOLD's 2.5, so each retires and a new id is minted.
+    Names and positions are the ledger's own, rounded to six decimals."""
+    name, lat, lon = old
+    prior = _seeded(
+        {
+            **_record("atc_viewpoints", "old", name, lat, lon, "viewpoint"),
+            "fingerprint": {"Year_Built": 1968},
+        }
+    )
+    name, lat, lon = new
+    successor = _record("atc_viewpoints", "new", name, lat, lon, "viewpoint")
+
+    outcome = reconcile(prior, [successor], LATER, mile_of=lambda points: [1800.0] * len(points))
+
+    assert outcome.matched == []
+    assert outcome.retired == ["atc_viewpoints:old"]
+    assert outcome.minted == ["atc_viewpoints:new"]
+
+
 def test_the_hard_ceiling_is_minned_against_everything():
     """The 903 km lesson: however perfect the name and fingerprint, a pair
     past the ceiling is not a candidate at all."""

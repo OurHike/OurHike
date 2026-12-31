@@ -469,6 +469,50 @@ Each step useful alone, per the house convention:
 4. **Closure endpoint geometry capture; miles as projections.**
 5. **Measure the first real refresh** — GlobalID survival rate, tier-2 volume, threshold
    quality — and record it here, with what the thresholds were changed *from* if they move.
+   *One part of one layer has been re-keyed so far; what it measured is the next section. The
+   annual refresh itself has not arrived.*
+
+## What the October 2026 viewpoint re-key measured
+
+ATC republished its viewpoints from Norwich, VT to Mt Success, NH under new GlobalIDs and new
+names, and the ledger took the result on 2026-10-28 (**#1934 — poi_identity.json still holds the
+152 viewpoints ATC republished under new ids, so every vector publish fails its ledger check**).
+It is the first batch of re-keyed features tier 2 has met. The scores below were measured
+2026-12-31 by replaying `match_by_evidence` on `poi_identity.json` as it stood before and after
+52715269, with each viewpoint's published mile. No constant has moved.
+
+| | |
+|---|---|
+| live rows before | 3,151, of which 1,223 viewpoints |
+| viewpoints that lost their GlobalID | 152, retired with no successor |
+| new viewpoints minted | 129 |
+| rows of every other type that lost their key | 0 |
+| carried by tier 2 | **0** |
+| highest score any of the 152 reached | **1.5**, against `ACCEPT_THRESHOLD` 2.5 |
+
+- **Nothing was a near miss.** 58 of the 152 scored 1.5, which is `SCORE_NEAR` plus `SCORE_MILE`
+  and nothing else. No name agreed ("Galehead Hut Vista" became "Galehead Hut", 1.2 m away), and
+  none of the 129 new rows carries the `Year_Built` that 150 of the old ones had.
+- **Lowering the threshold to 2.0 would have carried none of them.** At 1.5 it carries 43, on
+  distance and mile alone, which is what this design refuses to do.
+- **Ignoring the word "Vista" when names are compared would have carried 13**, at the constants as
+  they are. Five of those agree only on a base name with the number removed ("Wildcat Ridge Vista
+  5" and "Wildcat Ridge 4", 2 m apart). Nobody has checked any of the 13 against ATC's own records.
+- **A repeat over the rest of the layer would probably be refused.** 711 of the 1,202 viewpoints
+  live on 2026-12-31 still have "Vista" in their names. If ATC re-keyed all of them in one update
+  the same way, that is 23% of the 3,130 live rows, over `MAX_RETIRE_SHARE` (20%), so nothing
+  would be written and no vector publish would pass until somebody decided. That is reasoned from
+  the counts; nothing says ATC will do it.
+
+**The replay also found that a shared build year can carry a viewpoint onto a different one.**
+747 of the 757 live viewpoints with a `Year_Built` say 1968, which reads like a default rather than
+a survey (nobody has asked ATC). `_score_pair` still counts it as agreeing evidence:
+`SCORE_FINGERPRINT_THIN` (1.0) + `SCORE_NEAR` (1.0) + `SCORE_MILE` (0.5) is exactly 2.5, which
+clears the threshold with no name in common. 17 pairs of live viewpoints and one pair of campsites
+are placed so that this could happen to them, among them "Blood Mtn Vista 5" and "Blood Mtn Summit
+Vista", 34 m apart. It needs one of a pair to disappear in the same update that adds a nearby
+newcomer carrying the same year. October's newcomers carried no year, so it has not happened. If it
+did, the carry would be named in the reconcile summary, and a reviewer would have to catch it there.
 
 ## Open questions
 
@@ -483,7 +527,9 @@ Each step useful alone, per the house convention:
 - **The thresholds and ceilings themselves.** Like [FIELD_NOTES.md](FIELD_NOTES.md)'s
   corroboration numbers: settled against the first real refresh, not guessed harder in
   advance. The structure (margin + ceiling + mutual-best) is the decision; the constants are
-  calibration.
+  calibration. October 2026's viewpoint re-key (its own section above) leaves two choices open:
+  whether "Vista" should count as a type word when names are compared, and whether a lone
+  `Year_Built` should be able to carry a row that shares no name.
 - ~~**Whether tier 2 should be reachable at all by a POI carrying no name and no fingerprint**~~
   **Answered 2026-09-07 (#1028 — A POI with no name and no fingerprint can never be carried by
   tier 2, and 42% of the ledger is now that shape): reachable, on evidence the rows already

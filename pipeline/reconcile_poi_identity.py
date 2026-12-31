@@ -148,7 +148,10 @@ MIN_RETIRES_FOR_GUARD = 25
 # design - the structure (threshold + margin + ceiling + mutual-best) is
 # the decision, and #675 - Measure the first real ATC refresh is where
 # these numbers get settled and recorded with what they changed from.
-# @unvalidated - all of them, reasoned as follows and measured never.
+# @unvalidated - all of them, reasoned as follows. One real re-key has been
+# measured against them (152 viewpoints, October 2026: best score 1.5, none
+# carried) and moved none; features/POI_IDENTITY.md has the figures, and the
+# case where a shared Year_Built and 50 m reach 2.5 with no name in common.
 
 # The hard ceiling, applied as min() against everything else - the 903 km
 # lesson: a matcher's gates get widened by future hands, and the ceiling is

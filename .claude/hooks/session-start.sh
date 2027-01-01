@@ -14,6 +14,13 @@
 # requirements.txt below, so there is one version to bump rather than two that
 # can silently disagree. CI installs the same compiled file and downloads the
 # extension from the network like always.
+#
+# NOT RUN ON `compact`, which .claude/settings.json's matcher leaves out. A
+# compaction happens inside a container this script has already provisioned,
+# often with a test suite running, and reinstalling under it crashed four
+# pipeline test workers on 2026-12-25 (item 12 of #2124 - Backend, pipeline and
+# tool findings the 2026-12-25 batch review filed together). A session that
+# changes a pin part-way through runs this script by hand.
 set -euo pipefail
 
 # Local machines have real network access and their own environment - this

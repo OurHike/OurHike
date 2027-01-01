@@ -27,6 +27,7 @@ works - only a real run does that - but they catch the two shapes that have
 actually bitten, and they are the half that can run in CI.
 """
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -36,6 +37,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / ".claude" / "hooks" / "session-start.sh"
+SETTINGS = ROOT / ".claude" / "settings.json"
 PICKER = ROOT / "scripts" / "pick_python.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -149,3 +151,27 @@ def test_postgres_staying_down_is_a_warning_and_not_fatal(hook_text):
     direction: only the backend suite needs a database, and a hook that aborted
     there would take the other two down with it."""
     assert "WARNING: no local postgres" in hook_text
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [("startup", 1), ("resume", 1), ("clear", 1), ("fork", 1), ("compact", 0)],
+)
+def test_settings_run_the_installer_on_every_start_except_a_compaction(source, expected):
+    """A compaction happens inside a container the hook already provisioned, so
+    installing again only replaces packages under whatever suite is running:
+    four pipeline test workers crashed that way on 2026-12-25 (item 12 of
+    #2124 - Backend, pipeline and tool findings the 2026-12-25 batch review
+    filed together).
+
+    The five sources are the ones Claude Code's hooks reference lists for
+    SessionStart (read 2027-01-01). An entry with no matcher runs on all."""
+    entries = json.loads(SETTINGS.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    installs = [
+        entry
+        for entry in entries
+        if any(hook["command"].endswith("session-start.sh") for hook in entry["hooks"])
+        and re.fullmatch(entry.get("matcher", ".*"), source)
+    ]
+
+    assert len(installs) == expected

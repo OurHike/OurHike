@@ -22,15 +22,20 @@ from lib.user_agent import CONTACTABLE_USER_AGENT, PROJECT, REPO_URL, USER_AGENT
 
 PIPELINE_ROOT = Path(__file__).resolve().parent.parent
 
-# Anything that looks like this project naming itself to a server. Matched on
-# the project token rather than on either whole string, so a copy that drifts
-# in its punctuation - the exact way the two existing forms differ - is caught
-# too rather than sliding past a literal comparison.
-SELF_NAMING = re.compile(r'["\']OurHike-pipeline/')
+# Anything that looks like this project naming itself to a server: a string
+# that opens with "OurHike-pipeline/", or one that opens with any OurHike name
+# and carries the repository's address. Matched on those rather than on either
+# whole string, so a copy that drifts in its punctuation - the exact way the
+# two existing forms differ - is caught too rather than sliding past a literal
+# comparison. The second half is what the first missed: until 2027-01-02
+# fetch_weather.py, build_weather_squares.py and export_weather_alerts.py each
+# sent "OurHike (github.com/OurHike/OurHike)" and this file passed (#1811).
+SELF_NAMING = re.compile(r"""["']OurHike(?:-pipeline/|[\w-]*[ /][^"'\n]*github\.com/OurHike/OurHike)""")
 
-# Where the string is allowed to be spelled out. Two entries and no more: the
-# module that owns it, and this file's own assertions about it.
-ALLOWED = {"lib/user_agent.py", "tests/test_user_agent.py"}
+# Where the string is allowed to be spelled out: the module that owns it, this
+# file's own assertions about it, and one spike. spike_weather_sources.py runs
+# by hand and not in a workflow, and calls itself "OurHike-research".
+ALLOWED = {"lib/user_agent.py", "tests/test_user_agent.py", "spike_weather_sources.py"}
 
 
 def python_sources() -> list[Path]:
@@ -52,6 +57,19 @@ def test_the_string_is_spelled_in_exactly_one_module():
         "removed the first seven of - the string is load-bearing against ATC's "
         "host, and its measurement lives in lib/user_agent.py."
     )
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'USER_AGENT = "OurHike (github.com/OurHike/OurHike)"',
+        "UA = 'OurHike-pipeline/1.0'",
+        'UA = "OurHike-weather/2 (+https://github.com/OurHike/OurHike)"',
+    ],
+    ids=["weather-scripts-until-2027", "the-module's-own-form", "a-new-name"],
+)
+def test_a_copy_of_the_string_is_recognised(line: str):
+    assert SELF_NAMING.search(line)
 
 
 @pytest.mark.parametrize(

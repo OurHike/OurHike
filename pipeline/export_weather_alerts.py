@@ -61,17 +61,13 @@ from lib.hashing import sha256_file
 from lib.http_retry import request_with_retry
 from lib.manifest_paths import to_manifest_path
 from lib.nws_alerts import ACCEPT, ALERTS_URL, check_response
+from lib.user_agent import USER_AGENT
 
 ROOT = Path(__file__).resolve().parent
 SQUARES_PATH = ROOT / "data" / "raw" / "weather" / "squares.json"
 CONDITIONS_DIR = ROOT / "data" / "processed" / "conditions"
 ALERTS_PATH = CONDITIONS_DIR / "weather_alerts.json"
 MANIFEST_PATH = ROOT / "data" / "processed" / "weather_alerts_manifest.json"
-
-# NWS asks every caller for a User-Agent that identifies the app and a way to
-# reach it (weather.gov/documentation/services-web-api). The repository is
-# the contact: no person's address goes in a request header.
-USER_AGENT = "OurHike (github.com/OurHike/OurHike)"
 
 # `conditions/weather_alerts.json` is a URL deployed clients will request, and
 # a key in that bucket can never be renamed (pipeline/R2_LAYOUT.md).

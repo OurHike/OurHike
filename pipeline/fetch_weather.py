@@ -55,6 +55,7 @@ import requests
 
 from lib.atomic_write import write_text_atomically
 from lib.http_retry import download_with_retry, request_with_retry
+from lib.user_agent import USER_AGENT
 
 ROOT = Path(__file__).resolve().parent
 WEATHER_RAW = ROOT / "data" / "raw" / "weather"
@@ -62,7 +63,6 @@ NBM_DIR = WEATHER_RAW / "nbm"
 CYCLE_PATH = WEATHER_RAW / "cycle.json"
 
 NBM_BUCKET = "https://noaa-nbm-pds.s3.amazonaws.com"
-USER_AGENT = "OurHike (github.com/OurHike/OurHike)"
 REGION = "conus"
 
 # field -> how many hourly steps the card uses, counted from the cycle hour.

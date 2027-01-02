@@ -87,6 +87,7 @@ from cut_cells import cell_name
 from lib import data_env, hrrr_grid, nbm_grid
 from lib.atomic_write import write_text_atomically
 from lib.http_retry import download_with_retry, request_with_retry
+from lib.user_agent import USER_AGENT
 
 ROOT = Path(__file__).resolve().parent
 WEATHER_RAW = ROOT / "data" / "raw" / "weather"
@@ -97,7 +98,6 @@ HRRR_HEIGHT_PATH = WEATHER_RAW / "hrrr_height.grb2"
 HRRR_LAND_PATH = WEATHER_RAW / "hrrr_land.grb2"
 ZONES_DIR = WEATHER_RAW / "zones"
 
-USER_AGENT = "OurHike (github.com/OurHike/OurHike)"
 URMA_BUCKET = "https://noaa-urma-pds.s3.amazonaws.com"
 HRRR_BUCKET = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com"
 
